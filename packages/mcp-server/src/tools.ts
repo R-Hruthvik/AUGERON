@@ -1,31 +1,119 @@
 /**
  * Tool logic for the Augeron MCP server. Pure functions over @augeron/core, with no SDK or stdio
  * imports, so tests can call them directly. index.ts registers these functions with the SDK.
+ * Analysis lives in core. This file validates input, picks what to send back, and enforces limits.
  */
 import { z } from "zod";
 import {
   BROWSER_TOKENS,
   BUILTIN_REGISTRY,
+  COORDINATE_PATTERN,
   checkPipeline,
   createWorkbenchState,
   flattenNodes,
   parseDocument,
+  patchNode,
   projectTree,
   runPipeline,
   serializeTree,
+  splitPipeline,
   verifyAudit,
   type CommandEntry,
   type CommandRegistry,
   type DocumentTree,
+  type FlagType,
   type ProjectedNode,
   type ViewSpecCode,
 } from "@augeron/core";
 
-export const MAX_MARKDOWN_CHARS = 1_000_000;
+// ---------------------------------------------------------------------------
+// Limits. The zod schemas below and the handlers both enforce each one.
+// ---------------------------------------------------------------------------
+
+/** Largest Markdown source, in UTF-8 bytes. */
+export const MAX_MARKDOWN_BYTES = 204_800;
+/** Largest replacement for augeron_patch_node, in UTF-8 bytes. */
+export const MAX_REPLACEMENT_BYTES = 20_480;
+/** Longest pipeline line, in characters. */
+export const MAX_PIPELINE_CHARS = 2_000;
+/** Most "->" stages in one augeron_run_pipeline call. */
+export const MAX_PIPELINE_STAGES = 10;
+/** Largest serialized response, in UTF-8 bytes. A larger response is replaced by an error. */
+export const MAX_RESPONSE_BYTES = 1_048_576;
+
+const encoder = new TextEncoder();
+
+/** UTF-8 byte length of a string. A multi-byte character counts as its encoded size. */
+export function utf8Bytes(text: string): number {
+  return encoder.encode(text).byteLength;
+}
+
+export function markdownSizeError(markdown: string): string | null {
+  const bytes = utf8Bytes(markdown);
+  return bytes > MAX_MARKDOWN_BYTES
+    ? `markdown is ${bytes} bytes. The limit is ${MAX_MARKDOWN_BYTES} bytes (200 KB).`
+    : null;
+}
+
+export function replacementSizeError(replacement: string): string | null {
+  const bytes = utf8Bytes(replacement);
+  return bytes > MAX_REPLACEMENT_BYTES
+    ? `replacement is ${bytes} bytes. The limit is ${MAX_REPLACEMENT_BYTES} bytes (20 KB).`
+    : null;
+}
+
+/** Counts stages with core's splitPipeline, so the count matches how core splits the line. */
+export function pipelineStageError(pipeline: string): string | null {
+  const stages = splitPipeline(pipeline).length;
+  return stages > MAX_PIPELINE_STAGES
+    ? `Pipeline has ${stages} stages. The limit is ${MAX_PIPELINE_STAGES} per call. Split it into two calls.`
+    : null;
+}
+
+export function coordinateError(coord: string): string | null {
+  return COORDINATE_PATTERN.test(coord)
+    ? null
+    : `coord must be a § address such as §1.2a. Got "${coord}".`;
+}
+
+/** The text the server sends for a payload. index.ts sends this same text, so the size check measures what goes out. */
+export function serializeResponse(payload: unknown): string {
+  return JSON.stringify(payload, null, 2);
+}
+
+const PIPELINE_RESPONSE_ADVICE = "Narrow the pipeline, or leave out includeTree.";
+const PATCH_RESPONSE_ADVICE = "Shorten the document or the replacement.";
+const DOCUMENT_RESPONSE_ADVICE = "Shorten the document.";
+
+/**
+ * Returns the result unchanged when its serialized payload fits in maxBytes. Otherwise it returns an
+ * error result with no payload, so an oversized response is never sent.
+ */
+export function limitResponse(
+  result: ToolResult,
+  advice: string,
+  maxBytes: number = MAX_RESPONSE_BYTES,
+): ToolResult {
+  const bytes = utf8Bytes(serializeResponse(result.payload));
+  if (bytes <= maxBytes) return result;
+  return {
+    payload: { error: `Response would be ${bytes} bytes. The limit is ${maxBytes} bytes. ${advice}` },
+    isError: true,
+  };
+}
 
 export interface ToolResult {
   payload: unknown;
   isError: boolean;
+}
+
+export interface ToolOptions {
+  /** Largest allowed serialized response in bytes. Defaults to MAX_RESPONSE_BYTES. Tests pass a small value. */
+  maxResponseBytes?: number;
+}
+
+function failure(error: string): ToolResult {
+  return { payload: { error }, isError: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -40,6 +128,7 @@ const ARG_HINTS: Readonly<Record<string, string>> = {
   "Find.Look": "(text)",
   "Link.Back": "(§x)",
   "Help.Show": "(Module.Action)",
+  "Outline.Move": "(§x)",
 };
 
 /** A command runs here when it has a handler. Control commands need browser history or log state. */
@@ -70,17 +159,23 @@ function commandCatalog(registry: CommandRegistry): string {
 
 function targetCoordNote(registry: CommandRegistry): string {
   const honoring = [...registry.values()].filter(honorsTargetCoord).map((entry) => entry.token);
-  return `Honored by: ${honoring.join(", ")}. Other commands ignore it.`;
+  return `Honored by: ${honoring.join(", ")}. Other commands ignore it. A selected heading covers its whole subtree.`;
 }
 
 // ---------------------------------------------------------------------------
 // Input schemas
 // ---------------------------------------------------------------------------
 
+function reject(ctx: z.RefinementCtx, message: string | null): void {
+  if (message !== null) ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+}
+
 const markdownSchema = z
   .string()
-  .max(MAX_MARKDOWN_CHARS)
-  .describe("NLS Markdown source. Headings become § coordinates, and body paragraphs get letter suffixes.");
+  .superRefine((text, ctx) => reject(ctx, markdownSizeError(text)))
+  .describe(
+    "NLS Markdown source, at most 200 KB (204800 UTF-8 bytes). Headings become § coordinates, and body paragraphs get letter suffixes.",
+  );
 
 const viewSpecSchema = z
   .enum(["a", "h", "f", "u", "r"])
@@ -100,8 +195,10 @@ export const runPipelineInput = {
   pipeline: z
     .string()
     .min(1)
-    .max(2_000)
-    .describe("One or more Module.Action tokens separated by ->, for example View.Spec(u) -> Cite.Verify."),
+    .max(MAX_PIPELINE_CHARS)
+    .describe(
+      `One or more Module.Action tokens separated by ->, for example View.Spec(u) -> Cite.Verify. At most ${MAX_PIPELINE_CHARS} characters and ${MAX_PIPELINE_STAGES} stages.`,
+    ),
   targetCoord: z
     .string()
     .optional()
@@ -112,33 +209,59 @@ export const runPipelineInput = {
     .describe("Set to true to include updatedTree (the full DocumentTree) in the response. Defaults to false."),
 };
 
+export const patchNodeInput = {
+  markdown: markdownSchema,
+  coord: z
+    .string()
+    .superRefine((text, ctx) => reject(ctx, coordinateError(text)))
+    .describe("The § address of the node to replace, for example §1.2a for a paragraph or §1.2 for a heading."),
+  replacement: z
+    .string()
+    .superRefine((text, ctx) => reject(ctx, replacementSizeError(text)))
+    .describe(
+      "The new text for the node. It must be one paragraph, or one heading of the same kind as the target. At most 20 KB (20480 UTF-8 bytes).",
+    ),
+};
+
 export const verifyAuditInput = {
   markdown: markdownSchema,
 };
 
 export type RunPipelineInput = z.infer<z.ZodObject<typeof runPipelineInput>>;
+export type PatchNodeInput = z.infer<z.ZodObject<typeof patchNodeInput>>;
 
 // ---------------------------------------------------------------------------
 // Tool descriptions
 // ---------------------------------------------------------------------------
 
 export const PARSE_DOCUMENT_DESCRIPTION =
-  "Parse Markdown into an Augeron DocumentTree. Returns each node's § coordinate, semantic role, depth, citations, flags, and the indexByCoord map.";
+  "Parse Markdown into an Augeron DocumentTree. Returns each node's § coordinate, semantic role, depth, citations, flags, and the indexByCoord map. The Markdown is limited to 200 KB.";
 
 export const PROJECT_VIEW_SPEC_DESCRIPTION =
-  "Apply one non-destructive View-Spec (a, h, f, u, or r) to a document. Returns the visible nodes as a tree. The source text is not changed.";
+  "Apply one non-destructive View-Spec (a, h, f, u, or r) to a document. Returns the visible nodes as a tree. The source text is not changed. The Markdown is limited to 200 KB.";
 
 export const RUN_PIPELINE_DESCRIPTION =
-  "Run an Oberon command chain such as 'Spec.Audit -> Outline.ExtractTasks' against a document. " +
+  "Run an Oberon command chain such as 'Spec.Audit -> Outline.ExtractTasks' against a Markdown document. " +
   "All stages are validated first. Stages run left to right, and the first error stops the chain. " +
-  "Returns logTitle, logBody, affectedCoordinates (the coordinates each handler reported, deduplicated across stages in first-seen order), mutated, nextViewSpec, and error when a stage fails. " +
+  "A call takes at most 10 stages and a document at most 200 KB (204800 UTF-8 bytes). " +
+  "The payload is lean by default. It holds logTitle and logBody (the log text), affectedCoordinates (the coordinates each handler reported, deduplicated across stages in first-seen order), mutated (true when the Markdown text changed), and flags (every flag on every node of the resulting tree, in document order, each with coordinate, type, message, and relatedCoordinate when the flag has one). " +
+  "updatedMarkdown is added only when mutated is true. updatedTree, the full DocumentTree, is added only with includeTree: true. error is set when a stage fails. " +
+  "A response over 1 MiB (1048576 bytes) is replaced by an error. " +
+  "targetCoord selects one § node before the chain runs. A selected heading covers its whole subtree. " +
   "A command that reports no coordinates adds none, even when its output mentions nodes (for example System.Export). " +
-  "The full updatedTree is returned only with includeTree: true. " +
-  "Browser-only tokens (Doc.Load, AI.Config, Edit.Source, Edit.Done) are not available here.\n\n" +
+  "Browser-only tokens fail validation here, and history and workbench commands are refused. In both cases no stage runs.\n\n" +
   commandCatalog(BUILTIN_REGISTRY);
 
+export const PATCH_NODE_DESCRIPTION =
+  "Replace one paragraph or one heading in a Markdown document, then re-parse and re-audit the result. " +
+  "Use it for a single edit, such as rewriting one requirement, when the whole document does not need to go through a pipeline. " +
+  "The replacement must be exactly one paragraph, or one heading of the same kind as the target: a heading replaces only a heading, and a paragraph replaces only a paragraph. " +
+  "A replacement that breaks this rule is refused, and the tool returns isError with core's message. " +
+  "Returns updatedMarkdown (the whole document after the change), affectedCoordinates (the patched node's new coordinate plus every node whose flags changed), and flags (every flag in the result, in document order, each with coordinate, type, message, and relatedCoordinate when the flag has one). " +
+  "Limits: markdown 200 KB, replacement 20 KB (20480 bytes), and a response of at most 1 MiB.";
+
 export const VERIFY_AUDIT_DESCRIPTION =
-  "Check coordinate bijection (each node has one unique § coordinate, and indexByCoord maps back to it). Also returns every CONTRADICTION and BROKEN_REF flag from a Spec.Audit pass, as JSON.";
+  "Check coordinate bijection (each node has one unique § coordinate, and indexByCoord maps back to it). Also returns every CONTRADICTION and BROKEN_REF flag from a Spec.Audit pass, as JSON. The Markdown is limited to 200 KB.";
 
 // ---------------------------------------------------------------------------
 // Handlers
@@ -164,11 +287,38 @@ function simplify(nodes: readonly ProjectedNode[]): SimpleProjectedNode[] {
   }));
 }
 
+/** One flag with the node it sits on. relatedCoordinate appears only when the flag has one. */
+export interface FlagRecord {
+  coordinate: string;
+  type: FlagType;
+  message: string;
+  relatedCoordinate?: string;
+}
+
+/** Every flag on every node of the tree, in document order. Flags come from core and are only reshaped here. */
+export function listFlags(tree: DocumentTree): FlagRecord[] {
+  return flattenNodes(tree).flatMap((node) =>
+    node.flags.map((flag) => ({
+      coordinate: node.coordinate,
+      type: flag.type,
+      message: flag.message,
+      ...(flag.relatedCoordinate !== undefined ? { relatedCoordinate: flag.relatedCoordinate } : {}),
+    })),
+  );
+}
+
 export function parseDocumentTool(input: { markdown: string }): ToolResult {
-  return { payload: parseDocument(input.markdown), isError: false };
+  const problem = markdownSizeError(input.markdown);
+  if (problem !== null) return failure(problem);
+  return limitResponse(
+    { payload: parseDocument(input.markdown), isError: false },
+    DOCUMENT_RESPONSE_ADVICE,
+  );
 }
 
 export function projectViewSpecTool(input: { markdown: string; viewSpec: ViewSpecCode }): ToolResult {
+  const problem = markdownSizeError(input.markdown);
+  if (problem !== null) return failure(problem);
   const tree = parseDocument(input.markdown);
   const projected = projectTree(tree, input.viewSpec);
   const visibleIds = new Set<string>();
@@ -179,24 +329,31 @@ export function projectViewSpecTool(input: { markdown: string; viewSpec: ViewSpe
     }
   };
   collect(projected);
-  return {
-    payload: {
-      viewSpec: input.viewSpec,
-      totalNodeCount: flattenNodes(tree).length,
-      visibleNodeCount: visibleIds.size,
-      nodes: simplify(projected),
+  return limitResponse(
+    {
+      payload: {
+        viewSpec: input.viewSpec,
+        totalNodeCount: flattenNodes(tree).length,
+        visibleNodeCount: visibleIds.size,
+        nodes: simplify(projected),
+      },
+      isError: false,
     },
-    isError: false,
-  };
+    DOCUMENT_RESPONSE_ADVICE,
+  );
 }
 
 export function verifyAuditTool(input: { markdown: string }): ToolResult {
-  return { payload: verifyAudit(parseDocument(input.markdown)), isError: false };
+  const problem = markdownSizeError(input.markdown);
+  if (problem !== null) return failure(problem);
+  return limitResponse(
+    { payload: verifyAudit(parseDocument(input.markdown)), isError: false },
+    DOCUMENT_RESPONSE_ADVICE,
+  );
 }
 
 export interface PipelineRun {
   updatedTree: DocumentTree;
-  nextViewSpec: ViewSpecCode;
   logTitle: string;
   logBody: string;
   affectedCoordinates: string[];
@@ -211,7 +368,8 @@ export interface PipelineSelection {
 
 /**
  * Runs an Oberon pipeline through core's runPipeline, so validation, ordering and log text match the web app.
- * The MCP server only adds its own policy: stages that need browser state are refused before anything runs.
+ * The MCP server only adds its own policy, and every policy check runs before any stage: the stage limit,
+ * then the refusal of browser-only and history commands.
  */
 export async function executePipeline(
   start: DocumentTree,
@@ -222,12 +380,14 @@ export async function executePipeline(
   const logTitle = line.trim();
   const failValidation = (error: string): PipelineRun => ({
     updatedTree: start,
-    nextViewSpec: selection.activeViewSpec,
     logTitle,
     logBody: "",
     affectedCoordinates: [],
     error,
   });
+
+  const stageError = pipelineStageError(line);
+  if (stageError !== null) return failValidation(stageError);
 
   const checked = checkPipeline(line, registry);
   if ("error" in checked) return failValidation(checked.error);
@@ -249,7 +409,6 @@ export async function executePipeline(
   const result = await runPipeline(state, line, registry);
   return {
     updatedTree: result.state.history.present,
-    nextViewSpec: result.state.activeViewSpec,
     logTitle,
     logBody: result.sections.join("\n\n"),
     affectedCoordinates: [...result.affectedCoordinates],
@@ -257,7 +416,10 @@ export async function executePipeline(
   };
 }
 
-export async function runPipelineTool(input: RunPipelineInput): Promise<ToolResult> {
+export async function runPipelineTool(input: RunPipelineInput, options: ToolOptions = {}): Promise<ToolResult> {
+  const problem = markdownSizeError(input.markdown);
+  if (problem !== null) return failure(problem);
+
   const tree = parseDocument(input.markdown);
   const initial = createWorkbenchState(tree);
   let selection: PipelineSelection = {
@@ -270,24 +432,54 @@ export async function runPipelineTool(input: RunPipelineInput): Promise<ToolResu
     const id = tree.indexByCoord[input.targetCoord];
     const node = id === undefined ? undefined : flattenNodes(tree).find((candidate) => candidate.id === id);
     if (node === undefined) {
-      return {
-        payload: { error: `${input.targetCoord} is not in this document's coordinate index.` },
-        isError: true,
-      };
+      return failure(`${input.targetCoord} is not in this document's coordinate index.`);
     }
     selection = { ...selection, selectedNodeIds: [node.id], selectedText: node.rawText };
   }
 
   const before = serializeTree(tree);
   const run = await executePipeline(tree, input.pipeline, selection, BUILTIN_REGISTRY);
+  const after = serializeTree(run.updatedTree);
+  const mutated = after !== before;
   const payload = {
     logTitle: run.logTitle,
     logBody: run.logBody,
     affectedCoordinates: run.affectedCoordinates,
-    mutated: serializeTree(run.updatedTree) !== before,
-    nextViewSpec: run.nextViewSpec,
-    ...(run.error !== undefined ? { error: run.error } : {}),
+    mutated,
+    flags: listFlags(run.updatedTree),
+    ...(mutated ? { updatedMarkdown: after } : {}),
     ...(input.includeTree === true ? { updatedTree: run.updatedTree } : {}),
+    ...(run.error !== undefined ? { error: run.error } : {}),
   };
-  return { payload, isError: run.error !== undefined };
+  return limitResponse(
+    { payload, isError: run.error !== undefined },
+    PIPELINE_RESPONSE_ADVICE,
+    options.maxResponseBytes,
+  );
+}
+
+export function patchNodeTool(input: PatchNodeInput, options: ToolOptions = {}): ToolResult {
+  const problem =
+    markdownSizeError(input.markdown) ?? coordinateError(input.coord) ?? replacementSizeError(input.replacement);
+  if (problem !== null) return failure(problem);
+
+  const tree = parseDocument(input.markdown);
+  if (!Object.hasOwn(tree.indexByCoord, input.coord)) {
+    return failure(`${input.coord} is not in this document's coordinate index.`);
+  }
+  const result = patchNode(tree, input.coord, input.replacement);
+  if (!result.ok) return failure(result.error);
+
+  return limitResponse(
+    {
+      payload: {
+        updatedMarkdown: serializeTree(result.tree),
+        affectedCoordinates: [...result.affectedCoordinates],
+        flags: listFlags(result.tree),
+      },
+      isError: false,
+    },
+    PATCH_RESPONSE_ADVICE,
+    options.maxResponseBytes,
+  );
 }

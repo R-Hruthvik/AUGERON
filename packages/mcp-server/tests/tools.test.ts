@@ -6,9 +6,13 @@ import {
   flattenNodes,
   parseDocument,
   runLine,
+  runPipeline,
+  serializeTree,
+  type DocNode,
   type DocumentTree,
 } from "@augeron/core";
 import {
+  PATCH_NODE_DESCRIPTION,
   RUN_PIPELINE_DESCRIPTION,
   projectViewSpecInput,
   parseDocumentInput,
@@ -16,7 +20,6 @@ import {
   projectViewSpecTool,
   runPipelineInput,
   runPipelineTool,
-  verifyAuditInput,
   verifyAuditTool,
 } from "../src/tools.js";
 import { SPEC_FIXTURE } from "./fixtures.js";
@@ -24,9 +27,15 @@ import { SPEC_FIXTURE } from "./fixtures.js";
 const runSchema = z.object(runPipelineInput);
 const projectSchema = z.object(projectViewSpecInput);
 const parseSchema = z.object(parseDocumentInput);
-const verifySchema = z.object(verifyAuditInput);
 
-const COMPACT_KEYS = ["affectedCoordinates", "logBody", "logTitle", "mutated", "nextViewSpec"];
+/** The lean payload keys. updatedMarkdown is added only when the pipeline changed the text. */
+const LEAN_KEYS = ["affectedCoordinates", "flags", "logBody", "logTitle", "mutated"];
+
+function nodeAt(tree: DocumentTree, coordinate: string): DocNode {
+  const node = flattenNodes(tree).find((candidate) => candidate.coordinate === coordinate);
+  if (node === undefined) throw new Error(`No node at ${coordinate} in the fixture.`);
+  return node;
+}
 
 /** Runs the pipeline through core's runLine, which is the reference behavior for the MCP runner. */
 async function referenceRun(markdown: string, line: string) {
@@ -34,6 +43,18 @@ async function referenceRun(markdown: string, line: string) {
   const state = await runLine(createWorkbenchState(tree), line, BUILTIN_REGISTRY);
   const entry = state.log[state.log.length - 1];
   return { tree: state.history.present, body: entry?.body ?? "", error: entry?.error };
+}
+
+/** Core's affectedCoordinates for a line, with the same selection the MCP runner sets for targetCoord. */
+async function referenceAffected(line: string, targetCoord?: string): Promise<string[]> {
+  const tree = parseDocument(SPEC_FIXTURE);
+  const initial = createWorkbenchState(tree);
+  const state =
+    targetCoord === undefined
+      ? initial
+      : { ...initial, selectedNodeIds: [nodeAt(tree, targetCoord).id], selectedText: nodeAt(tree, targetCoord).rawText };
+  const result = await runPipeline(state, line, BUILTIN_REGISTRY);
+  return [...result.affectedCoordinates];
 }
 
 async function pipeline(pipelineText: string, extra: { targetCoord?: string; includeTree?: boolean } = {}) {
@@ -54,11 +75,6 @@ describe("augeron_parse_document", () => {
     expect(isError).toBe(false);
     expect(Object.keys(tree.indexByCoord)).toContain("§1.1a");
     expect(Object.keys(tree.indexByCoord)).toHaveLength(flattenNodes(tree).length);
-  });
-
-  it("rejects markdown longer than the 1,000,000 character cap", () => {
-    const result = parseSchema.safeParse({ markdown: "a".repeat(1_000_001) });
-    expect(result.success).toBe(false);
   });
 
   it("rejects non-string markdown", () => {
@@ -82,30 +98,83 @@ describe("augeron_project_viewspec", () => {
 });
 
 describe("augeron_run_pipeline payload shape", () => {
-  it("omits updatedTree by default", async () => {
+  it("returns exactly the lean keys by default, with no nextViewSpec", async () => {
     const { payload, isError } = await pipeline("Spec.Audit");
     expect(isError).toBe(false);
-    expect(Object.keys(payload).sort()).toEqual(COMPACT_KEYS);
+    expect(Object.keys(payload).sort()).toEqual(LEAN_KEYS);
   });
 
-  it("includes updatedTree only when includeTree is true", async () => {
-    const compact = await pipeline("Spec.Audit");
+  it("adds updatedMarkdown only when the pipeline changed the text", async () => {
+    const audit = await pipeline("Spec.Audit");
+    expect(audit.payload.mutated).toBe(false);
+    expect("updatedMarkdown" in audit.payload).toBe(false);
+
+    const tighten = await pipeline("Spec.Tighten");
+    expect(tighten.payload.mutated).toBe(true);
+    expect(Object.keys(tighten.payload).sort()).toEqual([...LEAN_KEYS, "updatedMarkdown"].sort());
+    expect(tighten.payload.updatedMarkdown).toBe(serializeTree((await referenceRun(SPEC_FIXTURE, "Spec.Tighten")).tree));
+  });
+
+  it("adds updatedTree only when includeTree is true", async () => {
+    const lean = await pipeline("Spec.Audit");
     const full = await pipeline("Spec.Audit", { includeTree: true });
-    expect(Object.keys(full.payload).sort()).toEqual([...COMPACT_KEYS, "updatedTree"].sort());
-    expect(full.payload.logBody).toBe(compact.payload.logBody);
-    expect(full.payload.affectedCoordinates).toEqual(compact.payload.affectedCoordinates);
-    expect(full.payload.mutated).toBe(compact.payload.mutated);
+    expect(Object.keys(full.payload).sort()).toEqual([...LEAN_KEYS, "updatedTree"].sort());
+    expect(full.payload.logBody).toBe(lean.payload.logBody);
+    expect(full.payload.affectedCoordinates).toEqual(lean.payload.affectedCoordinates);
+    expect(full.payload.flags).toEqual(lean.payload.flags);
+    expect(full.payload.mutated).toBe(lean.payload.mutated);
   });
 
-  it("returns a compact payload well under the size of the includeTree payload", async () => {
+  it("adds every optional key on a mutating run with includeTree", async () => {
+    const { payload } = await pipeline("Spec.Tighten", { includeTree: true });
+    expect(Object.keys(payload).sort()).toEqual([...LEAN_KEYS, "updatedMarkdown", "updatedTree"].sort());
+  });
+
+  it("returns a lean payload well under the size of the includeTree payload", async () => {
     const compact = JSON.stringify((await pipeline("Spec.Audit")).payload);
     const full = JSON.stringify((await pipeline("Spec.Audit", { includeTree: true })).payload);
     expect(compact.length).toBeLessThan(full.length / 2);
   });
 
+  it("keeps error alongside the lean fields when a stage fails", async () => {
+    const { payload, isError } = await pipeline("Spec.Tighten -> View.Spec(z)");
+    expect(isError).toBe(true);
+    expect(Object.keys(payload).sort()).toEqual([...LEAN_KEYS, "error", "updatedMarkdown"].sort());
+  });
+
   it("accepts includeTree only as a boolean", () => {
     expect(runSchema.safeParse({ markdown: SPEC_FIXTURE, pipeline: "Spec.Audit", includeTree: "yes" }).success).toBe(false);
     expect(runSchema.safeParse({ markdown: SPEC_FIXTURE, pipeline: "Spec.Audit", includeTree: true }).success).toBe(true);
+  });
+});
+
+describe("augeron_run_pipeline flags", () => {
+  it("lists every flag on every node of the resulting tree, in document order", async () => {
+    const { payload } = await pipeline("Spec.Audit", { includeTree: true });
+    const tree = payload.updatedTree as DocumentTree;
+    const expected = flattenNodes(tree).flatMap((node) =>
+      node.flags.map((flag) => ({
+        coordinate: node.coordinate,
+        type: flag.type,
+        message: flag.message,
+        ...(flag.relatedCoordinate !== undefined ? { relatedCoordinate: flag.relatedCoordinate } : {}),
+      })),
+    );
+    expect(payload.flags).toEqual(expected);
+  });
+
+  it("includes parse-time flags even when no audit command runs", async () => {
+    const { payload } = await pipeline("View.Spec(u)");
+    expect(payload.flags).toContainEqual(expect.objectContaining({ coordinate: "§1.1b", type: "BROKEN_REF" }));
+  });
+
+  it("gives a CONTRADICTION flag a relatedCoordinate and omits the key on flags that have none", async () => {
+    const { payload } = await pipeline("Spec.Audit");
+    const flags = payload.flags as { type: string; relatedCoordinate?: string }[];
+    const contradiction = flags.find((flag) => flag.type === "CONTRADICTION");
+    expect(contradiction?.relatedCoordinate).toEqual(expect.any(String));
+    const unverified = flags.find((flag) => flag.type === "UNVERIFIED_CLAIM");
+    expect(unverified !== undefined && "relatedCoordinate" in unverified).toBe(false);
   });
 });
 
@@ -161,6 +230,22 @@ describe("augeron_run_pipeline affectedCoordinates", () => {
     expect(payload.affectedCoordinates).toEqual(["§1.3b"]);
     expect(payload.mutated).toBe(true);
   });
+
+  const cases: { line: string; targetCoord?: string }[] = [
+    { line: "Spec.Audit" },
+    { line: "Cite.Verify" },
+    { line: "Spec.Audit -> Cite.Verify" },
+    { line: "Spec.Tighten" },
+    { line: "Spec.Audit", targetCoord: "§1.2a" },
+    { line: "Spec.Audit", targetCoord: "§1.3" },
+    { line: "Spec.Tighten", targetCoord: "§1.3b" },
+  ];
+  for (const { line, targetCoord } of cases) {
+    it(`matches core runPipeline exactly for "${line}"${targetCoord === undefined ? "" : ` at ${targetCoord}`}`, async () => {
+      const ours = await pipeline(line, targetCoord === undefined ? {} : { targetCoord });
+      expect(ours.payload.affectedCoordinates).toEqual(await referenceAffected(line, targetCoord));
+    });
+  }
 });
 
 describe("augeron_run_pipeline targetCoord", () => {
@@ -170,10 +255,23 @@ describe("augeron_run_pipeline targetCoord", () => {
     expect(payload.mutated).toBe(true);
   });
 
-  it("ignores targetCoord for Spec.Audit, as the tool description says", async () => {
+  it("scopes Spec.Audit to a paragraph: only that paragraph is reported", async () => {
     const full = await pipeline("Spec.Audit");
-    const scoped = await pipeline("Spec.Audit", { targetCoord: "§1.1a" });
-    expect(scoped.payload.logBody).toBe(full.payload.logBody);
+    const scoped = await pipeline("Spec.Audit", { targetCoord: "§1.2a" });
+    expect(full.payload.affectedCoordinates).toContain("§1.3a");
+    expect(scoped.payload.affectedCoordinates).toEqual(["§1.2a"]);
+    expect(scoped.payload.logBody).toContain("- §1.2a [CONTRADICTION]");
+    expect(scoped.payload.logBody).not.toContain("- §1.3a");
+  });
+
+  it("scopes Spec.Audit to a heading, which covers the heading's whole subtree", async () => {
+    const tree = parseDocument(SPEC_FIXTURE);
+    const subtree = new Set(flattenNodes({ ...tree, rootNodes: [nodeAt(tree, "§1.3")] }).map((node) => node.coordinate));
+    const scoped = await pipeline("Spec.Audit", { targetCoord: "§1.3" });
+    const affected = scoped.payload.affectedCoordinates as string[];
+    expect(affected).toContain("§1.3a");
+    expect(affected.every((coordinate) => subtree.has(coordinate))).toBe(true);
+    expect(affected).not.toContain("§1.2a");
   });
 
   it("returns an error result for a coordinate that is not in the document", async () => {
@@ -206,6 +304,7 @@ describe("augeron_run_pipeline invalid input", () => {
     expect(payload.error).toBe("Unknown command: Bogus.Thing");
     expect(payload.mutated).toBe(false);
     expect(payload.logBody).toBe("");
+    expect("updatedMarkdown" in payload).toBe(false);
   });
 
   it("rejects browser history commands", async () => {
@@ -219,6 +318,7 @@ describe("augeron_run_pipeline invalid input", () => {
     expect(isError).toBe(true);
     expect(payload.error).toBe('View.Spec expects one of a, h, f, u, r. Got "z".');
     expect(payload.mutated).toBe(true);
+    expect(payload.updatedMarkdown).toBe(serializeTree((await referenceRun(SPEC_FIXTURE, "Spec.Tighten")).tree));
   });
 });
 
@@ -233,13 +333,38 @@ describe("augeron_run_pipeline tool description", () => {
     }
   });
 
+  it("lists the Outline commands, including the argument of Outline.Move", () => {
+    expect(RUN_PIPELINE_DESCRIPTION).toContain("Outline.Promote");
+    expect(RUN_PIPELINE_DESCRIPTION).toContain("Outline.Demote");
+    expect(RUN_PIPELINE_DESCRIPTION).toContain("Outline.Move(§x)");
+  });
+
   it("names the history commands as unavailable", () => {
     expect(RUN_PIPELINE_DESCRIPTION).toContain("System.Undo, System.Redo, System.ClearLog");
   });
 
+  it("describes the lean payload, the includeTree option, and the limits", () => {
+    expect(RUN_PIPELINE_DESCRIPTION).toContain("updatedMarkdown is added only when mutated is true");
+    expect(RUN_PIPELINE_DESCRIPTION).toContain("includeTree: true");
+    expect(RUN_PIPELINE_DESCRIPTION).toContain("at most 10 stages");
+    expect(RUN_PIPELINE_DESCRIPTION).toContain("200 KB");
+  });
+
+  it("says that a selected heading covers its subtree", () => {
+    expect(RUN_PIPELINE_DESCRIPTION).toContain("A selected heading covers its whole subtree");
+  });
+
   it("states which commands honor targetCoord", () => {
     const description = runPipelineInput.targetCoord.description ?? "";
-    expect(description).toContain("Honored by: Spec.Tighten, Outline.ExtractTasks.");
+    expect(description).toContain("Honored by: ");
+    expect(description).toContain("Spec.Audit");
+    expect(description).toContain("Cite.Verify");
+    expect(description).toContain("Outline.ExtractTasks");
+    expect(description).not.toContain("View.Spec");
+  });
+
+  it("points the patch tool at the replacement rule", () => {
+    expect(PATCH_NODE_DESCRIPTION).toContain("exactly one paragraph, or one heading of the same kind");
   });
 });
 
@@ -255,9 +380,5 @@ describe("augeron_verify_audit", () => {
     expect(result.ok).toBe(false);
     expect(result.contradictions.map((item) => item.coordinate)).toEqual(["§1.2a", "§1.3a"]);
     expect(result.brokenReferences.map((item) => item.coordinate)).toEqual(["§1.1b", "§1.3b", "§1.3c"]);
-  });
-
-  it("rejects markdown over the cap", () => {
-    expect(verifySchema.safeParse({ markdown: "a".repeat(1_000_001) }).success).toBe(false);
   });
 });
