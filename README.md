@@ -56,12 +56,15 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 | `View.Level(n)` | No | Clips the view to heading depth `n`. See [Level clipping](#level-clipping-viewleveln). |
 | `View.Brief(n)` | No | Excerpt view. Keeps up to `n` whole sentences per section (default 2), picked by RFC 2119 keyword, then numbers and definitions, then words shared with the heading. Each sentence shows its `§` address. A footer gives the word counts. Any View-Spec or `View.Level` turns it off. |
 | `View.Theme(light\|dark\|halloween)` | No | Web only. Switches the theme. `light` is the default. The choice is saved in the browser. |
-| `Spec.Audit` | No | Flags contradictions, broken `§` references, unverified claims, and vague terms. The checks are deterministic text rules, so on real specs they can produce false positives. Treat each flag as a prompt to look. |
+| `Spec.Audit` | No | Flags contradictions, broken `§` references, unverified claims, and vague terms. With a selection, it flags only the selected nodes, and a selected heading covers its subtree. Contradictions still name partners outside the selection. The checks are deterministic text rules, so on real specs they can produce false positives. Treat each flag as a prompt to look. HTML comments, code, headings, and URLs are not read as prose. |
 | `Spec.Ledger(n)` | No | Lists every sentence with an RFC 2119 keyword: address, modal, condition or exception clause, and whether `View.Brief(n)` keeps it (default `n` is 2). Also checks that every row is in the brief or marked omitted. |
 | `Review.Mark(§x)` | No | Web only. Marks one `§` paragraph reviewed. The mark is kept in the browser, outside the text, and stops counting when that paragraph changes. |
 | `Review.Clear(§x)` | No | Web only. Removes the review mark from one `§` paragraph. The text is unchanged. |
 | `Spec.Tighten` | Yes | Removes the filler phrases "it is important to note that", "basically", and "very". Turns "in order to" into "to". It never changes modal verbs such as "should", "will", or "is required to", and it does not rewrite passive voice into EARS form. It skips headings and code fences, and it acts on the selection when one exists. |
-| `Cite.Verify` | No | Checks `§` references and citations. |
+| `Cite.Verify` | No | Checks `§` references and citations. With a selection, it checks only the selected nodes, and a selected heading covers its subtree. A `§` written in code is a syntax example, not a citation. |
+| `Outline.Promote` | Yes | Moves the selected heading and its subtree up one heading level. A heading at H1 cannot be promoted. Needs exactly one selected heading. |
+| `Outline.Demote` | Yes | Moves the selected heading and its subtree down one heading level. Fails if any heading in the branch is already H6. Needs exactly one selected heading. |
+| `Outline.Move(§x)` | Yes | Moves the selected paragraph or heading branch to directly after `§x`, the target's last line in document order. Refuses a move into itself. Heading levels do not change, so the new position follows from them. |
 | `Outline.ExtractTasks` | No | Builds a prioritized checklist. P0 is CONTRADICTION or BROKEN_REF, P1 is other requirements, and P2 is other flagged nodes. |
 | `Doc.InjectFlaw` | Yes | Demo helper. Appends a latency conflict and a broken reference. |
 | `Doc.Load(rfc\|brief\|prd)` | Yes | Web only. Loads a showcase fixture. Undoable. |
@@ -82,7 +85,7 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 
 ## Using commands
 
-- **Middle-click** or **Ctrl/Cmd-click** a token to run it. The target is the current selection. With no selection, `Spec.Tighten` and `Outline.ExtractTasks` act on the full document. `Spec.Audit` and `Cite.Verify` always check the full document.
+- **Middle-click** or **Ctrl/Cmd-click** a token to run it. The target is the current selection. With no selection, every command acts on the full document. `Spec.Audit`, `Cite.Verify`, `Spec.Tighten`, and `Outline.ExtractTasks` narrow to the selection when one exists.
 - **Ctrl/Cmd+Enter** in System.Tool runs the command line at the cursor. A line with `->` runs as one pipeline, and a bad stage stops the whole line before anything runs. A line with several tokens runs the token under the cursor, or the nearest token before it.
 - A plain click on a token in System.Tool or System.Log shows a hint. It does not run the command. The exception is `Edit.Source` and `Edit.Done`, which run on a plain click.
 - Click a `§` coordinate to open that node in the split pane.
@@ -94,18 +97,20 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 | --- | --- |
 | `packages/core` | Domain engine: parser, view projections, level clip, analyzers, tokenizer, command registry, history. No DOM, React, `fs`, or network calls. |
 | `packages/web` | React and Vite workbench. Owns DOM events, hotkeys, localStorage, and the optional LLM adapter. |
-| `packages/mcp-server` | Stdio MCP server with four tools over `@augeron/core`: `augeron_parse_document`, `augeron_project_viewspec`, `augeron_run_pipeline`, and `augeron_verify_audit`. |
+| `packages/mcp-server` | Stdio MCP server with five tools over `@augeron/core`: `augeron_parse_document`, `augeron_project_viewspec`, `augeron_run_pipeline`, `augeron_verify_audit`, and `augeron_patch_node`. |
 
 ### MCP server
 
-- `augeron_run_pipeline` returns the log, `affectedCoordinates`, `mutated`, and `nextViewSpec`. It leaves out the full `updatedTree` unless the caller passes `includeTree: true`, which defaults to `false`.
-- `targetCoord` selects a `§` coordinate before the pipeline runs. Only commands whose catalog scope includes the selection honor it.
+- `augeron_run_pipeline` returns `logTitle`, `logBody`, `affectedCoordinates`, `mutated`, and `flags`. `flags` lists every flag in the resulting document, in document order. `updatedMarkdown` appears only when `mutated` is true. The full `updatedTree` is left out unless the caller passes `includeTree: true`.
+- `augeron_patch_node` replaces the text of one `§` paragraph or heading and returns `updatedMarkdown`, `affectedCoordinates`, and `flags`. The replacement must be one block of the same kind. The result is re-audited.
+- `targetCoord` selects a `§` coordinate before the pipeline runs. Commands whose catalog scope includes the selection honor it, and a selected heading covers its subtree for `Spec.Audit` and `Cite.Verify`.
+- Limits: Markdown is at most 200 KB (204,800 UTF-8 bytes). A replacement is at most 20 KB. A pipeline has at most 10 stages. A response larger than 1 MiB is replaced by an error, so the server never sends an oversized payload.
 - `System.Undo`, `System.Redo`, `System.ClearLog`, `System.History`, `Tool.Check`, `Review.Mark`, and `Review.Clear` are rejected, because they need browser state. The browser-only tokens are rejected too. `Find.Look`, `Link.Back`, and `Help.Show` run here.
-- `View.Level` is accepted and logs the clip. Within one `augeron_run_pipeline` call, stages share the full state, including the clip. Each call starts without a clip, and the response returns only `nextViewSpec`, so the clip does not carry into later calls.
+- `View.Level` is accepted and logs the clip. Within one `augeron_run_pipeline` call, stages share the full state, including the clip. Each call starts without a clip, so the clip does not carry into later calls.
 
 ## Invariants
 
-`packages/core/tests/invariants.prop.test.ts` checks seven properties with fast-check. Each property runs 600 generated cases. Five cover INV-1 to INV-5, listed below. Two more cover `View.Brief` and `Spec.Ledger`: brief and ledger leave `rawText`, node ids, and `indexByCoord` unchanged, every ledger row is either in the brief or listed as omitted, and every keyword sentence in the brief has a ledger row.
+`packages/core/tests/invariants.prop.test.ts` checks eight properties with fast-check. Most run 600 generated cases, and the outline-command property runs 200. Five cover INV-1 to INV-5, listed below. Two more cover `View.Brief` and `Spec.Ledger`: brief and ledger leave `rawText`, node ids, and `indexByCoord` unchanged, every ledger row is either in the brief or listed as omitted, and every keyword sentence in the brief has a ledger row. The last checks that undo and redo restore exact trees after `Outline.Promote`, `Outline.Demote`, and `Outline.Move`.
 
 - **INV-1:** View-Spec projections leave the tree unchanged. The `a` view shows every node, and `rawText` is never altered.
 - **INV-2:** Every node has a unique `§` coordinate that resolves back to its id.
