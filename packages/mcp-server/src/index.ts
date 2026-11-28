@@ -8,15 +8,19 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
   PARSE_DOCUMENT_DESCRIPTION,
+  PATCH_NODE_DESCRIPTION,
   PROJECT_VIEW_SPEC_DESCRIPTION,
   RUN_PIPELINE_DESCRIPTION,
   VERIFY_AUDIT_DESCRIPTION,
   parseDocumentInput,
   parseDocumentTool,
+  patchNodeInput,
+  patchNodeTool,
   projectViewSpecInput,
   projectViewSpecTool,
   runPipelineInput,
   runPipelineTool,
+  serializeResponse,
   verifyAuditInput,
   verifyAuditTool,
   type ToolResult,
@@ -24,7 +28,7 @@ import {
 
 function toContent(result: ToolResult) {
   return {
-    content: [{ type: "text" as const, text: JSON.stringify(result.payload, null, 2) }],
+    content: [{ type: "text" as const, text: serializeResponse(result.payload) }],
     ...(result.isError ? { isError: true } : {}),
   };
 }
@@ -59,6 +63,16 @@ server.registerTool(
     inputSchema: runPipelineInput,
   },
   async (input) => toContent(await runPipelineTool(input)),
+);
+
+server.registerTool(
+  "augeron_patch_node",
+  {
+    title: "Replace one paragraph or heading",
+    description: PATCH_NODE_DESCRIPTION,
+    inputSchema: patchNodeInput,
+  },
+  (input) => toContent(patchNodeTool(input)),
 );
 
 server.registerTool(
