@@ -15,7 +15,10 @@ export function isVisible(node: DocNode, code: ViewSpecCode): boolean {
     case "h":
       return node.role === "Heading";
     case "u":
-      return (node.role === "Claim" || node.role === "Assumption") && node.citations.length === 0;
+      return (
+        ((node.role === "Claim" || node.role === "Assumption") && node.citations.length === 0) ||
+        (node.role === "Requirement" && node.flags.some((flag) => flag.type === "UNVERIFIED_CLAIM"))
+      );
     case "r":
       return (
         node.role === "Requirement" ||
@@ -117,12 +120,14 @@ export function countProjected(nodes: readonly ProjectedNode[]): number {
 }
 
 /**
- * Level of a node for View.Level clipping. A heading's level is its depth. A body node takes the
- * level of the heading that owns it, because the parser gives body nodes depth = parent + 1, which
- * is not their heading level. Text before the first heading has level 0 and is never clipped.
+ * Level of a node for View.Level clipping, computed from the heading tree and not from DocNode.depth. A heading's
+ * level is 1 plus the level of its nearest heading ancestor, and 1 at the root, so a document that starts at ##
+ * has level 1 for its first heading. A body node takes the level of its owning heading. Text before the first
+ * heading has level 0 and is never clipped. `ancestorLevel` is the level of the nearest heading above the node,
+ * or 0 at the root.
  */
-function levelOf(node: DocNode, ownerLevel: number): number {
-  return node.role === "Heading" ? node.depth : ownerLevel;
+function levelOf(node: DocNode, ancestorLevel: number): number {
+  return node.role === "Heading" ? ancestorLevel + 1 : ancestorLevel;
 }
 
 /**
@@ -134,11 +139,11 @@ function projectNodes(
   nodes: readonly DocNode[],
   code: ViewSpecCode,
   level: number | undefined,
-  ownerLevel: number,
+  ancestorLevel: number,
 ): ProjectedNode[] {
   const out: ProjectedNode[] = [];
   for (const node of nodes) {
-    const nodeLevel = levelOf(node, ownerLevel);
+    const nodeLevel = levelOf(node, ancestorLevel);
     if (level !== undefined && nodeLevel > level) continue;
     const children = projectNodes(node.children, code, level, nodeLevel);
     if (!isVisible(node, code)) {

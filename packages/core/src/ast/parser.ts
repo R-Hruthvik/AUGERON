@@ -27,13 +27,39 @@ function closesFence(line: string, marker: string): boolean {
 }
 
 /**
+ * True when an HTML comment is still open at the end of `line`. `startsInside` says whether the line begins inside a
+ * comment. Only "-->" closes a comment. A "<!--" inside an inline code span is an example, so it does not open one.
+ */
+function endsInsideComment(line: string, startsInside: boolean): boolean {
+  let inside = startsInside;
+  let pos = 0;
+  for (;;) {
+    if (inside) {
+      const close = line.indexOf("-->", pos);
+      if (close === -1) return true;
+      inside = false;
+      pos = close + 3;
+    } else {
+      const span = /<!--|(`+)[^\n]*?\1/g;
+      span.lastIndex = pos;
+      const match = span.exec(line);
+      if (match === null) return false;
+      inside = match[0] === "<!--";
+      pos = match.index + match[0].length;
+    }
+  }
+}
+
+/**
  * Splits markdown into heading lines and blank-line-separated body paragraphs.
  * Fenced code blocks (``` or ~~~) are one body block. Lines inside a fence are never headings.
+ * HTML comments are one body block too. Blank lines and heading-like lines inside a comment are text.
  */
 function splitBlocks(markdown: string): Block[] {
   const blocks: Block[] = [];
   let pending: string[] = [];
   let fence: string | null = null;
+  let comment = false;
   const flush = (): void => {
     if (pending.length > 0) {
       blocks.push({ kind: "body", text: pending.join("\n") });
@@ -49,6 +75,14 @@ function splitBlocks(markdown: string): Block[] {
       }
       continue;
     }
+    if (comment) {
+      // Fence openers and heading-like lines are text here. The line that closes the comment does not end the block.
+      // A blank line that would start the block is skipped, so a comment that opens on a heading line keeps no leading blank.
+      if (pending.length === 0 && line.trim() === "") continue;
+      pending.push(line);
+      comment = endsInsideComment(line, true);
+      continue;
+    }
     const open = FENCE_OPEN.exec(line);
     if (open) {
       flush();
@@ -60,14 +94,39 @@ function splitBlocks(markdown: string): Block[] {
     if (heading) {
       flush();
       blocks.push({ kind: "heading", level: (heading[1] ?? "").length, text: line });
+      comment = endsInsideComment(line, false);
     } else if (line.trim() === "") {
       flush();
     } else {
       pending.push(line);
+      comment = endsInsideComment(line, false);
     }
   }
   flush();
   return blocks;
+}
+
+/** The open state at the end of a document, read with the same rules as splitBlocks. */
+function endState(markdown: string): { fence: string | null; comment: boolean } {
+  let fence: string | null = null;
+  let comment = false;
+  for (const line of markdown.split(/\r?\n/)) {
+    if (fence !== null) {
+      if (closesFence(line, fence)) fence = null;
+      continue;
+    }
+    if (comment) {
+      comment = endsInsideComment(line, true);
+      continue;
+    }
+    const open = FENCE_OPEN.exec(line);
+    if (open) {
+      fence = open[1] ?? "```";
+      continue;
+    }
+    comment = endsInsideComment(line, false);
+  }
+  return { fence, comment };
 }
 
 /**
@@ -75,16 +134,7 @@ function splitBlocks(markdown: string): Block[] {
  * Text appended after an open fence would become code, so callers close it first.
  */
 export function openFenceMarker(markdown: string): string | null {
-  let fence: string | null = null;
-  for (const line of markdown.split(/\r?\n/)) {
-    if (fence !== null) {
-      if (closesFence(line, fence)) fence = null;
-      continue;
-    }
-    const open = FENCE_OPEN.exec(line);
-    if (open) fence = open[1] ?? "```";
-  }
-  return fence;
+  return endState(markdown).fence;
 }
 
 export interface ParseOptions {
@@ -222,12 +272,13 @@ export function rebuildDocument(tree: DocumentTree, markdown: string): DocumentT
 
 /**
  * Re-serializes a tree and appends extra markdown. Used by Doc.InjectFlaw.
- * An open code fence is closed first, so the appended paragraphs stay outside it.
+ * An open code fence or HTML comment is closed first, so the appended paragraphs stay outside it.
  */
 export function appendMarkdown(tree: DocumentTree, extra: string): string {
   const base = serializeTree(tree);
   if (base.length === 0) return extra;
-  const marker = openFenceMarker(base);
-  const closed = marker === null ? base : `${base}\n${marker}`;
+  const state = endState(base);
+  const closer = state.fence ?? (state.comment ? "-->" : null);
+  const closed = closer === null ? base : `${base}\n${closer}`;
   return `${closed}\n\n${extra}`;
 }
