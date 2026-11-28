@@ -1,7 +1,7 @@
 import type { NodeFlag, SemanticRole } from "../types.js";
 import { CITATION_PATTERN, REF_PATTERN } from "./coordinate.js";
 import { BRACKET_KEY } from "./citations.js";
-import { proseForAudit, withoutCodeAndLinkText } from "./markdown.js";
+import { citableText, proseForAudit, visibleText, withoutCodeAndLinkText } from "./markdown.js";
 
 /**
  * A quantity is a number with a unit or a currency sign. Bare numbers are not quantities, so
@@ -58,20 +58,27 @@ export function claimOf(text: string): ClaimMatch | null {
   return null;
 }
 
-/** Role priority follows SPEC.md section 2.1 and BUILD_PLAN.md section 3.1. */
+/**
+ * Role priority follows SPEC.md section 2.1 and BUILD_PLAN.md section 3.1. The keyword, evidence, and claim checks
+ * read the visible text, so comment text and code spans do not set a role. The code-fence check reads the raw text.
+ */
 export function classifyRole(text: string, isHeading: boolean): SemanticRole {
   if (isHeading) return "Heading";
   if (isCodeFence(text)) return "Prose";
-  if (DEONTIC_PATTERN.test(text)) return "Requirement";
-  if (EVIDENCE_PATTERN.test(text)) return "Evidence";
-  if (/\b(?:assume|assuming|hypothesis|presume)\b/i.test(text)) return "Assumption";
-  if (claimOf(text.replace(CITATION_PATTERN, " ")) !== null) return "Claim";
+  const visible = visibleText(text);
+  if (DEONTIC_PATTERN.test(visible)) return "Requirement";
+  if (EVIDENCE_PATTERN.test(visible)) return "Evidence";
+  if (/\b(?:assume|assuming|hypothesis|presume)\b/i.test(visible)) return "Assumption";
+  if (claimOf(visible.replace(CITATION_PATTERN, " ")) !== null) return "Claim";
   return "Prose";
 }
 
-/** Citation markers, URLs, and § references, in order of appearance. */
+/**
+ * Citation markers, URLs, and § references in order of appearance. Comments, fenced code, and inline code spans
+ * are not read, so a backticked `§1` is a syntax example, not a citation.
+ */
 export function extractCitations(text: string): string[] {
-  return [...text.matchAll(CITATION_PATTERN)].map((match) => match[0]);
+  return [...citableText(text).matchAll(CITATION_PATTERN)].map((match) => match[0]);
 }
 
 export function countWords(text: string): number {
