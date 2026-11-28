@@ -1,5 +1,11 @@
 import type { DocNode, NodeFlag } from "../types.js";
-import { CURRENCY_PATTERN, quantityMatches, splitSentences } from "../ast/classifier.js";
+import {
+  CURRENCY_PATTERN,
+  isAbbreviationBefore,
+  quantityMatches,
+  sentenceSpans,
+} from "../ast/classifier.js";
+import { proseForAudit } from "../ast/markdown.js";
 
 /** Caps CONTRADICTION flags on one node. Pairs are still scanned, so output stays bounded. */
 const MAX_CONTRADICTIONS_PER_NODE = 5;
@@ -35,19 +41,39 @@ const UNIT_WORDS = new Set([
   "months", "year", "years", "b", "kb", "mb", "gb", "tb", "percent",
 ]);
 
-// Synonyms for the metric noun a requirement measures. Verb forms map to their noun.
-const CANON: Record<string, string> = {
-  respond: "response", responds: "response", responses: "response", reply: "response",
-  replies: "response", answer: "response", answers: "response",
-  expire: "expiry", expires: "expiry", expired: "expiry", expiration: "expiry", expiry: "expiry",
-  valid: "expiry", validity: "expiry", lifetime: "expiry", ttl: "expiry",
-};
+/**
+ * Synonym families for the metric noun a clause measures. Every listed form maps to the first word.
+ * Forms are checked on the raw word before stemming, so the mapping does not depend on the stemmer.
+ */
+const FAMILIES: readonly (readonly [canonical: string, forms: readonly string[]])[] = [
+  ["response", ["response", "responses", "respond", "responds", "responded", "responding", "reply", "replies", "answer", "answers"]],
+  ["expiry", ["expiry", "expire", "expires", "expired", "expiration", "valid", "validity", "lifetime", "ttl"]],
+  ["retention", ["retention", "retain", "retains", "retained", "retaining"]],
+];
+const CANON = new Map<string, string>(
+  FAMILIES.flatMap(([canonical, forms]) => forms.map((form): [string, string] => [form, canonical])),
+);
 
-/** Light stemmer so "logged", "logs", and "log" compare equal. */
+/** Action classes. A predicate word in one of these lists puts its clause in that class. */
+type ActionClass = "retain" | "delete" | "allow" | "deny" | "encrypted" | "plaintext";
+const CLASS_WORDS: readonly (readonly [ActionClass, readonly string[]])[] = [
+  ["retain", ["retain", "retains", "retained", "retaining", "keep", "keeps", "kept", "keeping", "store", "stores", "stored", "storing"]],
+  ["delete", ["delete", "deletes", "deleted", "deleting", "deletion", "purge", "purges", "purged", "drop", "drops", "dropped"]],
+  ["allow", ["allow", "allows", "allowed", "permit", "permits", "permitted"]],
+  ["deny", ["deny", "denies", "denied", "block", "blocks", "blocked", "forbid", "forbids", "forbidden"]],
+  ["encrypted", ["encrypt", "encrypts", "encrypted", "encrypting", "encryption"]],
+  ["plaintext", ["plaintext", "unencrypted", "cleartext"]],
+];
+const CLASS_OF = new Map<string, ActionClass>(
+  CLASS_WORDS.flatMap(([actionClass, forms]) => forms.map((form): [string, ActionClass] => [form, actionClass])),
+);
+
+/** Light stemmer so "logged", "logs", and "log" compare equal. Canonical and generic words return as they are. */
 export function stem(raw: string): string {
   const word = raw.toLowerCase();
-  const mapped = CANON[word];
-  if (mapped !== undefined) return mapped;
+  const canonical = CANON.get(word);
+  if (canonical !== undefined) return canonical;
+  if (GENERIC_OBJECTS.has(word)) return word;
   let out = word;
   if (out.length > 4 && out.endsWith("ies")) out = `${out.slice(0, -3)}y`;
   else if (out.length > 4 && /(?:ss|sh|ch|x)es$/.test(out)) out = out.slice(0, -2);
@@ -88,17 +114,19 @@ function sameSubject(headA: string, qualsA: readonly string[], headB: string, qu
   return qualsA.some((qual) => qualsB.includes(qual));
 }
 
+/** Object words of one clause. `present` is true when the clause has any object word, generic or not. */
+interface ObjectWords {
+  words: readonly string[];
+  present: boolean;
+}
+
 /**
  * Two clauses share an object when they have a non-generic object word in common. A clause with no object
  * words at all matches any object, as before. A clause whose only object words are generic does not match.
  */
-function sameObject(a: Polarity, b: Polarity): boolean {
-  if (!a.hasObjects || !b.hasObjects) return true;
-  return a.objects.some((word) => b.objects.includes(word));
-}
-
-function isScoped(entry: Entry): boolean {
-  return entry.kind === "metric" ? entry.metric.scoped : entry.polarity.scoped;
+function sameObject(a: ObjectWords, b: ObjectWords): boolean {
+  if (!a.present || !b.present) return true;
+  return a.words.some((word) => b.words.includes(word));
 }
 
 /**
@@ -107,6 +135,38 @@ function isScoped(entry: Entry): boolean {
  * the match and cannot set the direction on its own.
  */
 const COMPARATOR_PATTERN = /\b(?:(no more than|no greater than|under|below|within|at most|up to|fewer than|less than)|(no less than|over|above|at least|more than|greater than|exceeding))\b|([<≤])|([>≥])/gi;
+
+/** Marks that end a clause for a value (metric) or for a subject and predicate (polarity). */
+const METRIC_CLAUSE_MARKS = ";:!?()\n";
+const POLARITY_CLAUSE_MARKS = ";:!?()\n,";
+
+/**
+ * True when the "." at `index` ends a clause. A dot between two digits is a decimal point ("1.5 s"), and a dot in
+ * an abbreviation ("Dr.", "e.g.") does not end one.
+ */
+function isClauseDot(text: string, index: number): boolean {
+  if (/\d/.test(text.charAt(index - 1)) && /\d/.test(text.charAt(index + 1))) return false;
+  return !isAbbreviationBefore(text, index);
+}
+
+/** Index just after the last clause mark before `index`, or 0 when there is none. */
+function clauseStartBefore(text: string, index: number, marks: string): number {
+  let start = 0;
+  for (let i = 0; i < index; i += 1) {
+    const ch = text.charAt(i);
+    if (marks.includes(ch) || (ch === "." && isClauseDot(text, i))) start = i + 1;
+  }
+  return start;
+}
+
+/** Index of the first clause mark at or after the start of `text`, or the text length when there is none. */
+function clauseEndAfter(text: string, marks: string): number {
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text.charAt(i);
+    if (marks.includes(ch) || (ch === "." && isClauseDot(text, i))) return i;
+  }
+  return text.length;
+}
 
 /** The part of the clause after its last clause boundary or unit word, so an earlier comparator does not leak in. */
 function textAfterLastBoundary(clause: string): string {
@@ -137,14 +197,6 @@ interface Metric {
   scoped: boolean;
 }
 
-/** The sentence around a match, from the previous sentence break to the next one. */
-function sentenceAround(text: string, start: number, end: number): string {
-  const before = text.slice(0, start);
-  const lastBreak = Math.max(before.lastIndexOf("."), before.lastIndexOf("!"), before.lastIndexOf("?"), before.lastIndexOf("\n"));
-  const after = /[.!?\n]/.exec(text.slice(end));
-  return text.slice(lastBreak + 1, after ? end + after.index : text.length);
-}
-
 /** Converts a unit to a comparable class and a factor. Time is normalized to milliseconds. */
 function unitOf(unit: string): { unitClass: string; factor: number } | null {
   switch (unit) {
@@ -172,11 +224,11 @@ function unitOf(unit: string): { unitClass: string; factor: number } | null {
   }
 }
 
-/** Metrics in text: a number with a unit or currency, its subject, and its comparator. */
-function extractMetrics(text: string): Metric[] {
+/** Metrics in one sentence: a number with a unit or currency, its subject, and its comparator. */
+function extractMetrics(sentence: string): Metric[] {
   type Hit = { index: number; end: number; value: string; unit: string; symbol: string };
   const hits: Hit[] = [];
-  for (const match of quantityMatches(text)) {
+  for (const match of quantityMatches(sentence)) {
     hits.push({
       index: match.index ?? 0,
       end: (match.index ?? 0) + match[0].length,
@@ -185,7 +237,7 @@ function extractMetrics(text: string): Metric[] {
       symbol: "",
     });
   }
-  for (const match of text.matchAll(new RegExp(CURRENCY_PATTERN.source, "g"))) {
+  for (const match of sentence.matchAll(new RegExp(CURRENCY_PATTERN.source, "g"))) {
     hits.push({
       index: match.index ?? 0,
       end: (match.index ?? 0) + match[0].length,
@@ -198,8 +250,8 @@ function extractMetrics(text: string): Metric[] {
 
   const metrics: Metric[] = [];
   for (const hit of hits) {
-    const before = text.slice(0, hit.index);
-    const clauseStart = Math.max(...[".", ";", ":", "!", "?", "(", ")", "\n"].map((mark) => before.lastIndexOf(mark))) + 1;
+    const before = sentence.slice(0, hit.index);
+    const clauseStart = clauseStartBefore(sentence, hit.index, METRIC_CLAUSE_MARKS);
     const clause = before.slice(clauseStart);
     const subject = contentWindow(clause, true);
     if (subject.length === 0) continue;
@@ -219,57 +271,112 @@ function extractMetrics(text: string): Metric[] {
       unitClass: unitInfo.unitClass,
       lo: comparator === "le" ? -Infinity : value,
       hi: comparator === "ge" ? Infinity : value,
-      snippet: text.slice(clauseStart, hit.end).trim(),
-      scoped: SCOPE_PATTERN.test(sentenceAround(text, hit.index, hit.end)),
+      snippet: sentence.slice(clauseStart, hit.end).trim(),
+      scoped: SCOPE_PATTERN.test(sentence),
     });
   }
   return metrics;
 }
 
+/** Length of the first time quantity in the sentence, in milliseconds. Null when the sentence has none. */
+function durationOf(sentence: string): number | null {
+  for (const match of quantityMatches(sentence)) {
+    const unit = unitOf((match[2] ?? "").toLowerCase());
+    if (unit?.unitClass === "time") return Number((match[1] ?? "").replace(/,/g, "")) * unit.factor;
+  }
+  return null;
+}
+
+/**
+ * Affirmative (MUST, SHALL, REQUIRED), negative (MUST NOT, SHALL NOT, MUST NEVER, SHALL NEVER, NEVER,
+ * PROHIBITED), or permissive (MAY, OPTIONAL). The lookbehind rejects a REQUIRED that follows NOT, so
+ * "NOT REQUIRED" is not a modal at all.
+ */
+const MODAL_PATTERN = /(?<!\b[Nn][Oo][Tt]\s+)\b(MUST NOT|SHALL NOT|MUST NEVER|SHALL NEVER|NEVER|PROHIBITED|MUST|SHALL|REQUIRED|MAY|OPTIONAL)\b/;
+
+type Stance = "affirmative" | "negative" | "permissive";
+const STANCE_OF = new Map<string, Stance>([
+  ["MUST NOT", "negative"], ["SHALL NOT", "negative"], ["MUST NEVER", "negative"], ["SHALL NEVER", "negative"],
+  ["NEVER", "negative"], ["PROHIBITED", "negative"],
+  ["MUST", "affirmative"], ["SHALL", "affirmative"], ["REQUIRED", "affirmative"],
+  ["MAY", "permissive"], ["OPTIONAL", "permissive"],
+]);
+
+/** One modal clause: its subject, the verb it governs, its action classes, and its duration. */
 interface Polarity {
-  positive: boolean;
+  stance: Stance;
   head: string;
   quals: string[];
   action: string;
-  objects: string[];
+  /** Object words for the negated-pair rule. Class words and the action are not included there. */
+  objects: ObjectWords;
+  /** Object words for the opposite-action rule. Class words are left out, so "keep the cache" keeps "cache". */
+  targets: ObjectWords;
+  classes: ActionClass[];
+  duration: number | null;
   snippet: string;
   scoped: boolean;
-  /** True when the sentence has object words at all, generic or not. */
-  hasObjects: boolean;
 }
 
-const MODAL_PATTERN = /\b(MUST NOT|SHALL NOT|MUST NEVER|SHALL NEVER|NEVER|PROHIBITED|MUST|SHALL|REQUIRED)\b/;
+/** Action classes named by the predicate's raw words, up to the first boundary word. */
+function classesIn(segment: string): ActionClass[] {
+  const found: ActionClass[] = [];
+  for (const raw of words(segment)) {
+    const word = raw.toLowerCase();
+    if (BOUNDARY.has(word)) break;
+    const actionClass = CLASS_OF.get(word);
+    if (actionClass !== undefined && !found.includes(actionClass)) found.push(actionClass);
+  }
+  return found;
+}
+
+/** Object words of the predicate, read from its raw words. Class words, stop words, and units are skipped. */
+function targetsIn(segment: string): ObjectWords {
+  const raws: string[] = [];
+  for (const raw of words(segment)) {
+    const word = raw.toLowerCase();
+    if (BOUNDARY.has(word) || UNIT_WORDS.has(word)) break;
+    if (CLASS_OF.has(word) || STOP.has(word)) continue;
+    raws.push(word);
+    if (raws.length >= WINDOW_TOKENS) break;
+  }
+  const stems = raws.map(stem);
+  return { words: stems.filter((item) => !GENERIC_OBJECTS.has(item)), present: stems.length > 0 };
+}
 
 /**
- * The first affirmative (MUST, SHALL, REQUIRED) or negative (MUST NOT, SHALL NOT, NEVER, PROHIBITED)
- * modal in a sentence, with its subject and the verb it governs. SHOULD is not a polarity modal.
+ * The first modal in a sentence, with its subject and the verb it governs. SHOULD is not a modal here.
+ * A sentence with no verb and no action class gives null.
  */
 function extractPolarity(sentence: string): Polarity | null {
   const modal = MODAL_PATTERN.exec(sentence);
-  if (!modal) return null;
-  const word = modal[1] ?? "";
-  const positive = /^(?:MUST|SHALL|REQUIRED)$/.test(word);
+  const word = modal?.[1];
+  if (modal === null || word === undefined) return null;
+  const stance = STANCE_OF.get(word);
+  if (stance === undefined) return null;
 
-  const clauseStart = Math.max(...[".", ";", ":", "!", "?", "(", ")", ","].map((mark) => sentence.slice(0, modal.index).lastIndexOf(mark))) + 1;
-  const subject = contentWindow(sentence.slice(clauseStart, modal.index), true);
+  const subjectStart = clauseStartBefore(sentence, modal.index, POLARITY_CLAUSE_MARKS);
+  const subject = contentWindow(sentence.slice(subjectStart, modal.index), true);
   if (subject.length === 0) return null;
 
   const afterText = sentence.slice(modal.index + word.length);
-  const clauseEnd = afterText.search(/[.;:!?()\n,]/);
-  const predicate = contentWindow(clauseEnd < 0 ? afterText : afterText.slice(0, clauseEnd), false);
-  const action = predicate[0];
-  if (action === undefined) return null;
+  const predicateText = afterText.slice(0, clauseEndAfter(afterText, POLARITY_CLAUSE_MARKS));
+  const predicate = contentWindow(predicateText, false);
+  const classes = classesIn(predicateText);
+  if (predicate.length === 0 && classes.length === 0) return null;
 
   const rawObjects = predicate.slice(1);
   return {
-    positive,
+    stance,
     head: subject[subject.length - 1] ?? "",
     quals: subject.slice(0, -1),
-    action,
-    objects: rawObjects.filter((word) => !GENERIC_OBJECTS.has(word)),
-    hasObjects: rawObjects.length > 0,
-    scoped: SCOPE_PATTERN.test(sentence),
+    action: predicate[0] ?? "",
+    objects: { words: rawObjects.filter((item) => !GENERIC_OBJECTS.has(item)), present: rawObjects.length > 0 },
+    targets: targetsIn(predicateText),
+    classes,
+    duration: durationOf(sentence),
     snippet: sentence.trim().slice(0, 100),
+    scoped: SCOPE_PATTERN.test(sentence),
   };
 }
 
@@ -278,44 +385,133 @@ export function hasConflictTerm(sentence: string): boolean {
   return extractMetrics(sentence).length > 0 || extractPolarity(sentence) !== null;
 }
 
+/** One scanned sentence of a node. `index` is its position among the node's sentences. */
+interface SentenceUnit {
+  text: string;
+  index: number;
+}
+
+/** A whole markdown table row. Its cells are not sentences, so a row never pairs with another row of the same table. */
+const TABLE_ROW = /^[ \t]*\|.*$/gm;
+
+/**
+ * The sentences of a node's prose, split with sentenceSpans. List markers are removed and whitespace is collapsed.
+ * Code, comments, headings, and URLs are not prose, so proseForAudit removes them first. Table rows are dropped too,
+ * because a whole table is one node and its rows would otherwise pair with each other.
+ */
+function sentencesOf(node: DocNode): SentenceUnit[] {
+  const prose = proseForAudit(node.rawText).replace(TABLE_ROW, " ");
+  const units: SentenceUnit[] = [];
+  for (const [index, span] of sentenceSpans(prose).entries()) {
+    const text = prose
+      .slice(span.start, span.end)
+      .trim()
+      .replace(/^(?:[-*+]|\d+[.)])[ \t]+/, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (text !== "") units.push({ text, index });
+  }
+  return units;
+}
+
 type Entry =
-  | { node: DocNode; kind: "metric"; metric: Metric }
-  | { node: DocNode; kind: "polarity"; polarity: Polarity };
+  | { node: DocNode; sentence: number; kind: "metric"; metric: Metric }
+  | { node: DocNode; sentence: number; kind: "polarity"; polarity: Polarity };
+
+function isScoped(entry: Entry): boolean {
+  return entry.kind === "metric" ? entry.metric.scoped : entry.polarity.scoped;
+}
+
+function metricsConflict(x: Metric, y: Metric): boolean {
+  if (!sameSubject(x.head, x.quals, y.head, y.quals)) return false;
+  return Math.max(x.lo, y.lo) > Math.min(x.hi, y.hi);
+}
+
+/** Rule E. An affirmative and a negative clause with the same action and the same object. */
+function negatedPair(x: Polarity, y: Polarity): boolean {
+  const opposed =
+    (x.stance === "affirmative" && y.stance === "negative") || (x.stance === "negative" && y.stance === "affirmative");
+  return opposed && x.action === y.action && sameObject(x.objects, y.objects);
+}
+
+/** Opposed action classes. Retain against delete is compared only when both sides state a duration. */
+const OPPOSED_CLASSES: readonly (readonly [ActionClass, ActionClass])[] = [["retain", "delete"], ["allow", "deny"]];
+
+/**
+ * True when `first` holds a class and `second` holds the class it opposes. A retention is contradicted by a
+ * deletion only when both sentences give a duration and the deletion comes before the retention ends. Without
+ * durations, "keep connections alive" and "delete connections after logout" can both hold, so they are not paired.
+ */
+function clashes(first: Polarity, second: Polarity): boolean {
+  for (const [holds, opposes] of OPPOSED_CLASSES) {
+    if (!first.classes.includes(holds) || !second.classes.includes(opposes)) continue;
+    if (holds === "retain") {
+      if (first.duration === null || second.duration === null) continue;
+      if (second.duration >= first.duration) continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Rule A. Opposed action classes on the same object. Two affirmative clauses conflict, and an affirmative
+ * clause conflicts with a permissive one, since MAY weakens the requirement. Two permissive clauses do not.
+ */
+function oppositeActions(x: Polarity, y: Polarity): boolean {
+  if (x.stance === "negative" || y.stance === "negative") return false;
+  if (x.stance === "permissive" && y.stance === "permissive") return false;
+  if (!sameObject(x.targets, y.targets)) return false;
+  return clashes(x, y) || clashes(y, x);
+}
+
+/** An encrypted-state clause that is affirmative, against a plaintext clause that is not negated. */
+function plaintextAgainstEncrypted(encrypted: Polarity, plaintext: Polarity): boolean {
+  return (
+    encrypted.stance === "affirmative" &&
+    encrypted.classes.includes("encrypted") &&
+    plaintext.stance !== "negative" &&
+    plaintext.classes.includes("plaintext")
+  );
+}
+
+/** Rule S. Encrypted state against plaintext state, with no shared object required. */
+function encryptionState(x: Polarity, y: Polarity): boolean {
+  return plaintextAgainstEncrypted(x, y) || plaintextAgainstEncrypted(y, x);
+}
+
+function polarityConflict(x: Polarity, y: Polarity): boolean {
+  if (!sameSubject(x.head, x.quals, y.head, y.quals)) return false;
+  return negatedPair(x, y) || oppositeActions(x, y) || encryptionState(x, y);
+}
 
 /** Messages for one conflicting pair, from each side's point of view. Null when the pair does not conflict. */
 function pairMessages(a: Entry, b: Entry): { forA: string; forB: string } | null {
   // A scoped clause (if, when, unless, except) states a condition, so it is not a conflict with another clause.
   if (isScoped(a) || isScoped(b)) return null;
   if (a.kind === "metric" && b.kind === "metric") {
-    const x = a.metric;
-    const y = b.metric;
-    if (!sameSubject(x.head, x.quals, y.head, y.quals)) return null;
-    if (Math.max(x.lo, y.lo) <= Math.min(x.hi, y.hi)) return null;
+    if (!metricsConflict(a.metric, b.metric)) return null;
     return {
-      forA: `"${x.snippet}" conflicts with "${y.snippet}" in ${b.node.coordinate}.`,
-      forB: `"${y.snippet}" conflicts with "${x.snippet}" in ${a.node.coordinate}.`,
+      forA: `"${a.metric.snippet}" conflicts with "${b.metric.snippet}" in ${b.node.coordinate}.`,
+      forB: `"${b.metric.snippet}" conflicts with "${a.metric.snippet}" in ${a.node.coordinate}.`,
     };
   }
   if (a.kind === "polarity" && b.kind === "polarity") {
-    const x = a.polarity;
-    const y = b.polarity;
-    if (x.positive === y.positive) return null;
-    if (!sameSubject(x.head, x.quals, y.head, y.quals)) return null;
-    if (!sameObject(x, y)) return null;
+    if (!polarityConflict(a.polarity, b.polarity)) return null;
     return {
-      forA: `"${x.snippet}" contradicts "${y.snippet}" in ${b.node.coordinate}.`,
-      forB: `"${y.snippet}" contradicts "${x.snippet}" in ${a.node.coordinate}.`,
+      forA: `"${a.polarity.snippet}" contradicts "${b.polarity.snippet}" in ${b.node.coordinate}.`,
+      forB: `"${b.polarity.snippet}" contradicts "${a.polarity.snippet}" in ${a.node.coordinate}.`,
     };
   }
   return null;
 }
 
 /**
- * Finds contradictions between Requirement and Claim nodes. Two kinds are checked:
- * numeric conflicts (same unit class, same metric subject, infeasible value ranges) and polarity
- * conflicts (affirmative MUST/SHALL/REQUIRED against negative MUST NOT/SHALL NOT/NEVER/PROHIBITED
- * on the same subject and verb). Entries are grouped by metric or verb first, so only candidate
- * pairs are compared. Each node keeps at most MAX_CONTRADICTIONS_PER_NODE flags.
+ * Finds contradictions in Requirement, Claim, and other prose nodes, sentence by sentence. Two kinds are checked:
+ * numeric conflicts (same unit class, same metric subject, infeasible value ranges, on Requirement and Claim
+ * nodes) and polarity conflicts (MUST, SHALL, REQUIRED, MAY, OPTIONAL, and the negative modals). Polarity entries
+ * are grouped by subject head, because every rule needs the heads to match. A pair is skipped only when both
+ * entries are the same sentence of the same node. Each node keeps at most MAX_CONTRADICTIONS_PER_NODE flags.
  */
 export function detectContradictions(nodes: readonly DocNode[]): Map<string, NodeFlag[]> {
   const groups = new Map<string, Entry[]>();
@@ -326,14 +522,16 @@ export function detectContradictions(nodes: readonly DocNode[]): Map<string, Nod
   };
 
   for (const node of nodes) {
-    if (node.role !== "Requirement" && node.role !== "Claim") continue;
-    for (const metric of extractMetrics(node.rawText)) {
-      add(`metric|${metric.unitClass}|${metric.head}`, { node, kind: "metric", metric });
-    }
-    if (node.role !== "Requirement") continue;
-    for (const sentence of splitSentences(node.rawText)) {
-      const polarity = extractPolarity(sentence);
-      if (polarity) add(`polarity|${polarity.action}`, { node, kind: "polarity", polarity });
+    if (node.role === "Heading") continue;
+    const numeric = node.role === "Requirement" || node.role === "Claim";
+    for (const unit of sentencesOf(node)) {
+      if (numeric) {
+        for (const metric of extractMetrics(unit.text)) {
+          add(`metric|${metric.unitClass}|${metric.head}`, { node, sentence: unit.index, kind: "metric", metric });
+        }
+      }
+      const polarity = extractPolarity(unit.text);
+      if (polarity) add(`polarity|${polarity.head}`, { node, sentence: unit.index, kind: "polarity", polarity });
     }
   }
 
@@ -350,7 +548,8 @@ export function detectContradictions(nodes: readonly DocNode[]): Map<string, Nod
       for (let j = i + 1; j < entries.length; j += 1) {
         const a = entries[i];
         const b = entries[j];
-        if (!a || !b || a.node.id === b.node.id) continue;
+        if (!a || !b) continue;
+        if (a.node.id === b.node.id && a.sentence === b.sentence) continue;
         const messages = pairMessages(a, b);
         if (messages === null) continue;
         const type = "CONTRADICTION";
