@@ -239,3 +239,11 @@ export interface HiddenSummary {
   /** One footer line, for example "12 sentences (340 words) hidden by View.Spec(f)." */
   text: string;
 }
+
+/**
+ * The result of patchNode. On success, the new tree is fully re-audited, and affectedCoordinates lists the
+ * patched node's new address and every node whose flags changed, in document order.
+ */
+export type PatchResult =
+  | { ok: true; tree: DocumentTree; affectedCoordinates: string[] }
+  | { ok: false; error: string };

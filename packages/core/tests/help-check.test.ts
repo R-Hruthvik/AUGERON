@@ -85,7 +85,7 @@ describe("Tool.Check", () => {
     expect(line?.mutates).toBe(true);
     expect(line?.stages).toEqual([
       { token: "Doc.InjectFlaw", reads: "Full Doc", mutates: true, error: null },
-      { token: "Spec.Audit", reads: "Full Doc", mutates: false, error: null },
+      { token: "Spec.Audit", reads: "Selection or Full Doc", mutates: false, error: null },
     ]);
   });
 

@@ -207,3 +207,47 @@ describe("Brief and ledger coverage", () => {
     );
   });
 });
+
+describe("INV-3 extension: outline commands", () => {
+  const OUTLINE_RUNS = 200;
+
+  // Every generated document starts with a heading, so the selection always has a heading to pick.
+  const outlineDocArb = fc.tuple(headingArb, markdownArb).map(([heading, body]) => `${heading}\n\n${body}`);
+
+  function expectInv2(tree: WorkbenchState["history"]["present"]): void {
+    const flat = flattenNodes(tree);
+    expect(new Set(flat.map((node) => node.coordinate)).size).toBe(flat.length);
+    expect(Object.keys(tree.indexByCoord)).toHaveLength(flat.length);
+    for (const node of flat) {
+      expect(COORDINATE_PATTERN.test(node.coordinate)).toBe(true);
+      expect(tree.indexByCoord[node.coordinate]).toBe(node.id);
+    }
+  }
+
+  it("undo restores the pre-command tree, redo restores the result, and INV-2 holds after a success", async () => {
+    await fc.assert(
+      fc.asyncProperty(outlineDocArb, fc.nat(), fc.nat(), async (md, headingPick, targetPick) => {
+        const tree = parseDocument(md);
+        const flat = flattenNodes(tree);
+        const headings = flat.filter((node) => node.role === "Heading");
+        const selected = headings[headingPick % headings.length];
+        const target = flat[targetPick % flat.length];
+        if (selected === undefined || target === undefined) throw new Error("Generated document has no heading");
+
+        const lines = ["Outline.Promote", "Outline.Demote", `Outline.Move(${target.coordinate})`];
+        for (const line of lines) {
+          const before = { ...createWorkbenchState(tree), selectedNodeIds: [selected.id] };
+          const after = await runLine(before, line, BUILTIN_REGISTRY);
+          const restored = await runLine(after, "System.Undo", BUILTIN_REGISTRY);
+          expect(restored.history.present).toEqual(tree);
+
+          const redone = await runLine(restored, "System.Redo", BUILTIN_REGISTRY);
+          expect(redone.history.present).toEqual(after.history.present);
+
+          if (after.log.at(-1)?.error === undefined) expectInv2(after.history.present);
+        }
+      }),
+      { numRuns: OUTLINE_RUNS },
+    );
+  });
+});

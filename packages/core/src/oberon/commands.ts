@@ -1,12 +1,15 @@
 import type {
   AddressExcerpt,
+  CommandContext,
   CommandHandler,
   CommandOutcome,
+  DocNode,
   DocumentTree,
   NodeFlag,
   ViewSpecCode,
 } from "../types.js";
 import { flattenNodes } from "../ast/flatten.js";
+import { branchRange, planDemote, planMove, planPromote, type BranchRange, type OutlinePlan } from "../ast/structure.js";
 import { appendMarkdown, parseDocument, rebuildDocument } from "../ast/parser.js";
 import { brokenRefFlags, isCodeFence } from "../ast/classifier.js";
 import { projectTree, countProjected } from "../viewspec/projector.js";
@@ -143,18 +146,55 @@ export const specLedger: CommandHandler = (ctx, arg) => {
 };
 
 
+/**
+ * The nodes an audit covers: the selected nodes, and every node under a selected heading. Null when nothing is
+ * selected, which means the whole document. A selected paragraph has no children, so it covers only itself.
+ */
+function auditScope(tree: DocumentTree, selectedNodeIds: readonly string[]): ReadonlySet<string> | null {
+  if (selectedNodeIds.length === 0) return null;
+  const selected = new Set(selectedNodeIds);
+  const scope = new Set<string>();
+  const visit = (nodes: readonly DocNode[], underSelected: boolean): void => {
+    for (const node of nodes) {
+      const covered = underSelected || selected.has(node.id);
+      if (covered) scope.add(node.id);
+      visit(node.children, covered);
+    }
+  };
+  visit(tree.rootNodes, false);
+  return scope;
+}
+
+function inScope(scope: ReadonlySet<string> | null, node: DocNode): boolean {
+  return scope === null || scope.has(node.id);
+}
+
+/** Fresh flags for nodes in scope. Every other node keeps the flags it already has. */
+function scopedFlags(
+  tree: DocumentTree,
+  fresh: ReadonlyMap<string, NodeFlag[]>,
+  scope: ReadonlySet<string> | null,
+): Map<string, NodeFlag[]> {
+  const flags = new Map<string, NodeFlag[]>();
+  for (const node of flattenNodes(tree)) {
+    flags.set(node.id, inScope(scope, node) ? (fresh.get(node.id) ?? []) : node.flags);
+  }
+  return flags;
+}
+
 export const specAudit: CommandHandler = (ctx) => {
-  const flagsById = computeAuditFlags(ctx.tree);
-  const updatedTree = applyFlags(ctx.tree, flagsById);
+  const scope = auditScope(ctx.tree, ctx.selectedNodeIds);
+  const updatedTree = applyFlags(ctx.tree, scopedFlags(ctx.tree, computeAuditFlags(ctx.tree), scope));
+  const covered = flattenNodes(updatedTree).filter((node) => inScope(scope, node));
   const lines: string[] = [];
   const coordinates: string[] = [];
-  for (const node of flattenNodes(updatedTree)) {
+  for (const node of covered) {
     for (const flag of node.flags) {
       lines.push(`- ${node.coordinate} [${flag.type}] ${flag.message}`);
       coordinates.push(node.coordinate);
     }
   }
-  const counts = countByType(flattenNodes(updatedTree).flatMap((node) => node.flags));
+  const counts = countByType(covered.flatMap((node) => node.flags));
   const summary = [...counts.entries()].map(([type, count]) => `${type}: ${count}`).join(", ");
   return {
     updatedTree,
@@ -175,6 +215,16 @@ function hasAuditFlags(tree: DocumentTree): boolean {
   );
 }
 
+/**
+ * Re-parses markdown for a command that changes text. Parsing drops CONTRADICTION and AMBIGUOUS_TERM, so a tree
+ * that carried either one gets a fresh audit, and the flags survive the rewrite. An unaudited tree stays
+ * unaudited. INV-5 still holds for Doc.InjectFlaw, because INV-5 runs Spec.Audit after the injection.
+ */
+function rebuildKeepingAudit(tree: DocumentTree, markdown: string): DocumentTree {
+  const rebuilt = rebuildDocument(tree, markdown);
+  return hasAuditFlags(tree) ? applyFlags(rebuilt, computeAuditFlags(rebuilt)) : rebuilt;
+}
+
 export const specTighten: CommandHandler = (ctx) => {
   const scope = ctx.selectedNodeIds.length > 0 ? new Set(ctx.selectedNodeIds) : null;
   const changed: string[] = [];
@@ -189,11 +239,7 @@ export const specTighten: CommandHandler = (ctx) => {
   if (changed.length === 0) {
     return noChange(ctx.tree, "Spec.Tighten", "No filler or passive phrasing found in scope.");
   }
-  const hadAuditFlags = hasAuditFlags(ctx.tree);
-  const rebuilt = rebuildDocument(ctx.tree, texts.join("\n\n"));
-  // Re-parsing drops CONTRADICTION and AMBIGUOUS_TERM. An audited tree gets them back from a fresh audit.
-  // An unaudited tree stays unaudited.
-  const updatedTree = hadAuditFlags ? applyFlags(rebuilt, computeAuditFlags(rebuilt)) : rebuilt;
+  const updatedTree = rebuildKeepingAudit(ctx.tree, texts.join("\n\n"));
   return {
     updatedTree,
     logTitle: "Spec.Tighten",
@@ -204,16 +250,17 @@ export const specTighten: CommandHandler = (ctx) => {
 };
 
 export const citeVerify: CommandHandler = (ctx) => {
-  const flagsById = citeVerifyFlags(ctx.tree);
-  const updatedTree = applyFlags(ctx.tree, flagsById);
-  const counts = countByType(flattenNodes(updatedTree).flatMap((node) => node.flags));
+  const scope = auditScope(ctx.tree, ctx.selectedNodeIds);
+  const updatedTree = applyFlags(ctx.tree, scopedFlags(ctx.tree, citeVerifyFlags(ctx.tree), scope));
+  const covered = flattenNodes(updatedTree).filter((node) => inScope(scope, node));
+  const counts = countByType(covered.flatMap((node) => node.flags));
   const broken = counts.get("BROKEN_REF") ?? 0;
   const unverified = counts.get("UNVERIFIED_CLAIM") ?? 0;
   return {
     updatedTree,
     logTitle: "Cite.Verify",
     logBody: `Broken references: ${broken}. Unverified claims: ${unverified}.`,
-    affectedCoordinates: flattenNodes(updatedTree)
+    affectedCoordinates: covered
       .filter((node) => node.flags.some((flag) => flag.type === "BROKEN_REF" || flag.type === "UNVERIFIED_CLAIM"))
       .map((node) => node.coordinate),
     mutated: false,
@@ -223,6 +270,91 @@ export const citeVerify: CommandHandler = (ctx) => {
 export const outlineExtractTasks: CommandHandler = (ctx) => {
   const scope = new Set(ctx.selectedNodeIds);
   return noChange(ctx.tree, "Outline.ExtractTasks", buildTaskChecklist(ctx.tree, scope));
+};
+
+/** The branch of the one selected node. Outline commands need exactly one selected node, so otherwise undefined. */
+function selectedBranch(ctx: CommandContext, flat: readonly DocNode[]): BranchRange | undefined {
+  if (ctx.selectedNodeIds.length !== 1) return undefined;
+  const id = ctx.selectedNodeIds[0];
+  return id === undefined ? undefined : branchRange(flat, id);
+}
+
+/**
+ * Applies an outline plan. The plan's text list is joined and re-parsed. The plan's positions only mean something
+ * when the re-parse gives back the same blocks in the same order. Otherwise, for example when text lands inside an
+ * unclosed code fence, nothing changes.
+ */
+function applyOutline(
+  tree: DocumentTree,
+  title: string,
+  plan: OutlinePlan,
+  describe: (coordinates: readonly string[]) => string,
+): CommandOutcome {
+  if (!plan.ok) return failure(tree, title, plan.error);
+  if (!plan.changed) return noChange(tree, title, plan.message);
+  const rebuilt = rebuildKeepingAudit(tree, plan.texts.join("\n\n"));
+  const nodes = flattenNodes(rebuilt);
+  const sameBlocks =
+    nodes.length === plan.texts.length && nodes.every((node, index) => node.rawText === plan.texts[index]);
+  if (!sameBlocks) {
+    return failure(
+      tree,
+      title,
+      `${title} would change how the text splits into blocks, so nothing changed. An unclosed code fence at the end of the document is the usual cause.`,
+    );
+  }
+  const coordinates: string[] = [];
+  for (const index of plan.affected) {
+    const node = nodes[index];
+    if (node !== undefined) coordinates.push(node.coordinate);
+  }
+  return {
+    updatedTree: rebuilt,
+    logTitle: title,
+    logBody: describe(coordinates),
+    affectedCoordinates: coordinates,
+    mutated: true,
+  };
+}
+
+/** Outline.Promote: one fewer # on the selected heading and every heading under it. Fails on H1. */
+export const outlinePromote: CommandHandler = (ctx) => {
+  const title = "Outline.Promote";
+  const flat = flattenNodes(ctx.tree);
+  return applyOutline(ctx.tree, title, planPromote(flat, selectedBranch(ctx, flat)), (coordinates) =>
+    `Promoted ${coordinates.length} heading(s): ${coordinates.join(", ")}.`,
+  );
+};
+
+/** Outline.Demote: one more # on the selected heading and every heading under it. Fails if any is H6. */
+export const outlineDemote: CommandHandler = (ctx) => {
+  const title = "Outline.Demote";
+  const flat = flattenNodes(ctx.tree);
+  return applyOutline(ctx.tree, title, planDemote(flat, selectedBranch(ctx, flat)), (coordinates) =>
+    `Demoted ${coordinates.length} heading(s): ${coordinates.join(", ")}.`,
+  );
+};
+
+/** Outline.Move(§target): moves the selected node and its descendants to just after the target's last line. */
+export const outlineMove: CommandHandler = (ctx, arg) => {
+  const target = arg ?? "";
+  const title = `Outline.Move(${target})`;
+  if (!COORDINATE_PATTERN.test(target)) {
+    return failure(
+      ctx.tree,
+      title,
+      `Outline.Move expects a § address for the target, for example Outline.Move(§2.1). Got "${target}".`,
+    );
+  }
+  if (!Object.hasOwn(ctx.tree.indexByCoord, target)) {
+    return failure(ctx.tree, title, `No paragraph or heading at ${target}.`);
+  }
+  const flat = flattenNodes(ctx.tree);
+  const branch = selectedBranch(ctx, flat);
+  const from = branch === undefined ? "" : (flat[branch.start]?.coordinate ?? "");
+  return applyOutline(ctx.tree, title, planMove(flat, branch, target), (coordinates) =>
+    `Moved ${from} to after ${target}. Now at ${coordinates[0] ?? ""}.`,
+  );
 };
 
 /**
@@ -257,7 +389,7 @@ function injectFlawMarkdown(tree: DocumentTree): { markdown: string; target: str
 export const docInjectFlaw: CommandHandler = (ctx) => {
   const { markdown, target } = injectFlawMarkdown(ctx.tree);
   return {
-    updatedTree: rebuildDocument(ctx.tree, markdown),
+    updatedTree: rebuildKeepingAudit(ctx.tree, markdown),
     logTitle: "Doc.InjectFlaw",
     logBody: `Appended a latency conflict pair and a broken reference to ${target}.`,
     affectedCoordinates: [],
@@ -437,10 +569,13 @@ const BUILTIN_ENTRIES: readonly CommandEntry[] = [
   { token: "Spec.Ledger", mutatesTree: false, scope: "Full Doc", argument: "sentences per section n, default 2", example: "Spec.Ledger(2)", description: "Lists every sentence with an RFC 2119 keyword: address, modal, condition, and whether View.Brief(n) keeps it. Never changes the text.", handler: specLedger },
   { token: "Review.Mark", mutatesTree: false, scope: "Coordinate", argument: "a § address", example: "Review.Mark(§4.3a)", description: "Mark one § paragraph reviewed. The mark is kept outside the text and stops counting when that paragraph changes.", handler: reviewMark, needsWorkbench: true },
   { token: "Review.Clear", mutatesTree: false, scope: "Coordinate", argument: "a § address", example: "Review.Clear(§4.3a)", description: "Remove the review mark from one § paragraph. The text is unchanged.", handler: reviewClear, needsWorkbench: true },
-  { token: "Spec.Audit", mutatesTree: false, scope: "Full Doc", description: "Flag contradictions, broken references, unverified claims, and vague terms.", handler: specAudit },
+  { token: "Spec.Audit", mutatesTree: false, scope: "Selection or Full Doc", description: "Flag contradictions, broken references, unverified claims, and vague terms. With a selection, checks the selected nodes and the subtree of any selected heading. Other nodes keep their flags.", handler: specAudit },
   { token: "Spec.Tighten", mutatesTree: true, scope: "Selection or Full Doc", description: "Strip filler phrases such as \"it is important to note that\", \"basically\", and \"very\", and rewrite \"in order to\" as \"to\". Modal verbs are never changed.", handler: specTighten },
-  { token: "Cite.Verify", mutatesTree: false, scope: "Full Doc", description: "Check § references and citations.", handler: citeVerify },
+  { token: "Cite.Verify", mutatesTree: false, scope: "Selection or Full Doc", description: "Check § references and citations. With a selection, checks the selected nodes and the subtree of any selected heading. Other nodes keep their flags.", handler: citeVerify },
   { token: "Outline.ExtractTasks", mutatesTree: false, scope: "Selection or Full Doc", description: "Extract a prioritized task checklist.", handler: outlineExtractTasks },
+  { token: "Outline.Promote", mutatesTree: true, scope: "Selection heading branch", description: "Move the selected heading and every heading under it up one level, removing one #. Fails on H1.", handler: outlinePromote },
+  { token: "Outline.Demote", mutatesTree: true, scope: "Selection heading branch", description: "Move the selected heading and every heading under it down one level, adding one #. Fails if any of them is already H6.", handler: outlineDemote },
+  { token: "Outline.Move", mutatesTree: true, scope: "Selection node or branch", argument: "a § address for the target", example: "Outline.Move(§2.1)", description: "Move the selected heading or paragraph, with everything under it, to just after the target. A heading target means its whole subtree. Heading levels stay the same, so the tree follows from them.", handler: outlineMove },
   { token: "Doc.InjectFlaw", mutatesTree: true, scope: "Full Doc", description: "Demo helper: inject a conflict and a broken reference.", handler: docInjectFlaw },
   { token: "System.Undo", mutatesTree: true, scope: "History Stack", description: "Restore the previous snapshot.", control: "undo" },
   { token: "System.Redo", mutatesTree: true, scope: "History Stack", description: "Reapply the last undone snapshot.", control: "redo" },
