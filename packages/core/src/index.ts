@@ -1,5 +1,6 @@
 export * from "./types.js";
 export { parseDocument, rebuildDocument, appendMarkdown, type ParseOptions } from "./ast/parser.js";
+export { patchNode } from "./ast/structure.js";
 export { flattenNodes, serializeTree } from "./ast/flatten.js";
 export { letterSuffix, REF_PATTERN, COORDINATE_PATTERN, coordinatesMentioned } from "./ast/coordinate.js";
 export { projectTree, countProjected, flattenProjected, isVisible } from "./viewspec/projector.js";
