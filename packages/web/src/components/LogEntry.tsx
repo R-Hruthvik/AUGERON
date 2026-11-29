@@ -1,4 +1,4 @@
-import { useState, type JSX, type KeyboardEvent, type MouseEvent } from "react";
+import { useState, type JSX, type MouseEvent } from "react";
 import { formatLogBody, summarizeLogEntry, type LogEntry as LogRecord } from "@augeron/core";
 import { loggedAt } from "../state/useWorkbenchStore";
 import { OberonTextRenderer } from "./OberonTextRenderer";
@@ -26,41 +26,37 @@ export function LogEntry({
   const prefix = `log-${index}`;
   const body = formatLogBody(entry);
   const summary = summarizeLogEntry(entry);
+  const bodyId = `${prefix}-body`;
   const toggle = (): void => setOpen((value) => !value);
-  // A command token in the title keeps its own click (run on Ctrl/Cmd, hint on plain click). Only the rest of the line toggles.
+  // The head is a plain container, so the command token in the title is not nested inside another control
+  // (WAI-ARIA APG disclosure pattern). The toggle button carries the keyboard path and aria-expanded. A mouse
+  // click anywhere else on the line still toggles. The token and § links keep their own clicks.
   const onHeadClick = (event: MouseEvent<HTMLDivElement>): void => {
-    if (event.target instanceof Element && event.target.closest("[data-cmd-id], .coord-ref")) return;
+    if (event.target instanceof Element && event.target.closest("[data-cmd-id], .coord-ref, .log-entry__toggle")) return;
     toggle();
-  };
-  const onHeadKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.target !== event.currentTarget) return;
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      toggle();
-    }
   };
   return (
     <article className={entry.error ? "log-entry log-entry--error" : "log-entry"}>
-      <div
-        className="log-entry__head"
-        role="button"
-        tabIndex={0}
-        aria-expanded={open}
-        data-tip={open ? "Collapse this entry" : "Expand this entry"}
-        onClick={onHeadClick}
-        onKeyDown={onHeadKeyDown}
-      >
+      <div className="log-entry__head" data-tip={open ? "Collapse this entry" : "Expand this entry"} onClick={onHeadClick}>
         <span className="log-entry__time">{clock(loggedAt.get(entry))}</span>
         <span className="log-entry__title">
           <OberonTextRenderer text={entry.title} idPrefix={`${prefix}-title`} plainClickRuns={false} onPlainClick={onPlainClick} />
         </span>
-        <span className="log-entry__summary">{summary}</span>
-        <span className="log-entry__caret" aria-hidden="true">
-          {open ? "−" : "+"}
-        </span>
+        <button
+          type="button"
+          className="log-entry__toggle"
+          aria-expanded={open}
+          aria-controls={open && body.length > 0 ? bodyId : undefined}
+          onClick={toggle}
+        >
+          <span className="log-entry__summary">{summary}</span>
+          <span className="log-entry__caret" aria-hidden="true">
+            {open ? "−" : "+"}
+          </span>
+        </button>
       </div>
       {open && body.length > 0 ? (
-        <pre className="log-entry__body">
+        <pre className="log-entry__body" id={bodyId}>
           <OberonTextRenderer text={body} idPrefix={`${prefix}-body`} plainClickRuns={false} onPlainClick={onPlainClick} />
         </pre>
       ) : null}
