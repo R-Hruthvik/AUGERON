@@ -358,6 +358,18 @@ kbd {
   border: var(--hairline) solid var(--grid);
 }
 
+.sheet-head__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/* A file is being dragged over the sheet: a dashed focus-ring outline inside the edge, no overlay. */
+.doc-pane--drop {
+  outline: var(--ring-width) dashed var(--ink-ring);
+  outline-offset: -6px;
+}
+
 .sheet-head {
   flex: none;
   display: flex;
