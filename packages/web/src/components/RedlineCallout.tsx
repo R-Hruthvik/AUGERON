@@ -1,5 +1,6 @@
 import type { CSSProperties, JSX, MouseEvent, ReactNode } from "react";
 import { dispatchLine } from "../state/useWorkbenchStore";
+import { MOD_KEY } from "../platform";
 
 interface Props {
   /** Text label such as UNVERIFIED or BROKEN REF. Status is never shown by colour alone. */
@@ -32,7 +33,7 @@ export function RedlineCallout({ label, children, sourceCoord, delayMs = 0 }: Pr
       className="redline redline--drop"
       style={style}
       aria-label={`${label} flag`}
-      data-tip={sourceCoord ? `Ctrl/Cmd-click to run Link.Back(${sourceCoord})` : undefined}
+      data-tip={sourceCoord ? `${MOD_KEY}-click to run Link.Back(${sourceCoord})` : undefined}
       onClick={onClick}
     >
       <p className="redline__label">{label}</p>

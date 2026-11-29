@@ -1,5 +1,6 @@
 import { useState, type JSX, type KeyboardEvent, type MouseEvent } from "react";
 import { dispatchLine } from "../state/useWorkbenchStore";
+import { MOD_KEY } from "../platform";
 
 interface Props {
   /** Text shown in the document or pad, as written. */
@@ -65,7 +66,7 @@ export function CommandToken({
     }
   };
 
-  const how = plainClickRuns ? "Click" : "Middle-click or Ctrl/Cmd-click";
+  const how = plainClickRuns ? "Click" : `Middle-click or ${MOD_KEY}-click`;
   const tip = chain ? `${how} to run the chain ${command}` : `${how} to run ${command}`;
   const classes = ["cmd-token", chain ? "cmd-token--chain" : "", running ? "cmd-token--running" : ""]
     .filter((part) => part.length > 0)

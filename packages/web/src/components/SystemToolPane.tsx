@@ -3,6 +3,7 @@ import { BUILTIN_REGISTRY, commandLineAt, pipelineError } from "@augeron/core";
 import { dispatchLine, setToolText, useWorkbench } from "../state/useWorkbenchStore";
 import { OberonTextRenderer } from "./OberonTextRenderer";
 import { usePaneNudge } from "./usePaneNudge";
+import { MOD_KEY } from "../platform";
 
 /** A pad line that is one command followed by a description: "Spec.Audit  flags contradictions". */
 const COMMAND_WITH_NOTE = /^(\S+)\s{2,}(\S.*)$/;
@@ -83,7 +84,7 @@ export function SystemToolPane(): JSX.Element {
         <span className="pane-title">System.Tool</span>
         <span className="pane-header__actions">
           <span className={nudge ? "pane-hint pane-hint--nudge" : "pane-hint"} role="status" aria-live="polite">
-            {nudge ?? "Middle-click or Ctrl/Cmd-click a command. Ctrl/Cmd+Enter runs the line at the cursor."}
+            {nudge ?? `Middle-click or ${MOD_KEY}-click a command. ${MOD_KEY}+Enter runs the line at the cursor.`}
           </span>
           {editing ? null : (
             <button type="button" className="plain-button" onClick={() => setEditing(true)}>
@@ -110,7 +111,7 @@ export function SystemToolPane(): JSX.Element {
             if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
               event.preventDefault();
               const line = commandLineAt(text, event.currentTarget.selectionStart);
-              if (line === null) flash("Ctrl/Cmd+Enter: no command on this line.");
+              if (line === null) flash(`${MOD_KEY}+Enter: no command on this line.`);
               else void dispatchLine(line);
             }
           }}
