@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type JSX, type KeyboardEvent, type MouseEvent } from "react";
 import {
   hiddenSummary,
   isReviewed,
@@ -15,6 +15,7 @@ import {
   clearSelection,
   dispatchLine,
   getState,
+  loadDroppedFile,
   setSelection,
   setSourceDraft,
   useWorkbench,
@@ -368,8 +369,35 @@ export function NlsDocumentPane(): JSX.Element {
   const slots = useMemo(() => flagSlots(rows), [rows]);
   const motion: Motion = { auditNonce, slots, fadeIds, undoRun, folding: leaving !== null };
 
+  // A Markdown file dropped on the sheet replaces the document as one undoable change, like Doc.Open.
+  // Only file drags are taken; dragging selected text inside the page keeps the browser's default.
+  const [dropActive, setDropActive] = useState(false);
+  const isFileDrag = (event: DragEvent<HTMLDivElement>): boolean => event.dataTransfer.types.includes("Files");
+  const onDragOver = (event: DragEvent<HTMLDivElement>): void => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    if (!dropActive) setDropActive(true);
+  };
+  const onDragLeave = (event: DragEvent<HTMLDivElement>): void => {
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+    setDropActive(false);
+  };
+  const onDrop = (event: DragEvent<HTMLDivElement>): void => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault();
+    setDropActive(false);
+    const file = event.dataTransfer.files[0];
+    if (file) void loadDroppedFile(file);
+  };
+
   return (
-    <div className="doc-pane">
+    <div
+      className={dropActive ? "doc-pane doc-pane--drop" : "doc-pane"}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       <span className="reg reg--tl" aria-hidden="true" />
       <span className="reg reg--tr" aria-hidden="true" />
       <span className="reg reg--bl" aria-hidden="true" />
@@ -377,7 +405,10 @@ export function NlsDocumentPane(): JSX.Element {
 
       <header className="sheet-head">
         <span className="sheet-head__meta">{countNodes(tree)} nodes</span>
-        <OberonTextRenderer text="Edit.Source" idPrefix="doc-edit" plainClickRuns={true} />
+        <span className="sheet-head__actions">
+          <OberonTextRenderer text="Doc.Open" idPrefix="doc-open" plainClickRuns={true} />
+          <OberonTextRenderer text="Edit.Source" idPrefix="doc-edit" plainClickRuns={true} />
+        </span>
       </header>
 
       {sourceEdit ? (
@@ -413,8 +444,9 @@ export function NlsDocumentPane(): JSX.Element {
           ) : projected.length === 0 ? (
             countNodes(tree) === 0 ? (
               <div className="doc-empty">
-                <p>This document is empty. Write Markdown with Edit.Source, or load a sample:</p>
+                <p>This document is empty. Open a file or drop one here, write Markdown with Edit.Source, or load a sample:</p>
                 <p className="doc-empty__actions">
+                  <OberonTextRenderer text="Doc.Open" idPrefix="doc-empty-open" plainClickRuns={true} />{" "}
                   <OberonTextRenderer text="Doc.Load(rfc)" idPrefix="doc-empty-rfc" plainClickRuns={true} />{" "}
                   <OberonTextRenderer text="Doc.Load(brief)" idPrefix="doc-empty-brief" plainClickRuns={true} />{" "}
                   <OberonTextRenderer text="Doc.Load(prd)" idPrefix="doc-empty-prd" plainClickRuns={true} />

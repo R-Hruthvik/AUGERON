@@ -30,6 +30,7 @@ const UI_ONLY_ACTIONS = new Set(["Edit.Source", "Edit.Done"]);
 /** Commands the web layer handles itself, outside the core registry. */
 const WEB_ONLY_TOKENS = [
   "Doc.Load",
+  "Doc.Open",
   "AI.Config",
   "Edit.Source",
   "Edit.Done",
@@ -51,6 +52,10 @@ const CONFIG_TOKEN = /^AI\.Config\(([^)]*)\)$/;
 const CONFIG_ARG = /AI\.Config\([^)]*\)/g;
 const THEME_TOKEN = /^View\.Theme\(([^)]*)\)$/;
 export const EXPORT_FILENAME = "augeron-audited-spec.md";
+/** The largest file Doc.Open or a drop will load. It matches the MCP server's 200 KB input cap. */
+export const MAX_OPEN_BYTES = 200 * 1024;
+const OPEN_ACCEPT = ".md,.markdown,.mdown,.txt,text/markdown,text/plain";
+const OPENABLE_NAME = /\.(md|markdown|mdown|txt)$/i;
 
 /** Pulse color: crimson for injected flaws or contradictions, teal for rewrites, amber otherwise. */
 export type PulseTone = "default" | "danger" | "tighten";
@@ -561,6 +566,62 @@ function loadFixture(arg: string): void {
   });
 }
 
+/**
+ * Replaces the document with a file's text, as one history snapshot, so System.Undo restores the previous text.
+ * Refuses files that are not Markdown or plain text, empty files, and files over MAX_OPEN_BYTES.
+ */
+export async function openMarkdownFile(file: File): Promise<void> {
+  const title = "Doc.Open";
+  const fail = (error: string): void => appendLog(stamp({ title, body: "", error }));
+  const typeOk = OPENABLE_NAME.test(file.name) || file.type === "text/markdown" || file.type === "text/plain";
+  if (!typeOk) return fail(`${file.name} is not a Markdown or text file. Open a .md, .markdown or .txt file.`);
+  if (file.size > MAX_OPEN_BYTES) {
+    return fail(`${file.name} is ${formatBytes(file.size)}. The limit is ${formatBytes(MAX_OPEN_BYTES)}.`);
+  }
+  const markdown = await file.text();
+  if (markdown.trim().length === 0) return fail(`${file.name} is empty.`);
+  const tree = parseDocument(markdown);
+  const wb = state.wb;
+  const entry = stamp({
+    title,
+    body: `${file.name}. ${flattenNodes(tree).length} node(s) loaded. System.Undo restores the previous document.`,
+  });
+  setState({
+    wb: {
+      ...wb,
+      history: commit(wb.history, tree),
+      selectedNodeIds: [],
+      selectedText: "",
+      log: [...wb.log, entry],
+    },
+    splitCoord: null,
+    sourceEdit: false,
+    sourceDraft: "",
+    auditActive: false,
+    highlight: EMPTY_HIGHLIGHT,
+  });
+}
+
+/** Loads a file through the command queue, so it lands in order with any command still running. */
+export function loadDroppedFile(file: File): Promise<void> {
+  return enqueue("Doc.Open", () => openMarkdownFile(file));
+}
+
+/**
+ * Opens the browser's file picker. It must run inside the click that ran Doc.Open, because browsers only
+ * open a picker during a user gesture. Cancelling the picker logs nothing.
+ */
+function openFilePicker(): void {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = OPEN_ACCEPT;
+  input.addEventListener("change", () => {
+    const file = input.files?.[0];
+    if (file) void loadDroppedFile(file);
+  });
+  input.click();
+}
+
 /** Sets or clears the BYOK key. The key is never placed in the log, and the log title omits it. */
 function configureAi(arg: string): void {
   setLlmKey(arg);
@@ -648,6 +709,10 @@ export function dispatchLine(line: string, options: { commandId?: string; source
   }
   if (trimmed === "System.Veil") {
     openVeil();
+    return Promise.resolve();
+  }
+  if (trimmed === "Doc.Open") {
+    openFilePicker();
     return Promise.resolve();
   }
   if (trimmed.includes("AI.Config") && trimmed.includes("->")) {
