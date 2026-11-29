@@ -25,7 +25,7 @@ export function SystemLogPane(): JSX.Element {
           {nudge ?? "Append-only. Click a line to expand it."}
         </span>
       </header>
-      <div className="log-pane__stream" role="log" aria-live="polite">
+      <div className="log-pane__stream" role="log" aria-label="System.Log">
         {log.length === 0 ? (
           <p className="log-pane__empty">
             Commands you run appear here. Try <OberonTextRenderer text="Spec.Audit" idPrefix="log-empty" plainClickRuns={true} />.

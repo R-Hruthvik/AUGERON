@@ -13,19 +13,22 @@ interface Props {
 }
 
 /**
- * A reviewer's flag in the margin: a label and a reason. The leader line to the paragraph is drawn by
+ * A reviewer's flag in the margin: a label and a reason. It is a note, not an <aside>: a landmark per flag
+ * nested inside the document landmark confuses landmark navigation (axe landmark-complementary-is-top-level).
+ * The leader line to the paragraph is drawn by
  * FlagLeader in the row, not here. Hovering the callout highlights the paragraph through a :has() rule in
  * index.css. Ctrl/Cmd-click runs Link.Back on the paragraph, because core has no Explain.Flag command yet.
  */
 export function RedlineCallout({ label, children, sourceCoord, delayMs = 0 }: Props): JSX.Element {
-  const onClick = (event: MouseEvent<HTMLElement>): void => {
+  const onClick = (event: MouseEvent<HTMLDivElement>): void => {
     if (!sourceCoord || !(event.ctrlKey || event.metaKey)) return;
     event.stopPropagation();
     void dispatchLine(`Link.Back(${sourceCoord})`, { sourceCoord });
   };
   const style = { animationDelay: `${delayMs}ms` } as CSSProperties;
   return (
-    <aside
+    <div
+      role="note"
       className="redline redline--drop"
       style={style}
       aria-label={`${label} flag`}
@@ -34,7 +37,7 @@ export function RedlineCallout({ label, children, sourceCoord, delayMs = 0 }: Pr
     >
       <p className="redline__label">{label}</p>
       <p className="redline__reason">{children}</p>
-    </aside>
+    </div>
   );
 }
 
