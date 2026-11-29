@@ -68,6 +68,7 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 | `Outline.ExtractTasks` | No | Builds a prioritized checklist. P0 is CONTRADICTION or BROKEN_REF, P1 is other requirements, and P2 is other flagged nodes. |
 | `Doc.InjectFlaw` | Yes | Demo helper. Appends a latency conflict and a broken reference. |
 | `Doc.Load(rfc\|brief\|prd)` | Yes | Web only. Loads a showcase fixture. Undoable. |
+| `Doc.Open` | Yes | Web only. Opens a `.md`, `.markdown` or `.txt` file up to 200 KB from your computer. Dropping a file on the document does the same. Undoable. |
 | `System.Undo` / `System.Redo` | Yes | Steps through the history stack. |
 | `System.ClearLog` | No | Clears the log and keeps the welcome block. |
 | `System.Export` | No | Logs the audited Markdown. The web app downloads `augeron-audited-spec.md` and logs a receipt. |
@@ -87,7 +88,7 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 
 - **Middle-click** or **Ctrl/Cmd-click** a token to run it. The target is the current selection. With no selection, every command acts on the full document. `Spec.Audit`, `Cite.Verify`, `Spec.Tighten`, and `Outline.ExtractTasks` narrow to the selection when one exists.
 - **Ctrl/Cmd+Enter** in System.Tool runs the command line at the cursor. A line with `->` runs as one pipeline, and a bad stage stops the whole line before anything runs. A line with several tokens runs the token under the cursor, or the nearest token before it.
-- A plain click on a token in System.Tool or System.Log shows a hint. It does not run the command. The exception is `Edit.Source` and `Edit.Done`, which run on a plain click.
+- A plain click on a token in System.Tool or System.Log shows a hint. It does not run the command. The exceptions are `Edit.Source`, `Edit.Done` and `Doc.Open` in the document header, which run on a plain click.
 - Click a `§` coordinate to open that node in the split pane.
 - The workbench opens behind an entry page, shown once per browser session. Press Enter or Escape, or click its button, to close it. `System.Veil` brings it back.
 
