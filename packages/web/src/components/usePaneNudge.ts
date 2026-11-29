@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { MOD_KEY } from "../platform";
 
 const NUDGE_MS = 2600;
 
@@ -23,7 +24,7 @@ export function usePaneNudge(): {
   };
 
   const showNudge = (command: string): void => {
-    flash(`To run ${command}, middle-click it or Ctrl/Cmd-click it`);
+    flash(`To run ${command}, middle-click it or ${MOD_KEY}-click it`);
   };
 
   return { nudge, showNudge, flash };
