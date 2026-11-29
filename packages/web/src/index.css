@@ -1064,10 +1064,27 @@ strong {
 
 .log-entry__head {
   display: grid;
-  grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, auto) minmax(0, 1fr);
   align-items: baseline;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+}
+
+/* The disclosure button: summary and caret. Reset to read as text, so the line looks as before. */
+.log-entry__toggle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
