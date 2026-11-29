@@ -105,7 +105,7 @@ export function StatusLine(): JSX.Element {
             <button
               type="button"
               className="status-item"
-              data-tip="Clear the selection. Spec.Tighten and Outline.ExtractTasks then act on the whole document. Esc does the same."
+              data-tip="Clear the selection. Spec.Audit, Cite.Verify, Spec.Tighten and Outline.ExtractTasks then act on the whole document. Esc does the same."
               onClick={clearSelection}
             >
               clear
