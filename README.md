@@ -16,11 +16,11 @@ npm install
 npm run dev        # builds core, then starts the workbench at http://127.0.0.1:5173
 npm test           # core unit and property tests, then mcp-server tool tests
 npm run test:pbt   # the fast-check property suite in core (INV-1 to INV-5, plus two more)
-npm run build      # core, web, and mcp-server, in that order
+npm run build      # core, cli, web, and mcp-server, in that order
 npm run start:mcp  # stdio MCP server (run npm run build first)
 ```
 
-`npm test` runs the `test` script of each workspace that has one: `packages/core` (vitest unit tests and fast-check property tests) and `packages/mcp-server` (vitest tests for the MCP tool logic). `packages/web` has no test script. The repository declares no `engines` field. CI runs on Node.js 22.
+`npm test` runs the `test` script of each workspace that has one: `packages/core` (vitest unit tests and fast-check property tests), `packages/cli` (vitest tests for `augeron check`), and `packages/mcp-server` (vitest tests for the MCP tool logic). `packages/web` has no test script. The repository declares no `engines` field. CI runs on Node.js 22.
 
 At commit `7ab8210`, `npm test` runs 212 core tests in 21 files, including the 7 property tests, and 35 mcp-server tests in one file. The fonts, IBM Plex Mono and IBM Plex Serif, are bundled from the `@fontsource` npm packages, so the app does not request fonts from Google.
 
@@ -92,11 +92,43 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 - Click a `§` coordinate to open that node in the split pane.
 - The workbench opens behind an entry page, shown once per browser session. Press Enter or Escape, or click its button, to close it. `System.Veil` brings it back.
 
+## CLI
+
+`augeron check` runs the same deterministic audit as the workbench over Markdown files, and prints the findings. It makes no network calls and needs no API key. Build first with `npm run build`, then run `node packages/cli/dist/index.js`, or `npx augeron` from the repo root after `npm install`.
+
+```bash
+augeron check docs/                              # every .md and .markdown file under docs/
+augeron check --format sarif --output augeron.sarif docs/spec.md
+augeron check --fail-on BROKEN_REF,CONTRADICTION specs/
+```
+
+- `--format text|json|sarif` picks the report format. The default is `text`.
+- `--output <file>` writes the report to a file instead of stdout.
+- `--fail-on <list>` takes comma-separated flag types, or `any` (the default). Only findings of those types set exit code 1. The report still lists every finding.
+- `-q`, `--quiet` prints nothing in text format when there are no findings.
+
+A directory is searched recursively for `*.md` and `*.markdown` files. `node_modules` and directories whose names start with `.` are skipped. Each file must be UTF-8 and at most 204,800 bytes.
+
+Text format prints one line per finding, `path:line:col  TYPE  coordinate  message`, sorted by file, line, column, and type, then `N findings in M files`. `M` counts the files that have at least one finding.
+
+JSON format prints `{ version: 1, files: [{ path, findings: [...] }] }`. Each finding has `type`, `coordinate`, `message`, `relatedCoordinate` (when the flag names another paragraph), and `startLine`, `startColumn`, `endLine`, `endColumn`. Every checked file is listed, including files with no findings.
+
+SARIF format prints a SARIF 2.1.0 log with one run. `CONTRADICTION` and `BROKEN_REF` are `error` results, and the other flag types are `warning`. Each result carries `partialFingerprints` (`augeron/v1`), so GitHub code scanning can match a finding across runs.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | No failing findings. |
+| `1` | At least one finding has a type named by `--fail-on`. |
+| `2` | Usage error, or a file that cannot be read, is not UTF-8, or is over 204,800 bytes. |
+
+A file that fails with exit code 2 does not stop the run, so the other files are still checked and reported. Exit code 2 takes priority over exit code 1.
+
 ## Architecture
 
 | Path | Purpose |
 | --- | --- |
 | `packages/core` | Domain engine: parser, view projections, level clip, analyzers, tokenizer, command registry, history. No DOM, React, `fs`, or network calls. |
+| `packages/cli` | `augeron` command-line checker over `@augeron/core`: text, JSON, and SARIF reports. See [CLI](#cli). |
 | `packages/web` | React and Vite workbench. Owns DOM events, hotkeys, localStorage, and the optional LLM adapter. |
 | `packages/mcp-server` | Stdio MCP server with five tools over `@augeron/core`: `augeron_parse_document`, `augeron_project_viewspec`, `augeron_run_pipeline`, `augeron_verify_audit`, and `augeron_patch_node`. |
 
