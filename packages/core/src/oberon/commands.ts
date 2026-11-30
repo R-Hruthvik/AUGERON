@@ -531,7 +531,9 @@ const reviewClear = reviewCommand("Review.Clear", false);
  * shows as stale once that paragraph changes. Comments never change the text or the undo history.
  */
 export const reviewComment: CommandHandler = (ctx, arg) => {
-  const title = "Review.Comment";
+  // The section title repeats the token with its argument, as the log entry's title does, so the log view
+  // strips it and the collapsed line shows "Added c1 on §1a" instead of the bare token.
+  const title = `Review.Comment(${arg ?? ""})`;
   const text = (arg ?? "").trim();
   if (text === "") {
     return failure(ctx.tree, title, "Review.Comment expects the comment text, for example Review.Comment(needs a source).");
