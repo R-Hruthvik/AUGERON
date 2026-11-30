@@ -1,0 +1,79 @@
+name: Spec lint
+
+on:
+  pull_request:
+    paths:
+      - "**/*.md"
+  push:
+    branches:
+      - master
+    paths:
+      - "**/*.md"
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  augeron-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The CLI runs from its dist output, so it must be built first.
+      - name: Build
+        run: npm run build
+
+      - name: Resolve spec folders
+        id: targets
+        run: |
+          set -eu
+          targets=""
+          for dir in .kiro/specs docs; do
+            if [ -d "$dir" ]; then
+              targets="$targets $dir"
+            fi
+          done
+          targets="${targets# }"
+          if [ -z "$targets" ]; then
+            echo "::notice::No spec folders found (.kiro/specs, docs). Skipping augeron check."
+          fi
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+      # SARIF report for code scanning. Findings and tool errors must not stop the job here, because the
+      # last step decides the job result.
+      - name: Run augeron check (SARIF)
+        id: sarif
+        if: steps.targets.outputs.targets != ''
+        continue-on-error: true
+        env:
+          TARGETS: ${{ steps.targets.outputs.targets }}
+        run: |
+          # TARGETS holds fixed folder names from the previous step, so word splitting is intended here.
+          node packages/cli/dist/index.js check --format sarif --output augeron.sarif $TARGETS
+
+      - name: Upload SARIF to code scanning
+        if: always() && hashFiles('augeron.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: augeron.sarif
+          category: augeron
+
+      # Only contradictions and broken references fail the job. Other findings are reported, not blocking.
+      - name: Fail on contradictions and broken references
+        if: steps.targets.outputs.targets != ''
+        env:
+          TARGETS: ${{ steps.targets.outputs.targets }}
+        run: |
+          # TARGETS holds fixed folder names from the previous step, so word splitting is intended here.
+          node packages/cli/dist/index.js check --format text --fail-on CONTRADICTION,BROKEN_REF $TARGETS

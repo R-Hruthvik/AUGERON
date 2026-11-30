@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "augeron-spec-check",
+      "description": "Runs the deterministic augeron check over the Kiro specs whenever a spec Markdown file is saved. Fails only on contradictions and broken references. Needs a build first (npm run build).",
+      "trigger": "PostFileSave",
+      "matcher": "^\\.kiro/specs/.*\\.md$",
+      "action": {
+        "type": "command",
+        "command": "node packages/cli/dist/index.js check --fail-on CONTRADICTION,BROKEN_REF .kiro/specs"
+      }
+    }
+  ]
+}
