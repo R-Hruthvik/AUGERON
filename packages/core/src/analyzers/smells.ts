@@ -60,6 +60,65 @@ const ESCAPE_CLAUSE = /\b(where\s+applicable|as\s+necessary|if\s+practicable)\b/
 const PRONOUN_SUBJECT = /^(It|They|This|That|These|Those)\s+(?:SHALL|SHOULD|MAY|WILL|REQUIRED|MUST|shall|must)\b/;
 
 /**
+ * INCOSE R2 passive voice. A modal, then "be", then one word. The modal forms are the ones MODAL_KEYWORD counts:
+ * SHALL and MUST in uppercase, and shall and must in lowercase. An optional NOT sits between the modal and "be".
+ */
+const PASSIVE_PHRASE = /\b(?:SHALL|MUST|shall|must)(?:\s+(?:NOT|not))?\s+(?:be|BE)\s+([A-Za-z]+)\b/g;
+
+/** Irregular past participles that the -ed and -en endings do not catch. */
+const IRREGULAR_PARTICIPLES: ReadonlySet<string> = new Set([
+  "built", "done", "kept", "made", "sent", "set", "shown", "sold", "told", "written", "run", "put", "read", "held",
+  "paid", "found", "given", "known", "taken", "seen", "chosen", "drawn", "thrown", "broken", "frozen", "hidden",
+  "stolen", "worn", "sworn", "torn", "bound", "ground", "wound", "spent", "lent", "bent", "lost", "left", "met",
+  "led", "fed", "felt", "dealt", "meant", "cut", "hit", "hurt", "let", "shut", "split", "spread",
+]);
+
+/** Words that end in -ed or -en but are not participles, so "be between" and "be hundred" are not passive. */
+const NOT_PARTICIPLES: ReadonlySet<string> = new Set([
+  "hundred", "red", "bed", "need", "speed", "seed", "shed", "indeed", "open", "between", "often", "even", "ten",
+  "seven", "eleven", "then", "green", "sudden",
+]);
+
+/** Participles that are adjectives in these fixed phrases, so "be able" and "be interested" are not passive. */
+const FIXED_ADJECTIVE_WORDS: ReadonlySet<string> = new Set(["able", "aware", "compliant", "interested"]);
+
+/** Two-word fixed phrases: the participle, then the word that follows it. */
+const FIXED_ADJECTIVE_PAIRS: ReadonlySet<string> = new Set([
+  "based on", "used to", "required to", "allowed to", "expected to", "supposed to",
+]);
+
+/** True when the word after "be" is a past participle: an -ed or -en word, or an irregular one, not on NOT_PARTICIPLES. */
+function isParticiple(word: string): boolean {
+  const lower = word.toLowerCase();
+  if (NOT_PARTICIPLES.has(lower)) return false;
+  return IRREGULAR_PARTICIPLES.has(lower) || /(?:ed|en)$/.test(lower);
+}
+
+/** True when the participle opens one of the fixed adjective phrases, given the text after it. */
+function isFixedAdjectivePhrase(word: string, after: string): boolean {
+  const lower = word.toLowerCase();
+  const next = /^\s+([A-Za-z]+)/.exec(after)?.[1]?.toLowerCase() ?? "";
+  return FIXED_ADJECTIVE_WORDS.has(lower) || FIXED_ADJECTIVE_PAIRS.has(`${lower} ${next}`);
+}
+
+/**
+ * INCOSE R2 messages for one sentence. A modal, "be", and a past participle name no actor, so the sentence is flagged.
+ * It is not flagged when "by <word>" follows the participle anywhere later in the sentence, because that names the
+ * actor. This is a heuristic with lower precision (Femmer et al. 2017), so the README says how to suppress it.
+ */
+function passiveMessages(sentence: string): string[] {
+  const messages: string[] = [];
+  for (const match of sentence.matchAll(PASSIVE_PHRASE)) {
+    const word = match[1] ?? "";
+    const after = sentence.slice((match.index ?? 0) + match[0].length);
+    if (!isParticiple(word) || isFixedAdjectivePhrase(word, after)) continue;
+    if (/\bby\s+[^\s.,;:!?]/.test(after)) continue;
+    messages.push(`INCOSE R2 passive "be ${word.toLowerCase()}": name who acts.`);
+  }
+  return messages;
+}
+
+/**
  * INCOSE R40 bound phrases. The number has to follow the phrase directly, so "within 5" matches and "within a
  * window of 5" does not. A currency sign before the number ("at most $5") is not matched, so it is a unit.
  */
@@ -127,8 +186,8 @@ function unitFollows(after: string): boolean {
 /**
  * The smell messages of one visible sentence, without repeats. The order is placeholders in order of appearance,
  * then open-ended clauses in list order, then the combinator, then the compound check, then absolutes and escape
- * clauses, then the pronoun subject and missing units. Placeholders are flagged in any sentence, because an uppercase
- * TBD is never intended prose. The other checks need a modal keyword.
+ * clauses, then the pronoun subject, passive voice, and missing units. Placeholders are flagged in any sentence,
+ * because an uppercase TBD is never intended prose. The other checks need a modal keyword.
  */
 export function smellMessagesIn(sentence: string): string[] {
   const messages = new Set<string>();
@@ -152,6 +211,7 @@ export function smellMessagesIn(sentence: string): string[] {
   }
   const pronoun = PRONOUN_SUBJECT.exec(sentence);
   if (pronoun) messages.add(`INCOSE R24 pronoun "${pronoun[1] ?? ""}": name the subject.`);
+  for (const message of passiveMessages(sentence)) messages.add(message);
   for (const number of unitlessBoundNumbers(sentence)) {
     messages.add(`INCOSE R40 number ${number} has no unit.`);
   }
