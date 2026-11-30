@@ -40,6 +40,7 @@ export { buildBrief, renderBrief, parseSentenceCount, DEFAULT_BRIEF_SENTENCES, F
 export { buildLedger, renderLedger } from "./analyzers/ledger.js";
 export { buildTaskChecklist } from "./analyzers/extractor.js";
 export { computeAuditFlags, applyFlags, flagCount } from "./analyzers/audit.js";
+export { scoreDocument } from "./analyzers/score.js";
 export {
   checkCoordinateBijection,
   verifyAudit,

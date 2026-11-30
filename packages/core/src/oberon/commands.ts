@@ -4,6 +4,7 @@ import type {
   CommandHandler,
   CommandOutcome,
   DocNode,
+  DocumentScore,
   DocumentTree,
   NodeFlag,
   ViewSpecCode,
@@ -14,6 +15,7 @@ import { appendMarkdown, parseDocument, rebuildDocument } from "../ast/parser.js
 import { brokenRefFlags, isCodeFence } from "../ast/classifier.js";
 import { projectTree, countProjected } from "../viewspec/projector.js";
 import { applyFlags, citeVerifyFlags, computeAuditFlags, rawAuditFlags } from "../analyzers/audit.js";
+import { scoreDocument } from "../analyzers/score.js";
 import { countSuppressed, suppressFlags } from "../analyzers/suppress.js";
 import { tightenText } from "../analyzers/tightener.js";
 import { buildTaskChecklist } from "../analyzers/extractor.js";
@@ -68,6 +70,19 @@ function auditSummary(nodes: readonly DocNode[]): string {
       return `${type}: ${pairs.size} ${pairWord} (${count} ${flagWord})`;
     })
     .join(", ");
+}
+
+/**
+ * The quality score line, which follows the summary. For example: "Quality score: 72/100 across 4 scored nodes.
+ * Lowest: §2a (60), §1b (85)." The Lowest part lists up to three nodes that scored under 100, and it is left out
+ * when none did.
+ */
+function scoreLine(score: DocumentScore): string {
+  const scored = score.scoredNodes === 1 ? "node" : "nodes";
+  const head = `Quality score: ${score.score}/100 across ${score.scoredNodes} scored ${scored}.`;
+  const lowest = score.nodes.filter((node) => node.score < 100).slice(0, 3);
+  if (lowest.length === 0) return head;
+  return `${head} Lowest: ${lowest.map((node) => `${node.coordinate} (${node.score})`).join(", ")}.`;
 }
 
 export const viewSpec: CommandHandler = (ctx, arg) => {
@@ -221,8 +236,9 @@ export const specAudit: CommandHandler = (ctx) => {
       coordinates.push(node.coordinate);
     }
   }
-  const summary = auditSummary(covered);
-  const body = [lines.length > 0 ? `${summary}\n${lines.join("\n")}` : "No flags."];
+  const summary = lines.length > 0 ? auditSummary(covered) : "No flags.";
+  const score = scoreLine(scoreDocument(ctx.tree, filtered, scope));
+  const body = [[summary, score, ...lines].join("\n")];
   const suppressed = countSuppressed(covered, raw, filtered);
   if (suppressed > 0) body.push(`${suppressed} ${suppressed === 1 ? "flag" : "flags"} suppressed by augeron-disable comments.`);
   return {
