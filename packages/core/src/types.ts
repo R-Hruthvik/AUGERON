@@ -262,3 +262,19 @@ export interface HiddenSummary {
 export type PatchResult =
   | { ok: true; tree: DocumentTree; affectedCoordinates: string[] }
   | { ok: false; error: string };
+
+/** The quality score of one scored node. Scores are integers from 0 to 100. */
+export interface NodeScore {
+  coordinate: string;
+  score: number;
+}
+
+/**
+ * The quality score of a document. `score` is the rounded mean of the scored nodes, or 100 when none are scored.
+ * `nodes` lists every scored node, sorted by score ascending and then by coordinate.
+ */
+export interface DocumentScore {
+  score: number;
+  scoredNodes: number;
+  nodes: NodeScore[];
+}

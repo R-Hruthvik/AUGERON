@@ -7,6 +7,7 @@ import {
   flattenNodes,
   parseDocument,
   runLine,
+  scoreDocument,
 } from "../src/index.js";
 import { citeVerify, specAudit } from "../src/oberon/commands.js";
 import type { CommandContext, DocumentTree, NodeFlag } from "../src/types.js";
@@ -34,7 +35,18 @@ function flagsAt(tree: DocumentTree, coord: string): NodeFlag[] {
   return node.flags;
 }
 
-/** The log body the old handler wrote for a fully audited tree: summary line, then one line per flag. */
+/** The quality score line, rebuilt from the flags each node carries. */
+function expectedScoreLine(tree: DocumentTree): string {
+  const flags = new Map(flattenNodes(tree).map((node) => [node.id, node.flags] as const));
+  const score = scoreDocument(tree, flags);
+  const scored = score.scoredNodes === 1 ? "node" : "nodes";
+  const head = `Quality score: ${score.score}/100 across ${score.scoredNodes} scored ${scored}.`;
+  const lowest = score.nodes.filter((node) => node.score < 100).slice(0, 3);
+  if (lowest.length === 0) return head;
+  return `${head} Lowest: ${lowest.map((node) => `${node.coordinate} (${node.score})`).join(", ")}.`;
+}
+
+/** The log body the old handler wrote for a fully audited tree: summary line, score line, then one line per flag. */
 function expectedAuditBody(tree: DocumentTree): string {
   const lines: string[] = [];
   const counts = new Map<string, number>();
@@ -44,20 +56,23 @@ function expectedAuditBody(tree: DocumentTree): string {
       counts.set(flag.type, (counts.get(flag.type) ?? 0) + 1);
     }
   }
-  if (lines.length === 0) return "No flags.";
+  const summaryLine = lines.length === 0 ? "No flags." : expectedSummary(tree, counts);
+  return [summaryLine, expectedScoreLine(tree), ...lines].join("\n");
+}
+
+function expectedSummary(tree: DocumentTree, counts: ReadonlyMap<string, number>): string {
   const pairs = new Set<string>();
   for (const node of flattenNodes(tree)) {
     for (const flag of node.flags) {
       if (flag.type === "CONTRADICTION") pairs.add([node.coordinate, flag.relatedCoordinate ?? node.coordinate].sort().join(" | "));
     }
   }
-  const summary = [...counts.entries()]
+  return [...counts.entries()]
     .map(([type, count]) => {
       if (type !== "CONTRADICTION") return `${type}: ${count}`;
       return `${type}: ${pairs.size} ${pairs.size === 1 ? "pair" : "pairs"} (${count} ${count === 1 ? "flag" : "flags"})`;
     })
     .join(", ");
-  return `${summary}\n${lines.join("\n")}`;
 }
 
 const MARKER: NodeFlag = { type: "UNVERIFIED_CLAIM", message: "Kept from an earlier run." };
@@ -71,7 +86,8 @@ describe("Spec.Audit scope", () => {
     const scoped = await specAudit(ctxFor(tree, ["§1a"]));
     const full = await specAudit(ctxFor(tree));
 
-    const scopedLines = scoped.logBody.split("\n").slice(1);
+    // Line 0 is the summary and line 1 is the quality score. The flag lines follow.
+    const scopedLines = scoped.logBody.split("\n").slice(2);
     expect(scopedLines.length).toBeGreaterThan(0);
     expect(scopedLines.every((line) => line.startsWith("- §1a "))).toBe(true);
     expect(full.logBody).toContain("- §2a ");

@@ -34,9 +34,13 @@ export interface Finding {
   endColumn: number;
 }
 
-/** The findings of one file. `path` is already relative to the working directory, with forward slashes. */
+/**
+ * The findings of one file, and its quality score from core's scoreDocument (0 to 100). `path` is already relative
+ * to the working directory, with forward slashes.
+ */
 export interface FileReport {
   path: string;
+  score: number;
   findings: readonly Finding[];
 }
 
@@ -57,19 +61,23 @@ function sortFindings(findings: readonly Finding[]): Finding[] {
 function sortFiles(files: readonly FileReport[]): FileReport[] {
   return [...files]
     .sort((a, b) => compareText(a.path, b.path))
-    .map((file) => ({ path: file.path, findings: sortFindings(file.findings) }));
+    .map((file) => ({ path: file.path, score: file.score, findings: sortFindings(file.findings) }));
 }
 
 /**
- * One line per finding, `path:line:col  TYPE  coordinate  message`, then `N findings in M files`. M counts the
- * files that have at least one finding.
+ * One line per finding, `path:line:col  TYPE  coordinate  message`. Then one line per file that has findings,
+ * `path  score S/100`. Then `N findings in M files`. M counts the files that have at least one finding.
  */
 export function formatText(files: readonly FileReport[]): string {
   const lines: string[] = [];
+  const scoreLines: string[] = [];
   let findingCount = 0;
   let filesWithFindings = 0;
   for (const file of sortFiles(files)) {
-    if (file.findings.length > 0) filesWithFindings += 1;
+    if (file.findings.length > 0) {
+      filesWithFindings += 1;
+      scoreLines.push(`${file.path}  score ${file.score}/100`);
+    }
     for (const finding of file.findings) {
       findingCount += 1;
       lines.push(
@@ -77,6 +85,7 @@ export function formatText(files: readonly FileReport[]): string {
       );
     }
   }
+  lines.push(...scoreLines);
   lines.push(`${findingCount} ${findingCount === 1 ? "finding" : "findings"} in ${filesWithFindings} ${filesWithFindings === 1 ? "file" : "files"}`);
   return `${lines.join("\n")}\n`;
 }
@@ -94,12 +103,15 @@ function jsonFinding(finding: Finding): Record<string, unknown> {
   };
 }
 
-/** `{ version: 1, files: [{ path, findings }] }`. Every checked file appears, including files with no findings. */
+/**
+ * `{ version: 1, files: [{ path, score, findings }] }`. Every checked file appears, including files with no findings.
+ */
 export function formatJson(files: readonly FileReport[]): string {
   const report = {
     version: 1,
     files: sortFiles(files).map((file) => ({
       path: file.path,
+      score: file.score,
       findings: file.findings.map(jsonFinding),
     })),
   };

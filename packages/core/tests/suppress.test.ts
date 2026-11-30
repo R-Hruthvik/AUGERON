@@ -205,7 +205,9 @@ describe("the suppressed-count line in Spec.Audit", () => {
   it("reports No flags followed by the count when everything was suppressed", async () => {
     const md = `# A\n\n<!-- augeron-disable -->\n\n${FAST_AND_TBD}\n`;
     const { log } = await audit(md);
-    expect(log).toBe("No flags.\n2 flags suppressed by augeron-disable comments.");
+    expect(log).toBe(
+      "No flags.\nQuality score: 100/100 across 0 scored nodes.\n2 flags suppressed by augeron-disable comments.",
+    );
   });
 
   it("has no count line when nothing was suppressed", async () => {
