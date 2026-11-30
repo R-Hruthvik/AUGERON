@@ -9,7 +9,9 @@ import {
   flattenNodes,
   parseDocument,
   buildAuditedExport,
+  compareDocuments,
   rebuildDocument,
+  renderComparison,
   replacePresent,
   runLine,
   serializeTree,
@@ -37,6 +39,7 @@ const UI_ONLY_ACTIONS = new Set(["Edit.Source", "Edit.Done"]);
 const WEB_ONLY_TOKENS = [
   "Doc.Load",
   "Doc.Open",
+  "Doc.Compare",
   "AI.Config",
   "Edit.Source",
   "Edit.Done",
@@ -176,6 +179,8 @@ const PRE_REDESIGN_TOOL_TEXT = [
 
 /** The Doc.Open line of the default pad. It has its own constant so the older defaults can be rebuilt without it. */
 const DOC_OPEN_LINE = "Doc.Open  open a Markdown file from your computer, or drop one on the document";
+/** The Doc.Compare line of the default pad. It sits after the Doc.Open line. */
+const DOC_COMPARE_LINE = "Doc.Compare  compare this document with an earlier version from a file";
 
 /**
  * The default pad. Lines starting with "#" are group headings, named by what the command does. A line of
@@ -187,6 +192,7 @@ const DEFAULT_TOOL_LINES = [
   "View.Brief(2)  the two key sentences of each section, with their addresses",
   "Doc.Load(brief)  load a different sample. Your text stays in System.Undo.",
   DOC_OPEN_LINE,
+  DOC_COMPARE_LINE,
   "",
   "# Read, changes no text",
   "View.Spec(a)  the full document",
@@ -223,11 +229,18 @@ const DEFAULT_TOOL_LINES = [
 ];
 
 export const DEFAULT_TOOL_TEXT = DEFAULT_TOOL_LINES.join("\n");
+/**
+ * The default pad before Doc.Compare was listed. A saved pad equal to it is upgraded to the new default.
+ * The older defaults below are built without Doc.Compare, so they keep the text they had.
+ */
+const BEFORE_DOC_COMPARE_TOOL_TEXT = DEFAULT_TOOL_LINES.filter((line) => line !== DOC_COMPARE_LINE).join("\n");
 /** The default pad before Doc.Open was listed. A saved pad equal to it is upgraded to the new default. */
-const BEFORE_DOC_OPEN_TOOL_TEXT = DEFAULT_TOOL_LINES.filter((line) => line !== DOC_OPEN_LINE).join("\n");
+const BEFORE_DOC_OPEN_TOOL_TEXT = DEFAULT_TOOL_LINES.filter(
+  (line) => line !== DOC_OPEN_LINE && line !== DOC_COMPARE_LINE,
+).join("\n");
 /** The default pad before the halloween theme. A saved pad equal to it is upgraded to the new default. */
 const BEFORE_HALLOWEEN_TOOL_TEXT = DEFAULT_TOOL_LINES.filter(
-  (line) => line !== DOC_OPEN_LINE && !line.startsWith("View.Theme(halloween)"),
+  (line) => line !== DOC_OPEN_LINE && line !== DOC_COMPARE_LINE && !line.startsWith("View.Theme(halloween)"),
 ).join("\n");
 
 const LEGACY_TOOL_TEXTS: ReadonlySet<string> = new Set([
@@ -241,6 +254,7 @@ const LEGACY_TOOL_TEXTS: ReadonlySet<string> = new Set([
   PRE_REDESIGN_TOOL_TEXT,
   BEFORE_DOC_OPEN_TOOL_TEXT,
   BEFORE_HALLOWEEN_TOOL_TEXT,
+  BEFORE_DOC_COMPARE_TOOL_TEXT,
 ]);
 
 
@@ -668,19 +682,34 @@ function loadFixture(arg: string): void {
 }
 
 /**
+ * Reads a file that Doc.Open and Doc.Compare accept. It returns the text, or the error to log. Refuses files that
+ * are not Markdown or plain text, empty files, and files over MAX_OPEN_BYTES.
+ */
+async function readOpenableFile(file: File): Promise<{ ok: true; markdown: string } | { ok: false; error: string }> {
+  const typeOk = OPENABLE_NAME.test(file.name) || file.type === "text/markdown" || file.type === "text/plain";
+  if (!typeOk) {
+    return { ok: false, error: `${file.name} is not a Markdown or text file. Open a .md, .markdown or .txt file.` };
+  }
+  if (file.size > MAX_OPEN_BYTES) {
+    return { ok: false, error: `${file.name} is ${formatBytes(file.size)}. The limit is ${formatBytes(MAX_OPEN_BYTES)}.` };
+  }
+  const markdown = await file.text();
+  if (markdown.trim().length === 0) return { ok: false, error: `${file.name} is empty.` };
+  return { ok: true, markdown };
+}
+
+/**
  * Replaces the document with a file's text, as one history snapshot, so System.Undo restores the previous text.
  * Refuses files that are not Markdown or plain text, empty files, and files over MAX_OPEN_BYTES.
  */
 export async function openMarkdownFile(file: File): Promise<void> {
   const title = "Doc.Open";
-  const fail = (error: string): void => appendLog(stamp({ title, body: "", error }));
-  const typeOk = OPENABLE_NAME.test(file.name) || file.type === "text/markdown" || file.type === "text/plain";
-  if (!typeOk) return fail(`${file.name} is not a Markdown or text file. Open a .md, .markdown or .txt file.`);
-  if (file.size > MAX_OPEN_BYTES) {
-    return fail(`${file.name} is ${formatBytes(file.size)}. The limit is ${formatBytes(MAX_OPEN_BYTES)}.`);
+  const read = await readOpenableFile(file);
+  if (!read.ok) {
+    appendLog(stamp({ title, body: "", error: read.error }));
+    return;
   }
-  const markdown = await file.text();
-  if (markdown.trim().length === 0) return fail(`${file.name} is empty.`);
+  const { markdown } = read;
   const tree = parseDocument(markdown);
   const wb = state.wb;
   const entry = stamp({
@@ -709,16 +738,31 @@ export function loadDroppedFile(file: File): Promise<void> {
 }
 
 /**
- * Opens the browser's file picker. It must run inside the click that ran Doc.Open, because browsers only
- * open a picker during a user gesture. Cancelling the picker logs nothing.
+ * Compares a file, taken as the earlier version, with the current document. The comparison is one System.Log
+ * entry. The file is read, but the document and the history do not change.
  */
-function openFilePicker(): void {
+async function compareMarkdownFile(file: File): Promise<void> {
+  const title = "Doc.Compare";
+  const read = await readOpenableFile(file);
+  if (!read.ok) {
+    appendLog(stamp({ title, body: "", error: read.error }));
+    return;
+  }
+  const current = serializeTree(state.wb.history.present);
+  appendLog(stamp({ title, body: renderComparison(compareDocuments(read.markdown, current)) }));
+}
+
+/**
+ * Opens the browser's file picker. It must run inside the click that ran Doc.Open or Doc.Compare, because browsers
+ * only open a picker during a user gesture. Cancelling the picker logs nothing. The chosen file goes to onFile.
+ */
+function openFilePicker(onFile: (file: File) => void): void {
   const input = document.createElement("input");
   input.type = "file";
   input.accept = OPEN_ACCEPT;
   input.addEventListener("change", () => {
     const file = input.files?.[0];
-    if (file) void loadDroppedFile(file);
+    if (file) onFile(file);
   });
   input.click();
 }
@@ -813,7 +857,11 @@ export function dispatchLine(line: string, options: { commandId?: string; source
     return Promise.resolve();
   }
   if (trimmed === "Doc.Open") {
-    openFilePicker();
+    openFilePicker((file) => void loadDroppedFile(file));
+    return Promise.resolve();
+  }
+  if (trimmed === "Doc.Compare") {
+    openFilePicker((file) => void enqueue("Doc.Compare", () => compareMarkdownFile(file)));
     return Promise.resolve();
   }
   if (trimmed.includes("AI.Config") && trimmed.includes("->")) {

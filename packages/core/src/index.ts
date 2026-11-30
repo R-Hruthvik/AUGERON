@@ -41,6 +41,7 @@ export { buildLedger, renderLedger } from "./analyzers/ledger.js";
 export { buildTaskChecklist } from "./analyzers/extractor.js";
 export { computeAuditFlags, applyFlags, flagCount } from "./analyzers/audit.js";
 export { scoreDocument } from "./analyzers/score.js";
+export { compareDocuments, renderComparison } from "./analyzers/compare.js";
 export {
   checkCoordinateBijection,
   verifyAudit,

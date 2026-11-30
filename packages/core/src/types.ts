@@ -278,3 +278,50 @@ export interface DocumentScore {
   scoredNodes: number;
   nodes: NodeScore[];
 }
+
+/** A paragraph or heading that exists in one version of a document only. `text` is its rawText. */
+export interface ComparedNode {
+  coordinate: string;
+  role: SemanticRole;
+  text: string;
+}
+
+/**
+ * A node matched across two versions by its coordinate and role, whose text differs. Both addresses are kept,
+ * so a reader can see where the paragraph sat in each version.
+ */
+export interface ChangedNode {
+  beforeCoordinate: string;
+  afterCoordinate: string;
+  role: SemanticRole;
+  beforeText: string;
+  afterText: string;
+}
+
+/** A flag that one version has and the other does not. `coordinate` is the node's address in the version the flag sits in. */
+export interface ComparedFlag {
+  coordinate: string;
+  type: FlagType;
+  message: string;
+}
+
+/**
+ * The difference between two versions of a document. Every list is in after-document order, then by type and message.
+ * Removed nodes and resolved flags on removed nodes have no after address, so they sit where their predecessor sits in the after version.
+ */
+export interface DocumentComparison {
+  /** Nodes that exist only in the after version. */
+  added: ComparedNode[];
+  /** Nodes that exist only in the before version. */
+  removed: ComparedNode[];
+  /** Nodes matched across the versions whose text differs. */
+  changed: ChangedNode[];
+  /** Flags in the after version that the before version does not have. A flag's identity is its type and message. */
+  newFlags: ComparedFlag[];
+  /** Flags in the before version that the after version does not have. */
+  resolvedFlags: ComparedFlag[];
+  /** scoreDocument of the before version. */
+  beforeScore: number;
+  /** scoreDocument of the after version. */
+  afterScore: number;
+}
