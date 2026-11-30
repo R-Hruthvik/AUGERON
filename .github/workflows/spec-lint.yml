@@ -4,11 +4,15 @@ on:
   pull_request:
     paths:
       - "**/*.md"
+      - "packages/core/src/**"
+      - "packages/cli/src/**"
   push:
     branches:
       - master
     paths:
       - "**/*.md"
+      - "packages/core/src/**"
+      - "packages/cli/src/**"
 
 permissions:
   contents: read
@@ -64,6 +68,8 @@ jobs:
 
       - name: Upload SARIF to code scanning
         if: always() && hashFiles('augeron.sarif') != ''
+        # Code scanning may be off, or the token read-only (fork PRs). The upload must not fail the job then.
+        continue-on-error: true
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: augeron.sarif
