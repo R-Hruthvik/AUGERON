@@ -1,0 +1,51 @@
+{
+  "name": "augeron-vscode",
+  "displayName": "Augeron",
+  "description": "Augeron audit findings for Markdown specs, run in-process with no language server.",
+  "version": "0.1.0",
+  "publisher": "r-hruthvik",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Linters"
+  ],
+  "activationEvents": [
+    "onLanguage:markdown"
+  ],
+  "main": "./dist/extension.cjs",
+  "contributes": {
+    "commands": [
+      {
+        "command": "augeron.audit",
+        "title": "Augeron: Audit this file"
+      }
+    ],
+    "configuration": {
+      "title": "Augeron",
+      "properties": {
+        "augeron.enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run the Augeron audit on Markdown files and show its findings as diagnostics."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "npm --prefix ../core run build && esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=dist/extension.cjs --log-level=warning",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@augeron/core": "0.1.0",
+    "@types/node": "^22.10.0",
+    "@types/vscode": "1.90.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  }
+}
