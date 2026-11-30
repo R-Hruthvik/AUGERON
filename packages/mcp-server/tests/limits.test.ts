@@ -58,12 +58,8 @@ describe("markdown byte limit", () => {
     expect(utf8Bytes(markdown)).toBe(204_800);
     expect(parseSchema.safeParse({ markdown }).success).toBe(true);
     expect(verifySchema.safeParse({ markdown }).success).toBe(true);
-    // Spec.Audit flags every paragraph of this document, so its response is over the 1 MiB cap once the
-    // structured copy is counted (682560 bytes of text, 1272234 bytes sent). The markdown gate still passes.
     const run = await runPipelineTool({ markdown, pipeline: "Spec.Audit" });
-    if (run.isError) {
-      expect((run.payload as { error: string }).error).toMatch(/^Response would be \d+ bytes\. The limit is 1048576 bytes\./);
-    }
+    expect(run.isError).toBe(false);
   }, HEAVY_TEST_MS);
 
   it("rejects a 204801-byte document at the schema with the documented message", () => {
@@ -160,14 +156,14 @@ describe("response size limit", () => {
     expect((await runPipelineTool(input, { maxResponseBytes: bytes - 1 })).isError).toBe(true);
   });
 
-  it("counts the structured copy: a text block that fits alone is still refused", async () => {
+  it("counts the payload once, not once per copy", async () => {
     const input = { markdown: SPEC_FIXTURE, pipeline: "Spec.Audit", includeTree: true };
     const full = await runPipelineTool(input);
     const textBytes = utf8Bytes(serializeResponse(full.payload));
     const structuredBytes = utf8Bytes(JSON.stringify(full.payload));
 
-    expect(sentBytes(full)).toBe(textBytes + structuredBytes);
-    expect((await runPipelineTool(input, { maxResponseBytes: textBytes })).isError).toBe(true);
+    expect(sentBytes(full)).toBe(Math.max(textBytes, structuredBytes));
+    expect((await runPipelineTool(input, { maxResponseBytes: Math.max(textBytes, structuredBytes) })).isError).toBe(false);
   });
 
   it("refuses a real includeTree response over 1 MiB and reports its true size", async () => {
