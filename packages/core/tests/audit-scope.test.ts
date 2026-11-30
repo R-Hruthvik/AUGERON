@@ -45,7 +45,18 @@ function expectedAuditBody(tree: DocumentTree): string {
     }
   }
   if (lines.length === 0) return "No flags.";
-  const summary = [...counts.entries()].map(([type, count]) => `${type}: ${count}`).join(", ");
+  const pairs = new Set<string>();
+  for (const node of flattenNodes(tree)) {
+    for (const flag of node.flags) {
+      if (flag.type === "CONTRADICTION") pairs.add([node.coordinate, flag.relatedCoordinate ?? node.coordinate].sort().join(" | "));
+    }
+  }
+  const summary = [...counts.entries()]
+    .map(([type, count]) => {
+      if (type !== "CONTRADICTION") return `${type}: ${count}`;
+      return `${type}: ${pairs.size} ${pairs.size === 1 ? "pair" : "pairs"} (${count} ${count === 1 ? "flag" : "flags"})`;
+    })
+    .join(", ");
   return `${summary}\n${lines.join("\n")}`;
 }
 

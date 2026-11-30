@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { applyFlags, computeAuditFlags, flattenNodes, parseDocument } from "../src/index.js";
+import {
+  BUILTIN_REGISTRY,
+  applyFlags,
+  computeAuditFlags,
+  createWorkbenchState,
+  flattenNodes,
+  parseDocument,
+  runLine,
+} from "../src/index.js";
 import { citeVerifyFlags } from "../src/analyzers/audit.js";
 import type { DocumentTree, NodeFlag } from "../src/types.js";
 
@@ -85,5 +93,34 @@ describe("references sections keep their behavior (#8)", () => {
   it("resolves a [1] citation against a '[1] Title, url' entry in a References section", () => {
     const markdown = "# Spec\n\nLatency is 40 ms [1].\n\n## References\n\n[1] Bench report, https://example.com/bench\n";
     expect(flagsOf(markdown)).toEqual([]);
+  });
+});
+
+describe("Spec.Audit summary counts contradictions as pairs (#9)", () => {
+  it("shows the number of conflicting node pairs and then the flags beside them", async () => {
+    // Two conflicting pairs: latency at §1a and §2a, and session logging at §3a and §4a.
+    const markdown = [
+      "# A",
+      "",
+      "The system SHALL respond within 50 ms.",
+      "",
+      "# B",
+      "",
+      "Responses take 200 ms.",
+      "",
+      "# C",
+      "",
+      "Session tokens MUST NOT be logged.",
+      "",
+      "# D",
+      "",
+      "Session tokens SHALL be logged.",
+      "",
+    ].join("\n");
+    const result = await runLine(createWorkbenchState(parseDocument(markdown)), "Spec.Audit", BUILTIN_REGISTRY);
+    const body = result.log.at(-1)?.body.split("\n") ?? [];
+    const summary = body[1] ?? "";
+    expect(summary).toContain("CONTRADICTION: 2 pairs (4 flags)");
+    expect(body.filter((line) => line.includes("[CONTRADICTION]"))).toHaveLength(4);
   });
 });

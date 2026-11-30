@@ -46,6 +46,29 @@ function countByType(flags: readonly NodeFlag[]): Map<string, number> {
   return counts;
 }
 
+/**
+ * The Spec.Audit summary line, such as "UNVERIFIED_CLAIM: 7, CONTRADICTION: 2 pairs (4 flags)". A contradiction is
+ * stored on both nodes of its pair, so the summary counts distinct unordered node pairs and shows the flags beside them.
+ */
+function auditSummary(nodes: readonly DocNode[]): string {
+  const counts = countByType(nodes.flatMap((node) => node.flags));
+  const pairs = new Set<string>();
+  for (const node of nodes) {
+    for (const flag of node.flags) {
+      if (flag.type !== "CONTRADICTION") continue;
+      pairs.add([node.coordinate, flag.relatedCoordinate ?? node.coordinate].sort().join(" | "));
+    }
+  }
+  return [...counts.entries()]
+    .map(([type, count]) => {
+      if (type !== "CONTRADICTION") return `${type}: ${count}`;
+      const pairWord = pairs.size === 1 ? "pair" : "pairs";
+      const flagWord = count === 1 ? "flag" : "flags";
+      return `${type}: ${pairs.size} ${pairWord} (${count} ${flagWord})`;
+    })
+    .join(", ");
+}
+
 export const viewSpec: CommandHandler = (ctx, arg) => {
   const code = arg ?? "";
   const title = `View.Spec(${code})`;
@@ -194,8 +217,7 @@ export const specAudit: CommandHandler = (ctx) => {
       coordinates.push(node.coordinate);
     }
   }
-  const counts = countByType(covered.flatMap((node) => node.flags));
-  const summary = [...counts.entries()].map(([type, count]) => `${type}: ${count}`).join(", ");
+  const summary = auditSummary(covered);
   return {
     updatedTree,
     logTitle: "Spec.Audit",
