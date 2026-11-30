@@ -233,14 +233,17 @@ export const specAudit: CommandHandler = (ctx) => {
  */
 function hasAuditFlags(tree: DocumentTree): boolean {
   return flattenNodes(tree).some((node) =>
-    node.flags.some((flag) => flag.type === "CONTRADICTION" || flag.type === "AMBIGUOUS_TERM"),
+    node.flags.some(
+      (flag) =>
+        flag.type === "CONTRADICTION" || flag.type === "AMBIGUOUS_TERM" || flag.type === "REQUIREMENT_SMELL",
+    ),
   );
 }
 
 /**
- * Re-parses markdown for a command that changes text. Parsing drops CONTRADICTION and AMBIGUOUS_TERM, so a tree
- * that carried either one gets a fresh audit, and the flags survive the rewrite. An unaudited tree stays
- * unaudited. INV-5 still holds for Doc.InjectFlaw, because INV-5 runs Spec.Audit after the injection.
+ * Re-parses markdown for a command that changes text. Parsing drops CONTRADICTION, AMBIGUOUS_TERM, and
+ * REQUIREMENT_SMELL, so a tree that carried one of them gets a fresh audit, and the flags survive the rewrite.
+ * An unaudited tree stays unaudited. INV-5 still holds for Doc.InjectFlaw, because INV-5 runs Spec.Audit after the injection.
  */
 function rebuildKeepingAudit(tree: DocumentTree, markdown: string): DocumentTree {
   const rebuilt = rebuildDocument(tree, markdown);
