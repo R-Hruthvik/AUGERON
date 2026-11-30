@@ -23,8 +23,14 @@ import { FIXTURES, isFixtureName } from "../fixtures";
 import { isLlmConfigured, llmEndpoint, reviewAudit, setLlmKey } from "../adapters/optionalLlmAdapter";
 import { THEMES, applyTheme, isThemeName, savedTheme, type ThemeName } from "../theme";
 import { playCue, setAudioEnabled, type Cue } from "../audio/soundscape";
+import { idbGet, idbSet } from "./idbStore";
 
+/** The localStorage key of the workbench payload, the fallback copy. */
 const STORAGE_KEY = "augeron.workbench.v1";
+/** The IndexedDB key of the workbench payload, in the "state" store of the "augeron" database. */
+const IDB_KEY = "workbench.v1";
+/** localStorage keeps a fallback copy only while the payload is smaller than this many bytes (1 MiB). */
+const LOCAL_FALLBACK_LIMIT = 1024 * 1024;
 const HIGHLIGHT_MS = 1200;
 const UI_ONLY_ACTIONS = new Set(["Edit.Source", "Edit.Done"]);
 /** Commands the web layer handles itself, outside the core registry. */
@@ -255,40 +261,74 @@ function readReviews(value: unknown): ReviewMarks {
   return marks;
 }
 
+/** Checks a stored payload string. Returns null for anything that is not a well-formed payload. */
+function parsePersisted(raw: string): Persisted | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (
+    typeof parsed === "object" &&
+    parsed !== null &&
+    "markdown" in parsed &&
+    "toolText" in parsed &&
+    typeof parsed.markdown === "string" &&
+    typeof parsed.toolText === "string"
+  ) {
+    const reviews = "reviews" in parsed ? readReviews(parsed.reviews) : {};
+    return { markdown: parsed.markdown, toolText: parsed.toolText, reviews };
+  }
+  return null;
+}
+
+/** The synchronous localStorage copy, read on the first render. */
 function readPersisted(): Persisted | null {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (
-      typeof parsed === "object" &&
-      parsed !== null &&
-      "markdown" in parsed &&
-      "toolText" in parsed &&
-      typeof parsed.markdown === "string" &&
-      typeof parsed.toolText === "string"
-    ) {
-      const reviews = "reviews" in parsed ? readReviews(parsed.reviews) : {};
-      return { markdown: parsed.markdown, toolText: parsed.toolText, reviews };
-    }
-    return null;
+    return raw ? parsePersisted(raw) : null;
   } catch {
     return null;
   }
 }
 
-function persist(state: UiState): void {
-  const payload: Persisted = {
+/** The workbench payload as the store writes it. */
+function payloadOf(state: UiState): Persisted {
+  return {
     markdown: serializeTree(state.wb.history.present),
-    // A key typed into AI.Config must not be written to localStorage.
+    // A key typed into AI.Config must not be written to storage.
     toolText: state.toolText.replace(CONFIG_ARG, "AI.Config()"),
     reviews: state.wb.reviews,
   };
+}
+
+/**
+ * Keeps the localStorage fallback in step with the payload. Under 1 MiB the copy is written. Over that the
+ * old copy is removed, so a reload can never restore an older document than IndexedDB holds.
+ */
+function writeFallback(json: string): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    if (new TextEncoder().encode(json).length < LOCAL_FALLBACK_LIMIT) {
+      window.localStorage.setItem(STORAGE_KEY, json);
+    } else {
+      window.localStorage.removeItem(STORAGE_KEY);
+    }
   } catch {
-    // Storage can be full or blocked. The session keeps working without persistence.
+    // Storage can be full or blocked. The session keeps working without this copy.
   }
+}
+
+/** The last payload string sent to storage. An unchanged payload is not written again. */
+let lastPersisted: string | null = null;
+
+/** Writes the payload to IndexedDB, and to localStorage as a fallback. A failed IndexedDB write is silent. */
+function persist(state: UiState): void {
+  const json = JSON.stringify(payloadOf(state));
+  if (json === lastPersisted) return;
+  lastPersisted = json;
+  idbSet(IDB_KEY, json).catch(() => undefined);
+  writeFallback(json);
 }
 
 function veilSeen(): boolean {
@@ -297,6 +337,14 @@ function veilSeen(): boolean {
   } catch {
     return false;
   }
+}
+
+/** The pad to show for a saved payload. Retired default pads become the current default, and retired theme names are renamed. */
+function toolTextFrom(saved: Persisted | null): string {
+  if (saved === null || LEGACY_TOOL_TEXTS.has(saved.toolText)) return DEFAULT_TOOL_TEXT;
+  return saved.toolText
+    .replaceAll("View.Theme(exhumed)", "View.Theme(dark)")
+    .replaceAll("View.Theme(paper)", "View.Theme(light)");
 }
 
 function initialState(): UiState {
@@ -309,12 +357,7 @@ function initialState(): UiState {
     splitCoord: null,
     sourceEdit: false,
     sourceDraft: "",
-    toolText:
-      saved === null || LEGACY_TOOL_TEXTS.has(saved.toolText)
-        ? DEFAULT_TOOL_TEXT
-        : saved.toolText
-            .replaceAll("View.Theme(exhumed)", "View.Theme(dark)")
-            .replaceAll("View.Theme(paper)", "View.Theme(light)"),
+    toolText: toolTextFrom(saved),
     pulse: null,
     auditActive: false,
     highlight: EMPTY_HIGHLIGHT,
@@ -345,10 +388,48 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+/**
+ * Loads the IndexedDB copy after the first frame. It is applied only when it differs from the current
+ * payload, and only when the document, pad, review marks, and source editor still match what startup read,
+ * so a slow load never overwrites edits made in the meantime. Applying it adds no history snapshot.
+ */
+async function restoreFromIndexedDb(): Promise<void> {
+  const start = state;
+  let raw: string | null;
+  try {
+    raw = await idbGet(IDB_KEY);
+  } catch {
+    return;
+  }
+  if (raw === null) return;
+  const saved = parsePersisted(raw);
+  if (saved === null || raw === JSON.stringify(payloadOf(state))) return;
+  const untouched =
+    state.wb.history.present === start.wb.history.present &&
+    state.wb.reviews === start.wb.reviews &&
+    state.toolText === start.toolText &&
+    !state.sourceEdit;
+  if (!untouched) return;
+  const wb = state.wb;
+  const restored: WorkbenchState = {
+    ...wb,
+    history: replacePresent(wb.history, parseDocument(saved.markdown)),
+    reviews: saved.reviews,
+  };
+  setState({
+    wb: revalidateSelection(wb.history.present, restored),
+    toolText: toolTextFrom(saved),
+    auditActive: false,
+    splitCoord: null,
+  });
+}
+
 /** Subscribes a component to a slice of the store. The selector must return stable values. */
 export function useWorkbench<T>(selector: (s: UiState) => T): T {
   return useSyncExternalStore(subscribe, () => selector(state));
 }
+
+void restoreFromIndexedDb();
 
 export function coordOfNodeId(tree: DocumentTree, nodeId: string): string | null {
   return flattenNodes(tree).find((node) => node.id === nodeId)?.coordinate ?? null;
