@@ -80,24 +80,32 @@ interface JsonFinding {
   endColumn: number;
 }
 
-async function runJson(args: readonly string[]): Promise<{ code: number; files: { path: string; findings: JsonFinding[] }[] }> {
+interface JsonFile {
+  path: string;
+  score: number;
+  findings: JsonFinding[];
+}
+
+async function runJson(args: readonly string[]): Promise<{ code: number; files: JsonFile[] }> {
   const result = await run(["check", "--format", "json", ...args]);
-  const report = JSON.parse(result.stdout) as { files: { path: string; findings: JsonFinding[] }[] };
+  const report = JSON.parse(result.stdout) as { files: JsonFile[] };
   return { code: result.code, files: report.files };
 }
 
 describe("augeron check on a file with a contradiction and a broken reference", () => {
-  it("prints one text line per finding, then the summary, and exits 1", async () => {
+  it("prints one text line per finding, the file's score, then the summary, and exits 1", async () => {
     const result = await run(["check", "docs/spec.md"]);
     expect(result.code).toBe(EXIT_FINDINGS);
     const lines = result.stdout.trimEnd().split("\n");
-    expect(lines).toHaveLength(6);
+    expect(lines).toHaveLength(7);
     expect(lines[0]).toMatch(/^docs\/spec\.md:5:1  CONTRADICTION  §1\.1a  /);
     expect(lines[1]).toMatch(/^docs\/spec\.md:5:1  UNVERIFIED_CLAIM  §1\.1a  /);
     expect(lines[2]).toMatch(/^docs\/spec\.md:9:1  CONTRADICTION  §1\.2a  /);
     expect(lines[3]).toMatch(/^docs\/spec\.md:9:1  UNVERIFIED_CLAIM  §1\.2a  /);
     expect(lines[4]).toMatch(/^docs\/spec\.md:11:1  BROKEN_REF  §1\.2b  /);
-    expect(lines[5]).toBe("5 findings in 1 file");
+    // §1.1a and §1.2a each lose 50 (CONTRADICTION 40, UNVERIFIED_CLAIM 10). §1.2b loses 25. (50 + 50 + 75) / 3 = 58.33.
+    expect(lines[5]).toBe("docs/spec.md  score 58/100");
+    expect(lines[6]).toBe("5 findings in 1 file");
   });
 
   it("puts every finding on the line its node starts at in the file", async () => {
@@ -123,6 +131,13 @@ describe("augeron check on a file with a contradiction and a broken reference", 
       ["§1.1a", "§1.2a"],
       ["§1.2a", "§1.1a"],
     ]);
+  });
+
+  it("reports the score in JSON, as the same value the text line shows", async () => {
+    const { files } = await runJson(["docs/spec.md"]);
+    expect(files[0]?.score).toBe(58);
+    const clean = await runJson(["docs/clean.md"]);
+    expect(clean.files[0]?.score).toBe(100);
   });
 
   it("gives the same output on every run, and whatever order the inputs come in", async () => {
@@ -248,6 +263,7 @@ describe("--output", () => {
     expect(result.stdout).toBe("");
     const written = await readFile(join(root, "out/report.txt"), "utf8");
     expect(written.trimEnd().split("\n").at(-1)).toBe("5 findings in 1 file");
+    expect(written).toContain("docs/spec.md  score 58/100\n");
   });
 
   it("writes an empty text report for a clean quiet run", async () => {

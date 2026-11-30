@@ -1,7 +1,7 @@
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { extname, join, relative, resolve, sep } from "node:path";
 import { parseArgs, TextDecoder } from "node:util";
-import { computeAuditFlags, flattenNodes, parseDocument, type FlagType } from "@augeron/core";
+import { computeAuditFlags, flattenNodes, parseDocument, scoreDocument, type FlagType } from "@augeron/core";
 import {
   FLAG_TYPES,
   formatJson,
@@ -238,13 +238,20 @@ export async function discoverFiles(inputs: readonly string[], cwd: string): Pro
 /** Position used for a node that has no source span. The first line and column of the file. */
 const FALLBACK_POSITION = { startLine: 1, startColumn: 1, endLine: 1, endColumn: 1 } as const;
 
+/** The findings of one Markdown file, and its quality score. */
+export interface MarkdownCheck {
+  findings: Finding[];
+  score: number;
+}
+
 /**
- * Parses the Markdown and returns every finding from the full audit. Pure: it does no I/O.
- * Findings come back in document order. The formatters sort them again.
+ * Parses the Markdown and returns every finding from the full audit, with the document's quality score. Pure: it
+ * does no I/O. Findings come back in document order. The formatters sort them again.
  */
-export function checkMarkdown(markdown: string): Finding[] {
+export function checkMarkdown(markdown: string): MarkdownCheck {
   const tree = parseDocument(markdown);
   const flagsById = computeAuditFlags(tree);
+  const score = scoreDocument(tree, flagsById).score;
   const findings: Finding[] = [];
   for (const node of flattenNodes(tree)) {
     const position = node.source ?? FALLBACK_POSITION;
@@ -261,7 +268,7 @@ export function checkMarkdown(markdown: string): Finding[] {
       });
     }
   }
-  return findings;
+  return { findings, score };
 }
 
 type ReadResult = { ok: true; text: string } | { ok: false; message: string };
@@ -301,7 +308,8 @@ export async function checkFiles(inputs: readonly string[], cwd: string): Promis
       errors.push({ path: shown, message: source.message });
       continue;
     }
-    files.push({ path: shown, findings: checkMarkdown(source.text) });
+    const checked = checkMarkdown(source.text);
+    files.push({ path: shown, score: checked.score, findings: checked.findings });
   }
   return { files, errors };
 }
