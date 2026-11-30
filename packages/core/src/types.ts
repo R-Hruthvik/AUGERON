@@ -12,6 +12,7 @@ export type FlagType =
   | 'UNVERIFIED_CLAIM'
   | 'CONTRADICTION'
   | 'AMBIGUOUS_TERM'
+  | 'REQUIREMENT_SMELL'
   | 'BROKEN_REF';
 
 export interface NodeFlag {

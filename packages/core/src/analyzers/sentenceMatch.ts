@@ -1,6 +1,8 @@
 import type { DocNode, FlagType } from "../types.js";
 import { claimOf } from "../ast/classifier.js";
+import { proseForAudit } from "../ast/markdown.js";
 import { hasConflictTerm } from "./contradiction.js";
+import { smellMessagesIn } from "./smells.js";
 import { vagueTermsIn } from "./vague.js";
 
 /** True when one sentence is the reason for a flag of the given type on its node. */
@@ -19,5 +21,7 @@ export function sentenceMatches(
       return claimOf(sentence) !== null && node.citations.length === 0;
     case "AMBIGUOUS_TERM":
       return vagueTermsIn(sentence).length > 0;
+    case "REQUIREMENT_SMELL":
+      return smellMessagesIn(proseForAudit(sentence)).length > 0;
   }
 }

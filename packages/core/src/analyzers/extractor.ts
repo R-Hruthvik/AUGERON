@@ -4,7 +4,13 @@ import { hasModalKeyword, isCodeFence, splitSentences } from "../ast/classifier.
 import { computeAuditFlags } from "./audit.js";
 import { sentenceMatches } from "./sentenceMatch.js";
 
-const EXCERPT_ORDER: readonly FlagType[] = ["CONTRADICTION", "BROKEN_REF", "UNVERIFIED_CLAIM", "AMBIGUOUS_TERM"];
+const EXCERPT_ORDER: readonly FlagType[] = [
+  "CONTRADICTION",
+  "BROKEN_REF",
+  "UNVERIFIED_CLAIM",
+  "AMBIGUOUS_TERM",
+  "REQUIREMENT_SMELL",
+];
 
 /**
  * The sentence that triggered the node's flags, so the checklist does not show an unrelated opening

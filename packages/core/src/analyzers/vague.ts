@@ -4,8 +4,9 @@ export const VAGUE_TERMS: readonly string[] = [
   "adequate", "appropriate", "reasonable", "minimal", "user-friendly", "intuitive", "seamless",
   "seamlessly", "easy", "easily", "simple", "significant", "sufficient", "acceptable", "suitable",
   "timely", "soon", "shortly", "as needed", "as appropriate", "where possible", "if possible",
-  "normal", "typical", "various", "several", "state-of-the-art", "TBD", "TBC", "TBR",
+  "normal", "typical", "various", "several", "state-of-the-art",
 ];
+// TBD, TBC, and TBR are placeholders. smells.ts flags them as REQUIREMENT_SMELL, so they are not listed here.
 
 const VAGUE_PATTERN = new RegExp(
   `\\b(${[...VAGUE_TERMS]
