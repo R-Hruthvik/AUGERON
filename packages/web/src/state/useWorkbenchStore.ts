@@ -168,6 +168,9 @@ const PRE_REDESIGN_TOOL_TEXT = [
   "Audio.On  Audio.Off  System.Veil",
 ].join("\n");
 
+/** The Doc.Open line of the default pad. It has its own constant so the older defaults can be rebuilt without it. */
+const DOC_OPEN_LINE = "Doc.Open  open a Markdown file from your computer, or drop one on the document";
+
 /**
  * The default pad. Lines starting with "#" are group headings, named by what the command does. A line of
  * one command followed by two spaces and a note shows the note in lead colour. Neither headings nor notes hold live tokens.
@@ -177,6 +180,7 @@ const DEFAULT_TOOL_LINES = [
   "Spec.Audit  check this document for contradictions, broken references and vague terms",
   "View.Brief(2)  the two key sentences of each section, with their addresses",
   "Doc.Load(brief)  load a different sample. Your text stays in System.Undo.",
+  DOC_OPEN_LINE,
   "",
   "# Read, changes no text",
   "View.Spec(a)  the full document",
@@ -213,8 +217,12 @@ const DEFAULT_TOOL_LINES = [
 ];
 
 export const DEFAULT_TOOL_TEXT = DEFAULT_TOOL_LINES.join("\n");
+/** The default pad before Doc.Open was listed. A saved pad equal to it is upgraded to the new default. */
+const BEFORE_DOC_OPEN_TOOL_TEXT = DEFAULT_TOOL_LINES.filter((line) => line !== DOC_OPEN_LINE).join("\n");
 /** The default pad before the halloween theme. A saved pad equal to it is upgraded to the new default. */
-const BEFORE_HALLOWEEN_TOOL_TEXT = DEFAULT_TOOL_LINES.filter((line) => !line.startsWith("View.Theme(halloween)")).join("\n");
+const BEFORE_HALLOWEEN_TOOL_TEXT = DEFAULT_TOOL_LINES.filter(
+  (line) => line !== DOC_OPEN_LINE && !line.startsWith("View.Theme(halloween)"),
+).join("\n");
 
 const LEGACY_TOOL_TEXTS: ReadonlySet<string> = new Set([
   ...[
@@ -225,6 +233,7 @@ const LEGACY_TOOL_TEXTS: ReadonlySet<string> = new Set([
   ].map((lines) => lines.join("\n")),
   PREVIOUS_DEFAULT_TOOL_TEXT,
   PRE_REDESIGN_TOOL_TEXT,
+  BEFORE_DOC_OPEN_TOOL_TEXT,
   BEFORE_HALLOWEEN_TOOL_TEXT,
 ]);
 
