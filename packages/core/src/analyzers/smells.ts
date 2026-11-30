@@ -30,15 +30,15 @@ const COMPOUND_KEYWORD = /\b(?:SHALL|MUST)\b/g;
 
 /**
  * The smell messages of one visible sentence, without repeats. The order is placeholders in order of appearance,
- * then open-ended clauses in list order, then the combinator, then the compound check. A sentence with no modal
- * keyword has none.
+ * then open-ended clauses in list order, then the combinator, then the compound check. Placeholders are flagged in
+ * any sentence, because an uppercase TBD is never intended prose. The other checks need a modal keyword.
  */
 export function smellMessagesIn(sentence: string): string[] {
-  if (!MODAL_KEYWORD.test(sentence)) return [];
   const messages = new Set<string>();
   for (const match of sentence.matchAll(PLACEHOLDER)) {
     messages.add(`Placeholder "${match[1] ?? ""}" leaves the requirement incomplete.`);
   }
+  if (!MODAL_KEYWORD.test(sentence)) return [...messages];
   for (const { pattern, phrase } of OPEN_ENDED) {
     if (pattern.test(sentence)) messages.add(`INCOSE R9 open-ended clause "${phrase}": list every item.`);
   }
