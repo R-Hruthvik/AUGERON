@@ -2,7 +2,8 @@
  * Builds the Augeron MCP server with its five tools registered. Kept apart from the stdio entry point so
  * tests can connect a client to it through an in-memory transport.
  */
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
 import {
   PARSE_DOCUMENT_DESCRIPTION,
   PATCH_NODE_DESCRIPTION,
@@ -43,8 +44,8 @@ export function createServer(): McpServer {
     {
       title: "Parse NLS document",
       description: PARSE_DOCUMENT_DESCRIPTION,
-      inputSchema: parseDocumentInput,
-      outputSchema: parseDocumentOutput,
+      inputSchema: z.object(parseDocumentInput),
+      outputSchema: z.object(parseDocumentOutput),
       annotations: { title: "Parse NLS document", ...READ_ONLY_HINTS },
     },
     (input) => buildResponse(parseDocumentTool(input)),
@@ -55,8 +56,8 @@ export function createServer(): McpServer {
     {
       title: "Project a View-Spec",
       description: PROJECT_VIEW_SPEC_DESCRIPTION,
-      inputSchema: projectViewSpecInput,
-      outputSchema: projectViewSpecOutput,
+      inputSchema: z.object(projectViewSpecInput),
+      outputSchema: z.object(projectViewSpecOutput),
       annotations: { title: "Project a View-Spec", ...READ_ONLY_HINTS },
     },
     (input) => buildResponse(projectViewSpecTool(input)),
@@ -67,8 +68,8 @@ export function createServer(): McpServer {
     {
       title: "Run an Oberon pipeline",
       description: RUN_PIPELINE_DESCRIPTION,
-      inputSchema: runPipelineInput,
-      outputSchema: runPipelineOutput,
+      inputSchema: z.object(runPipelineInput),
+      outputSchema: z.object(runPipelineOutput),
       annotations: { title: "Run an Oberon pipeline", ...READ_ONLY_HINTS },
     },
     async (input) => buildResponse(await runPipelineTool(input)),
@@ -79,8 +80,8 @@ export function createServer(): McpServer {
     {
       title: "Replace one paragraph or heading",
       description: PATCH_NODE_DESCRIPTION,
-      inputSchema: patchNodeInput,
-      outputSchema: patchNodeOutput,
+      inputSchema: z.object(patchNodeInput),
+      outputSchema: z.object(patchNodeOutput),
       annotations: { title: "Replace one paragraph or heading", ...READ_ONLY_HINTS },
     },
     (input) => buildResponse(patchNodeTool(input)),
@@ -91,8 +92,8 @@ export function createServer(): McpServer {
     {
       title: "Verify an audit",
       description: VERIFY_AUDIT_DESCRIPTION,
-      inputSchema: verifyAuditInput,
-      outputSchema: verifyAuditOutput,
+      inputSchema: z.object(verifyAuditInput),
+      outputSchema: z.object(verifyAuditOutput),
       annotations: { title: "Verify an audit", ...READ_ONLY_HINTS },
     },
     (input) => buildResponse(verifyAuditTool(input)),
