@@ -224,7 +224,7 @@ export const specAudit: CommandHandler = (ctx) => {
   const summary = auditSummary(covered);
   const body = [lines.length > 0 ? `${summary}\n${lines.join("\n")}` : "No flags."];
   const suppressed = countSuppressed(covered, raw, filtered);
-  if (suppressed > 0) body.push(`${suppressed} flags suppressed by augeron-disable comments.`);
+  if (suppressed > 0) body.push(`${suppressed} ${suppressed === 1 ? "flag" : "flags"} suppressed by augeron-disable comments.`);
   return {
     updatedTree,
     logTitle: "Spec.Audit",
