@@ -1,0 +1,23 @@
+{
+  "name": "@augeron/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Command-line checker that runs the Augeron audit over Markdown specs and reports text, JSON, or SARIF.",
+  "type": "module",
+  "bin": {
+    "augeron": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && chmod +x dist/index.js",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@augeron/core": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  }
+}
