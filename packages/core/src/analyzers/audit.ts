@@ -4,7 +4,7 @@ import { citationKeyFlags, claimCitations, collectReferenceKeys } from "../ast/c
 import { flattenNodes } from "../ast/flatten.js";
 import { proseForAudit } from "../ast/markdown.js";
 import { detectContradictions } from "./contradiction.js";
-import { smellFlags } from "./smells.js";
+import { bcp14CaseFlags, duplicateRequirementFlags, smellFlags } from "./smells.js";
 import { suppressFlags } from "./suppress.js";
 import { vagueTermsIn } from "./vague.js";
 
@@ -20,6 +20,8 @@ export function rawAuditFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
   const nodes = flattenNodes(tree);
   const contradictions = detectContradictions(nodes);
   const referenceKeys = collectReferenceKeys(nodes);
+  const duplicates = duplicateRequirementFlags(nodes);
+  const keywordCase = bcp14CaseFlags(nodes);
   const flagsById = new Map<string, NodeFlag[]>();
   for (const node of nodes) {
     flagsById.set(node.id, [
@@ -28,6 +30,8 @@ export function rawAuditFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
       ...classificationFlags(node.role, claimCitations(node, referenceKeys), node.rawText),
       ...vagueTermFlags(node.rawText),
       ...smellFlags(node.rawText),
+      ...(duplicates.get(node.id) ?? []),
+      ...(keywordCase.get(node.id) ?? []),
       ...(contradictions.get(node.id) ?? []),
     ]);
   }
