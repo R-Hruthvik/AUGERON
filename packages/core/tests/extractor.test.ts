@@ -8,10 +8,10 @@ function taskLines(markdown: string): string[] {
 
 describe("Outline.ExtractTasks: one task per modal sentence (F3)", () => {
   it("lists every requirement sentence in a paragraph, not only the first sentence", () => {
-    const lines = taskLines("## A\n\nThe system MUST NOT store raw card numbers. It SHALL NOT log passwords.\n");
+    const lines = taskLines("## A\n\nThe system MUST NOT store raw card numbers. The system SHALL NOT log passwords.\n");
     expect(lines).toEqual([
       "- [ ] **P1** §1a The system MUST NOT store raw card numbers.",
-      "- [ ] **P1** §1a It SHALL NOT log passwords.",
+      "- [ ] **P1** §1a The system SHALL NOT log passwords.",
     ]);
   });
 

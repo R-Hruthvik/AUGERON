@@ -28,7 +28,7 @@ describe("placeholders (NASA ARM)", () => {
   });
 
   it("flags a placeholder once per node, however often it repeats", () => {
-    expect(smells("The cache SHALL expire after TBD seconds. It MUST refresh after TBD seconds.")).toEqual([
+    expect(smells("The cache SHALL expire after TBD seconds. The cache MUST refresh after TBD seconds.")).toEqual([
       PLACEHOLDER("TBD"),
     ]);
   });
