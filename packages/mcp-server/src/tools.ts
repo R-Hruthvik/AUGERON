@@ -121,16 +121,17 @@ export function buildResponse(result: ToolResult): ToolResponse {
 }
 
 /**
- * Bytes of the response the server sends: the UTF-8 size of the text block plus the UTF-8 size of the
- * JSON of structuredContent. The transport escapes the text inside its JSON-RPC frame, and this count
- * does not include that escaping.
+ * Bytes the 1 MiB cap is measured on: the UTF-8 size of the payload, counted once. A successful response
+ * carries that payload twice, as the text block for older clients and as structuredContent, and a client
+ * reads one of them. Counting both would halve the effective cap and refuse a 200 KB Spec.Audit run that
+ * the cap was set to allow. The transport's JSON-RPC escaping is not counted.
  */
 export function sentBytes(result: ToolResult): number {
   const response = buildResponse(result);
   const text = response.content.reduce((sum, block) => sum + utf8Bytes(block.text), 0);
   const structured =
     response.structuredContent === undefined ? 0 : utf8Bytes(JSON.stringify(response.structuredContent));
-  return text + structured;
+  return Math.max(text, structured);
 }
 
 /**
