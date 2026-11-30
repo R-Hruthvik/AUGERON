@@ -153,6 +153,37 @@ Augeron is the fast, deterministic pre-check. It finds mechanical problems: brok
 
 Kiro's Analyze Requirements is the slower pass that uses an LLM. Use it for the reading that needs judgment after the pre-check is clean. Run Augeron first, so the LLM pass does not spend time on problems a script can find.
 
+### Kiro Power
+
+`power-augeron/` is a Kiro Power. It bundles two skills: `review-spec`, which runs the audit and fixes flags through the MCP tools, and `kiro-specs`, which runs the CLI gate on `.kiro/specs` before Analyze Requirements. The power's `mcp.json` starts the same stdio server as the entry above.
+
+The power runs the built code from your Augeron checkout. Install it like this:
+
+1. Clone the repo and build it:
+
+   ```sh
+   git clone https://github.com/R-Hruthvik/kiroween
+   cd kiroween
+   npm ci
+   npm run build
+   ```
+
+2. Set `AUGERON_HOME` to the absolute path of that checkout, in the shell you start Kiro from:
+
+   ```sh
+   export AUGERON_HOME=/absolute/path/to/kiroween
+   ```
+
+3. In Kiro, open the Powers panel and choose **Add Custom Power**. Then either:
+   - choose **Import power from GitHub**, and point it at `https://github.com/R-Hruthvik/kiroween` with the folder `power-augeron`, or
+   - choose to add a power from a folder, and select `power-augeron` inside your checkout.
+
+4. Start Kiro from the same shell, so it inherits `AUGERON_HOME`. Then ask for a spec review, for example "review this spec with Augeron".
+
+The power does not install the `augeron-spec-check` hook into your project. Copy `.kiro/hooks/augeron-spec-check.json` yourself if you want it. The `kiro-specs` skill explains what the hook runs.
+
+The power uses `node` and a path under `AUGERON_HOME`, not `npx`. The root `package.json` has no `bin`, the `augeron-mcp` bin is declared only in `packages/mcp-server`, and `dist/` is not committed. A GitHub install would not produce a runnable `augeron-mcp` command.
+
 ## CLI
 
 `augeron check` runs the same deterministic audit as the workbench over Markdown files, and prints the findings. It makes no network calls and needs no API key. Build first with `npm run build`, then run `node packages/cli/dist/index.js`, or `npx augeron` from the repo root after `npm install`.
