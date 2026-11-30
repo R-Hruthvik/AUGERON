@@ -1,4 +1,4 @@
-import type { DocNode, DocumentTree } from "../types.js";
+import type { DocNode, DocumentTree, NodeFlag } from "../types.js";
 import { letterSuffix } from "./coordinate.js";
 import {
   brokenRefFlags,
@@ -10,6 +10,7 @@ import {
 } from "./classifier.js";
 import { citationKeyFlags, claimCitations, collectReferenceKeys } from "./citations.js";
 import { flattenNodeList, serializeTree } from "./flatten.js";
+import { suppressFlags } from "../analyzers/suppress.js";
 
 const HEADING_LINE = /^(#{1,6})[ \t]+(\S.*)$/;
 const FENCE_OPEN = /^[ \t]{0,3}(`{3,}|~{3,})/;
@@ -288,13 +289,19 @@ export function parseDocument(markdown: string, options: ParseOptions = {}): Doc
   }
 
   const referenceKeys = collectReferenceKeys(flat);
+  const rawFlags = new Map<string, NodeFlag[]>();
   for (const node of flat) {
     const fenced = isCodeFence(node.rawText);
-    node.flags = [
+    rawFlags.set(node.id, [
       ...(fenced ? [] : brokenRefFlags(node.rawText, indexByCoord)),
       ...(fenced ? [] : citationKeyFlags(node.rawText, referenceKeys)),
       ...classificationFlags(node.role, claimCitations(node, referenceKeys), node.rawText),
-    ];
+    ]);
+  }
+  // augeron-disable comments apply here too, so a suppressed node has no flags at parse time either.
+  const flagsById = suppressFlags(flat, rawFlags);
+  for (const node of flat) {
+    node.flags = flagsById.get(node.id) ?? [];
   }
 
   const firstHeading =
