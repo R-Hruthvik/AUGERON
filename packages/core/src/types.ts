@@ -31,6 +31,20 @@ export interface DocNode {
   citations: string[];         // Extracted [1], URLs, or §coords
   flags: NodeFlag[];
   children: DocNode[];
+  /**
+   * Where the node sits in the markdown given to parseDocument. Optional, so trees built elsewhere stay valid.
+   * Lines and columns are 1-based (SARIF style). Columns count UTF-16 code units. Offsets are 0-based UTF-16
+   * indexes into that markdown. The end is exclusive, so markdown.slice(startOffset, endOffset) is the node's
+   * source text, with its original line endings (CRLF stays CRLF in the slice, while rawText uses LF).
+   */
+  source?: {
+    startLine: number;
+    startColumn: number;
+    endLine: number;
+    endColumn: number;
+    startOffset: number;
+    endOffset: number;
+  };
 }
 
 export interface DocumentTree {

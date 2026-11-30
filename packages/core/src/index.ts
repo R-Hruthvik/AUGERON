@@ -3,6 +3,7 @@ export { parseDocument, rebuildDocument, appendMarkdown, type ParseOptions } fro
 export { patchNode } from "./ast/structure.js";
 export { flattenNodes, serializeTree } from "./ast/flatten.js";
 export { letterSuffix, REF_PATTERN, COORDINATE_PATTERN, coordinatesMentioned } from "./ast/coordinate.js";
+export { positionAt } from "./ast/positions.js";
 export { projectTree, countProjected, flattenProjected, isVisible } from "./viewspec/projector.js";
 export { parseCommand, formatCommand, scanCommandTokens, splitPipeline, commandLineAt } from "./oberon/tokenizer.js";
 export { formatLogBody, groupFlagLines, summarizeLogEntry } from "./oberon/entryView.js";
