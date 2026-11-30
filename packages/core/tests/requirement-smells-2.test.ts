@@ -3,6 +3,7 @@ import { computeAuditFlags, flattenNodes, parseDocument } from "../src/index.js"
 import {
   MAX_DUPLICATE_FLAGS,
   bcp14CaseFlags,
+  smellMessagesIn,
   duplicateRequirementFlags,
   smellFlags,
 } from "../src/analyzers/smells.js";
@@ -368,5 +369,17 @@ describe("message length, suppression, and determinism", () => {
     const nodes = flattenNodes(parseDocument(md));
     expect(duplicateRequirementFlags(nodes)).toEqual(duplicateRequirementFlags(nodes));
     expect(bcp14CaseFlags(nodes)).toEqual(bcp14CaseFlags(nodes));
+  });
+});
+
+describe("reviewer follow-ups", () => {
+  it("does not read a hyphenated compound such as always-on as an absolute", () => {
+    expect(smellMessagesIn("The proxy SHALL run in always-on mode.").filter((m) => m.includes("R26"))).toEqual([]);
+  });
+
+  it("does not flag MoSCoW labels as mixed-case keywords", () => {
+    const tree = parseDocument("# S\n\nThis spec uses BCP 14 keywords.\n\nMust have: export. Should have: import.\n");
+    const flags = [...bcp14CaseFlags(flattenNodes(tree)).values()].flat();
+    expect(flags).toEqual([]);
   });
 });

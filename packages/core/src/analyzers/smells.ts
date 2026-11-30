@@ -33,7 +33,8 @@ const COMPOUND_KEYWORD = /\b(?:SHALL|MUST)\b/g;
  * INCOSE R26 absolutes. Matched case-insensitively. "100%" also matches with a space before the percent sign.
  * "never" is exempt after MUST or SHALL, and "100%" is exempt before a unit word. See absoluteMessages.
  */
-const ABSOLUTE = /\b(?:always|never|every\s+time|at\s+all\s+times)\b|\b100\s?%/gi;
+// A trailing hyphen is excluded, so compounds such as "always-on" are not read as absolutes.
+const ABSOLUTE = /\b(?:always|never|every\s+time|at\s+all\s+times)\b(?!-)|\b100\s?%/gi;
 
 /**
  * Units that make "100%" a measurement and not a share. "percent" is deliberately not here, so "100% percent"
@@ -58,7 +59,8 @@ const BCP14_BOILERPLATE = /\b(?:BCP 14|RFC 2119|RFC 8174)\b/;
  * Keyword forms that are not all capitals: "Must", "MUST not", "Shall", "SHOULD not". The optional "not" takes any
  * case, so the form is compared with its uppercase version as a whole.
  */
-const MIXED_KEYWORD = /\b(?:Must|Shall|Should|MUST|SHALL|SHOULD)(?:\s+(?:not|Not|NOT))?\b/g;
+// MoSCoW labels ("Must have", "Should have") are priorities, not BCP 14 keywords, so they are skipped.
+const MIXED_KEYWORD = /\b(?:Must|Shall|Should|MUST|SHALL|SHOULD)(?:\s+(?:not|Not|NOT))?\b(?!\s+[Hh]ave\b)/g;
 
 /** R26 messages for one sentence. Each distinct phrase is reported once. */
 function absoluteMessages(sentence: string): string[] {
