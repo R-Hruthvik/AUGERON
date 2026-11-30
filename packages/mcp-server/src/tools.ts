@@ -1,6 +1,6 @@
 /**
  * Tool logic for the Augeron MCP server. Pure functions over @augeron/core, with no SDK or stdio
- * imports, so tests can call them directly. index.ts registers these functions with the SDK.
+ * imports, so tests can call them directly. server.ts registers these functions with the SDK.
  * Analysis lives in core. This file validates input, picks what to send back, and enforces limits.
  */
 import { z } from "zod";
@@ -112,7 +112,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Builds the response for a result. index.ts passes this object to the SDK unchanged. */
+/** Builds the response for a result. server.ts returns this object from each tool handler unchanged. */
 export function buildResponse(result: ToolResult): ToolResponse {
   const text = { type: "text" as const, text: serializeResponse(result.payload) };
   if (result.isError) return { content: [text], isError: true };

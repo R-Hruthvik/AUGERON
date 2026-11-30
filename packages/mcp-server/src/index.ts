@@ -4,13 +4,15 @@
  * The server is built in ./server.ts, and the tool logic lives in ./tools.ts so it can be tested without
  * starting the stdio transport.
  */
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { createServer } from "./server.js";
 
+/**
+ * serveStdio, unlike a hand-wired McpServer.connect(StdioServerTransport), negotiates both protocol revisions the
+ * server supports, 2025-11-25 and 2026-07-28. A 2025-era connection is served as before.
+ */
 async function main(): Promise<void> {
-  const server = createServer();
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  serveStdio(() => createServer());
   console.error("augeron MCP server ready on stdio");
 }
 
