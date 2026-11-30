@@ -20,3 +20,6 @@ coverage/
 
 # NOTE: .kiro/ is intentionally NOT ignored. specs/, steering/, hooks/, and
 # settings/mcp.json must be committed for Kiro Depth judging.
+
+# VS Code extension packages
+*.vsix

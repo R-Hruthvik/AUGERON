@@ -16,11 +16,11 @@ npm install
 npm run dev        # builds core, then starts the workbench at http://127.0.0.1:5173
 npm test           # core unit and property tests, then mcp-server tool tests
 npm run test:pbt   # the fast-check property suite in core (INV-1 to INV-5, plus two more)
-npm run build      # core, cli, web, and mcp-server, in that order
+npm run build      # core, cli, web, mcp-server, and the VS Code extension bundle, in that order
 npm run start:mcp  # stdio MCP server (run npm run build first)
 ```
 
-`npm test` runs the `test` script of each workspace that has one: `packages/core` (vitest unit tests and fast-check property tests), `packages/cli` (vitest tests for `augeron check`), and `packages/mcp-server` (vitest tests for the MCP tool logic). `packages/web` has no test script. The repository declares no `engines` field. CI runs on Node.js 22.
+`npm test` runs the `test` script of each workspace that has one: `packages/core` (vitest unit tests and fast-check property tests), `packages/cli` (vitest tests for `augeron check`), `packages/mcp-server` (vitest tests for the MCP tool logic), and `packages/vscode` (vitest tests for the diagnostic mapping, with no VS Code runtime). `packages/web` has no test script. The repository declares no `engines` field. CI runs on Node.js 22.
 
 At commit `7ab8210`, `npm test` runs 212 core tests in 21 files, including the 7 property tests, and 35 mcp-server tests in one file. The fonts, IBM Plex Mono and IBM Plex Serif, are bundled from the `@fontsource` npm packages, so the app does not request fonts from Google.
 
@@ -198,6 +198,22 @@ Paragraphs are matched by their text first, so inserting a paragraph does not ma
 - `--format text|json` picks the output. `text` is the summary and sections. `json` prints the comparison object, with `added`, `removed`, `changed`, `newFlags`, `resolvedFlags`, `beforeScore`, and `afterScore`.
 - Exit code `0` means no flag is new. `1` means at least one flag is new. `2` means a usage error, or a file that cannot be read.
 
+## VS Code
+
+`packages/vscode` is a VS Code extension that runs the same audit in-process through `@augeron/core`. It has no language server. Each Markdown file is checked on open, on save, and 300 ms after an edit. Contradictions and broken `§` references show as errors. Other findings show as warnings. Set `augeron.enable` to `false` to turn it off.
+
+To build and install the extension:
+
+```bash
+npm install
+npm run build                       # also bundles packages/vscode/dist/extension.cjs
+cd packages/vscode
+npx --yes @vscode/vsce@latest package --no-dependencies --allow-missing-repository
+code --install-extension augeron-vscode-0.1.0.vsix
+```
+
+The first `npx` run downloads `@vscode/vsce` from npm. The `.vsix` is gitignored.
+
 ## Architecture
 
 | Path | Purpose |
@@ -206,6 +222,7 @@ Paragraphs are matched by their text first, so inserting a paragraph does not ma
 | `packages/cli` | `augeron` command-line checker over `@augeron/core`: text, JSON, and SARIF reports. See [CLI](#cli). |
 | `packages/web` | React and Vite workbench. Owns DOM events, hotkeys, localStorage, and the optional LLM adapter. |
 | `packages/mcp-server` | Stdio MCP server with five tools over `@augeron/core`: `augeron_parse_document`, `augeron_project_viewspec`, `augeron_run_pipeline`, `augeron_verify_audit`, and `augeron_patch_node`. |
+| `packages/vscode` | VS Code extension that runs the audit in-process over `@augeron/core` and shows its findings as diagnostics. See [VS Code](#vs-code). |
 
 ### MCP server
 

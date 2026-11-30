@@ -8,10 +8,11 @@
     "packages/core",
     "packages/cli",
     "packages/web",
-    "packages/mcp-server"
+    "packages/mcp-server",
+    "packages/vscode"
   ],
   "scripts": {
-    "build": "npm --workspace=packages/core run build && npm --workspace=packages/cli run build && npm --workspace=packages/web run build && npm --workspace=packages/mcp-server run build",
+    "build": "npm --workspace=packages/core run build && npm --workspace=packages/cli run build && npm --workspace=packages/web run build && npm --workspace=packages/mcp-server run build && npm --workspace=packages/vscode run build",
     "dev": "npm --workspace=packages/core run build && npm --workspace=packages/web run dev",
     "start:mcp": "npm --workspace=packages/mcp-server run start",
     "test": "npm run test --workspaces --if-present",
