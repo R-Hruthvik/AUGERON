@@ -92,6 +92,16 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 - Click a `§` coordinate to open that node in the split pane.
 - The workbench opens behind an entry page, shown once per browser session. Press Enter or Escape, or click its button, to close it. `System.Veil` brings it back.
 
+### Suppressing findings
+
+To hide a finding you have reviewed, put an HTML comment on its own line, with a blank line above and below it. The comment must be a block by itself. A comment sharing a paragraph with text does nothing.
+
+- `<!-- augeron-disable-next -->` hides every flag on the next paragraph or heading.
+- `<!-- augeron-disable-next AMBIGUOUS_TERM, REQUIREMENT_SMELL -->` hides only the listed flag types. Separate names with commas or spaces. Unknown names are ignored, so a list of only unknown names hides nothing.
+- `<!-- augeron-disable AMBIGUOUS_TERM -->` starts a range that hides the listed types, or every type with no list, on each node after it, across headings. `<!-- augeron-enable -->` ends the range. It takes no list. A range with no matching enable runs to the end of the document.
+
+Comments inside a fenced code block or inside a sentence do nothing. A suppressed flag disappears everywhere flags show: `Spec.Audit`, `Cite.Verify`, and the document view. Spec.Audit's log ends with a count of the flags it hid. The text itself never changes. With a CONTRADICTION pair, suppressing one paragraph leaves the other paragraph's flag, which still names the hidden coordinate.
+
 ## Architecture
 
 | Path | Purpose |
