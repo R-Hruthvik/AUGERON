@@ -102,10 +102,11 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 
 ### MCP server
 
-- `augeron_run_pipeline` returns `logTitle`, `logBody`, `affectedCoordinates`, `mutated`, and `flags`. `flags` lists every flag in the resulting document, in document order. `updatedMarkdown` appears only when `mutated` is true. The full `updatedTree` is left out unless the caller passes `includeTree: true`.
+- `augeron_run_pipeline` returns `logTitle`, `logBody`, `affectedCoordinates`, `mutated`, and `flags`. `flags` lists every flag in the resulting document, in document order. `updatedMarkdown` appears only when `mutated` is true. The full `updatedTree` is left out unless the caller passes `includeTree: true`. `response_format` takes `concise` (the default) or `detailed`. The two return the same payload today, because `logBody` already holds the full log text.
+- Each tool returns its result twice: as JSON text, and as `structuredContent` that matches the tool's `outputSchema`. A failed call returns `isError: true` with the error text and no `structuredContent`. All five tools declare `readOnlyHint`, `idempotentHint`, and no destructive or open-world effects.
 - `augeron_patch_node` replaces the text of one `§` paragraph or heading and returns `updatedMarkdown`, `affectedCoordinates`, and `flags`. The replacement must be one block of the same kind. The result is re-audited.
 - `targetCoord` selects a `§` coordinate before the pipeline runs. Commands whose catalog scope includes the selection honor it, and a selected heading covers its subtree for `Spec.Audit` and `Cite.Verify`.
-- Limits: Markdown is at most 200 KB (204,800 UTF-8 bytes). A replacement is at most 20 KB. A pipeline has at most 10 stages. A response larger than 1 MiB is replaced by an error, so the server never sends an oversized payload.
+- Limits: Markdown is at most 200 KB (204,800 UTF-8 bytes). A replacement is at most 20 KB. A pipeline has at most 10 stages. A response larger than 1 MiB is replaced by an error, so the server never sends an oversized payload. The 1 MiB count includes both the text and the `structuredContent` copy, so the largest payload that fits is about 512 KiB of JSON.
 - `System.Undo`, `System.Redo`, `System.ClearLog`, `System.History`, `Tool.Check`, `Review.Mark`, and `Review.Clear` are rejected, because they need browser state. The browser-only tokens are rejected too. `Find.Look`, `Link.Back`, and `Help.Show` run here.
 - `View.Level` is accepted and logs the clip. Within one `augeron_run_pipeline` call, stages share the full state, including the clip. Each call starts without a clip, so the clip does not carry into later calls.
 
