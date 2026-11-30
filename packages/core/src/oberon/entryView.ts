@@ -77,6 +77,9 @@ export function formatLogBody(entry: LogEntry): string {
  */
 export function summarizeLogEntry(entry: LogEntry): string {
   if (entry.error !== undefined) return `error: ${firstLine(entry.error)}`;
+  // A comparison lists flags from two versions, so counting its flag lines would misreport it. Its first line
+  // is already the summary ("2 new flags, 1 resolved, ...").
+  if (entry.title.startsWith("Doc.Compare")) return firstLine(entry.body) || "no output";
   const flagNodes = new Set<string>();
   let flags = 0;
   for (const line of entry.body.split("\n")) {

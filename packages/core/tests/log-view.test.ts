@@ -71,3 +71,13 @@ describe("formatLogBody", () => {
     expect(formatLogBody(entry)).toBe("Spec.Audit\nNo flags.\n\nCite.Verify\nBroken references: 0.");
   });
 });
+
+describe("summarizeLogEntry: Doc.Compare", () => {
+  it("uses the comparison's first line, not a count of the flag lines", () => {
+    const entry = {
+      title: "Doc.Compare",
+      body: "1 new flag, 0 resolved, 0 added, 0 removed, 0 changed paragraphs. Score 90 -> 75.\n\n### New flags\n- §1a [AMBIGUOUS_TERM] Vague term \"fast\" needs a measurable target.",
+    };
+    expect(summarizeLogEntry(entry)).toBe("1 new flag, 0 resolved, 0 added, 0 removed, 0 changed paragraphs. Score 90 -> 75.");
+  });
+});
