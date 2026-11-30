@@ -8,6 +8,7 @@ import {
   type DocumentTree,
   type FlagType,
   type ProjectedNode,
+  type ReviewComment,
   type ReviewMarks,
 } from "@augeron/core";
 import {
@@ -44,6 +45,31 @@ const FLAG_LABELS: Record<FlagType, string> = {
   REQUIREMENT_SMELL: "SMELL",
   BROKEN_REF: "BROKEN REF",
 };
+
+/** The longest comment text shown in a margin note. Longer text is cut and ends with an ellipsis. */
+const COMMENT_NOTE_CHARS = 140;
+
+/** Open comments grouped by § address, oldest first. Resolved comments do not show in the margin. */
+function openCommentsByCoord(comments: readonly ReviewComment[]): ReadonlyMap<string, readonly ReviewComment[]> {
+  const byCoord = new Map<string, ReviewComment[]>();
+  for (const comment of [...comments].sort((a, b) => a.seq - b.seq)) {
+    if (comment.status !== "open") continue;
+    const list = byCoord.get(comment.coordinate) ?? [];
+    list.push(comment);
+    byCoord.set(comment.coordinate, list);
+  }
+  return byCoord;
+}
+
+/** The margin note for a paragraph with open comments: their count, then the latest one, cut to COMMENT_NOTE_CHARS. */
+function commentNote(open: readonly ReviewComment[]): string {
+  const count = `${open.length} open ${open.length === 1 ? "comment" : "comments"}.`;
+  const latest = open.at(-1);
+  if (latest === undefined) return count;
+  const text =
+    latest.text.length > COMMENT_NOTE_CHARS ? `${latest.text.slice(0, COMMENT_NOTE_CHARS - 1)}…` : latest.text;
+  return `${count} Latest ${latest.id}: ${text}`;
+}
 
 /**
  * Text a node shows. Headings drop their # marks and render inline. Body text is the projector's display
@@ -118,16 +144,19 @@ function NodeTree({
   selectedIds,
   highlight,
   reviews,
+  comments,
   motion,
 }: {
   item: ProjectedNode;
   selectedIds: readonly string[];
   highlight: ReadonlySet<string>;
   reviews: ReviewMarks;
+  comments: ReadonlyMap<string, readonly ReviewComment[]>;
   motion: Motion;
 }): JSX.Element {
   const node = item.node;
   const isHeading = node.role === "Heading";
+  const openHere = comments.get(node.coordinate) ?? [];
   const selected = selectedIds.includes(node.id);
   const classes = [
     "node",
@@ -198,12 +227,22 @@ function NodeTree({
               <OberonTextRenderer text={flag.message} idPrefix={`flag-${node.id}-${index}`} plainClickRuns={false} sourceCoord={node.coordinate} />
             </RedlineCallout>
           ))}
+          {openHere.length > 0 ? (
+            <RedlineCallout
+              label="COMMENT"
+              noun="comment"
+              sourceCoord={node.coordinate}
+              delayMs={slotDelay(slot + node.flags.length)}
+            >
+              {commentNote(openHere)}
+            </RedlineCallout>
+          ) : null}
         </div>
       </div>
       {item.children.length > 0 ? (
         <div className="node__children">
           {item.children.map((child) => (
-            <NodeTree key={child.node.id} item={child} selectedIds={selectedIds} highlight={highlight} reviews={reviews} motion={motion} />
+            <NodeTree key={child.node.id} item={child} selectedIds={selectedIds} highlight={highlight} reviews={reviews} comments={comments} motion={motion} />
           ))}
         </div>
       ) : null}
@@ -321,6 +360,8 @@ export function NlsDocumentPane(): JSX.Element {
   const level = useWorkbench((s) => s.wb.activeLevel);
   const brief = useWorkbench((s) => s.wb.activeBrief);
   const reviews = useWorkbench((s) => s.wb.reviews);
+  const comments = useWorkbench((s) => s.wb.comments);
+  const openComments = useMemo(() => openCommentsByCoord(comments), [comments]);
   const selectedIds = useWorkbench((s) => s.wb.selectedNodeIds);
   const highlight = useWorkbench((s) => s.highlight);
   const sourceEdit = useWorkbench((s) => s.sourceEdit);
@@ -472,6 +513,7 @@ export function NlsDocumentPane(): JSX.Element {
                 selectedIds={selectedIds}
                 highlight={highlight}
                 reviews={reviews}
+                comments={openComments}
                 motion={motion}
               />
             ))

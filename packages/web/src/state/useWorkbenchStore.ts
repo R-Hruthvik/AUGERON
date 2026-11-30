@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from "react";
 import {
   BUILTIN_REGISTRY,
+  COMMENT_ID_PATTERN,
+  COMMENT_MAX_CHARS,
+  COORDINATE_PATTERN,
   applyFlags,
   commit,
   computeAuditFlags,
@@ -9,6 +12,7 @@ import {
   flattenNodes,
   parseDocument,
   buildAuditedExport,
+  buildReviewExport,
   compareDocuments,
   rebuildDocument,
   renderComparison,
@@ -18,6 +22,7 @@ import {
   splitPipeline,
   type DocumentTree,
   type LogEntry,
+  type ReviewComment,
   type ReviewMarks,
   type WorkbenchState,
 } from "@augeron/core";
@@ -61,6 +66,7 @@ const CONFIG_TOKEN = /^AI\.Config\(([^)]*)\)$/;
 const CONFIG_ARG = /AI\.Config\([^)]*\)/g;
 const THEME_TOKEN = /^View\.Theme\(([^)]*)\)$/;
 export const EXPORT_FILENAME = "augeron-audited-spec.md";
+export const REVIEW_EXPORT_FILENAME = "augeron-review.md";
 /** The largest file Doc.Open or a drop will load. It matches the MCP server's 200 KB input cap. */
 export const MAX_OPEN_BYTES = 200 * 1024;
 const OPEN_ACCEPT = ".md,.markdown,.mdown,.txt,text/markdown,text/plain";
@@ -183,6 +189,15 @@ const DOC_OPEN_LINE = "Doc.Open  open a Markdown file from your computer, or dro
 const DOC_COMPARE_LINE = "Doc.Compare  compare this document with an earlier version from a file";
 
 /**
+ * The review comment lines of the default pad. They sit in the read-only group, because a comment never changes the text.
+ */
+const REVIEW_COMMENT_LINES = [
+  "Review.Comment(needs a source)  comment on the selected paragraph",
+  "Review.List  list review comments",
+  "Review.Export  download the review summary",
+];
+
+/**
  * The default pad. Lines starting with "#" are group headings, named by what the command does. A line of
  * one command followed by two spaces and a note shows the note in lead colour. Neither headings nor notes hold live tokens.
  */
@@ -204,6 +219,7 @@ const DEFAULT_TOOL_LINES = [
   "Link.Back(§4.3a)  paragraphs that refer to one address",
   "Spec.Ledger  every sentence with a modal keyword",
   "Help.Show  list every command",
+  ...REVIEW_COMMENT_LINES,
   "",
   "# Check",
   "Cite.Verify  check § references and citations",
@@ -230,16 +246,23 @@ const DEFAULT_TOOL_LINES = [
 
 export const DEFAULT_TOOL_TEXT = DEFAULT_TOOL_LINES.join("\n");
 /**
+ * The default pad before the review comment lines were listed. The older defaults below are built from it, so none of
+ * them ever carries the review comment lines.
+ */
+const PRE_REVIEW_COMMENT_LINES = DEFAULT_TOOL_LINES.filter((line) => !REVIEW_COMMENT_LINES.includes(line));
+/** The default pad before the review comment lines. A saved pad equal to it is upgraded to the new default. */
+const BEFORE_REVIEW_COMMENT_TOOL_TEXT = PRE_REVIEW_COMMENT_LINES.join("\n");
+/**
  * The default pad before Doc.Compare was listed. A saved pad equal to it is upgraded to the new default.
  * The older defaults below are built without Doc.Compare, so they keep the text they had.
  */
-const BEFORE_DOC_COMPARE_TOOL_TEXT = DEFAULT_TOOL_LINES.filter((line) => line !== DOC_COMPARE_LINE).join("\n");
+const BEFORE_DOC_COMPARE_TOOL_TEXT = PRE_REVIEW_COMMENT_LINES.filter((line) => line !== DOC_COMPARE_LINE).join("\n");
 /** The default pad before Doc.Open was listed. A saved pad equal to it is upgraded to the new default. */
-const BEFORE_DOC_OPEN_TOOL_TEXT = DEFAULT_TOOL_LINES.filter(
+const BEFORE_DOC_OPEN_TOOL_TEXT = PRE_REVIEW_COMMENT_LINES.filter(
   (line) => line !== DOC_OPEN_LINE && line !== DOC_COMPARE_LINE,
 ).join("\n");
 /** The default pad before the halloween theme. A saved pad equal to it is upgraded to the new default. */
-const BEFORE_HALLOWEEN_TOOL_TEXT = DEFAULT_TOOL_LINES.filter(
+const BEFORE_HALLOWEEN_TOOL_TEXT = PRE_REVIEW_COMMENT_LINES.filter(
   (line) => line !== DOC_OPEN_LINE && line !== DOC_COMPARE_LINE && !line.startsWith("View.Theme(halloween)"),
 ).join("\n");
 
@@ -255,6 +278,7 @@ const LEGACY_TOOL_TEXTS: ReadonlySet<string> = new Set([
   BEFORE_DOC_OPEN_TOOL_TEXT,
   BEFORE_HALLOWEEN_TOOL_TEXT,
   BEFORE_DOC_COMPARE_TOOL_TEXT,
+  BEFORE_REVIEW_COMMENT_TOOL_TEXT,
 ]);
 
 
@@ -263,6 +287,8 @@ interface Persisted {
   toolText: string;
   /** Review marks by § address. Missing in state saved before Review.Mark existed. */
   reviews: ReviewMarks;
+  /** Review comments. Missing in state saved before Review.Comment existed. */
+  comments: readonly ReviewComment[];
 }
 
 /** Keeps only well-formed entries: a § address mapped to a fingerprint string. Anything else is dropped. */
@@ -273,6 +299,41 @@ function readReviews(value: unknown): ReviewMarks {
     if (coord.startsWith("§") && typeof print === "string") marks[coord] = print;
   }
   return marks;
+}
+
+/**
+ * Keeps only well-formed comments: an id that matches its seq, a § address, a fingerprint, a status, and text within the
+ * limit. An id seen before is dropped too, so no two kept comments share an id.
+ */
+function readComments(value: unknown): ReviewComment[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const comments: ReviewComment[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) continue;
+    if (!("id" in entry && "coordinate" in entry && "fingerprint" in entry && "text" in entry && "status" in entry && "seq" in entry)) {
+      continue;
+    }
+    const { id, coordinate, fingerprint, text, status, seq } = entry;
+    const valid =
+      typeof id === "string" &&
+      COMMENT_ID_PATTERN.test(id) &&
+      typeof seq === "number" &&
+      Number.isSafeInteger(seq) &&
+      id === `c${seq}` &&
+      typeof coordinate === "string" &&
+      COORDINATE_PATTERN.test(coordinate) &&
+      typeof fingerprint === "string" &&
+      /^[0-9a-f]{8}$/.test(fingerprint) &&
+      typeof text === "string" &&
+      text.trim().length > 0 &&
+      text.length <= COMMENT_MAX_CHARS &&
+      (status === "open" || status === "resolved");
+    if (!valid || seen.has(id)) continue;
+    seen.add(id);
+    comments.push({ id, coordinate, fingerprint, text, status, seq });
+  }
+  return comments;
 }
 
 /** Checks a stored payload string. Returns null for anything that is not a well-formed payload. */
@@ -292,7 +353,8 @@ function parsePersisted(raw: string): Persisted | null {
     typeof parsed.toolText === "string"
   ) {
     const reviews = "reviews" in parsed ? readReviews(parsed.reviews) : {};
-    return { markdown: parsed.markdown, toolText: parsed.toolText, reviews };
+    const comments = "comments" in parsed ? readComments(parsed.comments) : [];
+    return { markdown: parsed.markdown, toolText: parsed.toolText, reviews, comments };
   }
   return null;
 }
@@ -314,6 +376,7 @@ function payloadOf(state: UiState): Persisted {
     // A key typed into AI.Config must not be written to storage.
     toolText: state.toolText.replace(CONFIG_ARG, "AI.Config()"),
     reviews: state.wb.reviews,
+    comments: state.wb.comments,
   };
 }
 
@@ -372,8 +435,12 @@ function toolTextFrom(saved: Persisted | null): string {
 function initialState(): UiState {
   const saved = readPersisted();
   const tree: DocumentTree = parseDocument(saved?.markdown ?? FIXTURES.rfc.markdown);
-  // Review marks come from localStorage, not from the document, so they survive a reload and never touch rawText.
-  const wb: WorkbenchState = { ...createWorkbenchState(tree), reviews: saved?.reviews ?? {} };
+  // Review marks and comments come from localStorage, not from the document, so they survive a reload and never touch rawText.
+  const wb: WorkbenchState = {
+    ...createWorkbenchState(tree),
+    reviews: saved?.reviews ?? {},
+    comments: saved?.comments ?? [],
+  };
   return {
     wb,
     splitCoord: null,
@@ -429,6 +496,7 @@ async function restoreFromIndexedDb(): Promise<void> {
   const untouched =
     state.wb.history.present === start.wb.history.present &&
     state.wb.reviews === start.wb.reviews &&
+    state.wb.comments === start.wb.comments &&
     state.toolText === start.toolText &&
     !state.sourceEdit;
   if (!untouched) return;
@@ -437,6 +505,7 @@ async function restoreFromIndexedDb(): Promise<void> {
     ...wb,
     history: replacePresent(wb.history, parseDocument(saved.markdown)),
     reviews: saved.reviews,
+    comments: saved.comments,
   };
   setState({
     wb: revalidateSelection(wb.history.present, restored),
@@ -777,12 +846,24 @@ function configureAi(arg: string): void {
   appendLog(stamp({ title: "AI.Config", body }));
 }
 
-/**
- * Saves the audited Markdown as a browser download. Returns the confirmation entry for System.Log.
- * The Blob is revoked after a short delay so the download can start.
- */
 function formatBytes(bytes: number): string {
   return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+/**
+ * Saves Markdown as a browser download named `filename`, and returns its size in bytes. The Blob is revoked after a
+ * short delay so the download can start.
+ */
+function saveMarkdown(markdown: string, filename: string): number {
+  const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return new TextEncoder().encode(markdown).length;
 }
 
 /**
@@ -791,20 +872,28 @@ function formatBytes(bytes: number): string {
  */
 function downloadAuditedSpec(tree: DocumentTree): { markdown: string; receipt: string } {
   const exported = buildAuditedExport(tree);
-  const url = URL.createObjectURL(new Blob([exported.markdown], { type: "text/markdown;charset=utf-8" }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = EXPORT_FILENAME;
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  const bytes = new TextEncoder().encode(exported.markdown).length;
+  const bytes = saveMarkdown(exported.markdown, EXPORT_FILENAME);
   return {
     markdown: exported.markdown,
     receipt: [
       `Downloaded ${EXPORT_FILENAME}`,
       `${exported.nodeCount} nodes · ${exported.flagCount} flag rows · ${formatBytes(bytes)}`,
+    ].join("\n"),
+  };
+}
+
+/**
+ * Downloads the review summary as augeron-review.md and returns a short receipt for System.Log. As with System.Export,
+ * the log shows the receipt in place of the whole Markdown.
+ */
+function downloadReviewSummary(state: WorkbenchState): { markdown: string; receipt: string } {
+  const summary = buildReviewExport(state.history.present, state.comments);
+  const bytes = saveMarkdown(summary.markdown, REVIEW_EXPORT_FILENAME);
+  return {
+    markdown: summary.markdown,
+    receipt: [
+      `Downloaded ${REVIEW_EXPORT_FILENAME}`,
+      `${summary.open} open, ${summary.resolved} resolved · ${formatBytes(bytes)}`,
     ].join("\n"),
   };
 }
@@ -917,20 +1006,22 @@ export function dispatchLine(line: string, options: { commandId?: string; source
       void appendAiReview(serializeTree(next.history.present), entry.body);
     }
     const stages = splitPipeline(trimmed);
-    const exportAt = stages.indexOf("System.Export");
-    if (exportAt >= 0 && entry) {
-      // Export the tree as it was at the System.Export stage, not after later stages. Core is pure
-      // and deterministic, so re-running the stages up to the export reproduces that tree exactly.
+    const exportAt = stages.findIndex((stage) => stage === "System.Export" || stage === "Review.Export");
+    const exportToken = stages[exportAt];
+    if (exportAt >= 0 && exportToken !== undefined && entry) {
+      // Export the state as it was at the export stage, not after later stages. Core is pure
+      // and deterministic, so re-running the stages up to the export reproduces that state exactly.
       const upTo =
         exportAt === stages.length - 1
           ? next
           : await runLine(before, stages.slice(0, exportAt + 1).join(" -> "), BUILTIN_REGISTRY, { padText: state.toolText });
       const exportEntry = upTo.log.at(-1);
       if (exportEntry && !exportEntry.error) {
-        const { markdown, receipt } = downloadAuditedSpec(upTo.history.present);
-        const full = `### System.Export\n${markdown}`;
+        const { markdown, receipt } =
+          exportToken === "Review.Export" ? downloadReviewSummary(upTo) : downloadAuditedSpec(upTo.history.present);
+        const full = `### ${exportToken}\n${markdown}`;
         if (entry.body.includes(full)) {
-          const compact = stamp({ ...entry, body: entry.body.replace(full, `### System.Export\n${receipt}`) });
+          const compact = stamp({ ...entry, body: entry.body.replace(full, `### ${exportToken}\n${receipt}`) });
           next = { ...next, log: [...next.log.slice(0, -1), compact] };
         }
       }
