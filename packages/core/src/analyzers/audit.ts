@@ -1,6 +1,6 @@
 import type { DocNode, DocumentTree, NodeFlag } from "../types.js";
 import { brokenRefFlags, classificationFlags, isCodeFence } from "../ast/classifier.js";
-import { citationKeyFlags, collectReferenceKeys } from "../ast/citations.js";
+import { citationKeyFlags, claimCitations, collectReferenceKeys } from "../ast/citations.js";
 import { flattenNodes } from "../ast/flatten.js";
 import { proseForAudit } from "../ast/markdown.js";
 import { detectContradictions } from "./contradiction.js";
@@ -23,7 +23,7 @@ export function computeAuditFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
     flagsById.set(node.id, [
       ...(isCodeFence(node.rawText) ? [] : brokenRefFlags(node.rawText, tree.indexByCoord)),
       ...citationFlagsFor(node, referenceKeys),
-      ...classificationFlags(node.role, node.citations, node.rawText),
+      ...classificationFlags(node.role, claimCitations(node, referenceKeys), node.rawText),
       ...vagueTermFlags(node.rawText),
       ...(contradictions.get(node.id) ?? []),
     ]);
@@ -50,7 +50,7 @@ export function citeVerifyFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
     flagsById.set(node.id, [
       ...(isCodeFence(node.rawText) ? [] : brokenRefFlags(node.rawText, tree.indexByCoord)),
       ...citationFlagsFor(node, referenceKeys),
-      ...classificationFlags(node.role, node.citations, node.rawText),
+      ...classificationFlags(node.role, claimCitations(node, referenceKeys), node.rawText),
       ...kept,
     ]);
   }
