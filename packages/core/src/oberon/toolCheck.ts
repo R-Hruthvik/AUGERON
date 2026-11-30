@@ -10,6 +10,7 @@ import { formatCommand, parseCommand, scanCommandTokens, splitPipeline } from ".
 export const BROWSER_TOKENS: readonly { token: string; mutatesTree: boolean }[] = [
   { token: "Doc.Load", mutatesTree: true },
   { token: "Doc.Open", mutatesTree: true },
+  { token: "Doc.Compare", mutatesTree: false },
   { token: "Edit.Source", mutatesTree: false },
   { token: "Edit.Done", mutatesTree: true },
   { token: "AI.Config", mutatesTree: false },

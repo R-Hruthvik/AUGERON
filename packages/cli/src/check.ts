@@ -141,11 +141,14 @@ function parseFlags(args: readonly string[]) {
 export function parseArgv(argv: readonly string[]): ParsedArgv {
   const [command, ...rest] = argv;
   if (command === undefined) {
-    return { kind: "usage", message: "missing command. Use: augeron check [options] <file|directory>..." };
+    return {
+      kind: "usage",
+      message: "missing command. Use: augeron check [options] <file|directory>... or augeron diff <before.md> <after.md>",
+    };
   }
   if (command === "-h" || command === "--help") return { kind: "help" };
   if (command !== "check") {
-    return { kind: "usage", message: `unknown command "${command}". The only command is "check".` };
+    return { kind: "usage", message: `unknown command "${command}". The commands are "check" and "diff".` };
   }
 
   const flags = parseFlags(rest);
@@ -271,14 +274,14 @@ export function checkMarkdown(markdown: string): MarkdownCheck {
   return { findings, score };
 }
 
-type ReadResult = { ok: true; text: string } | { ok: false; message: string };
+export type ReadResult = { ok: true; text: string } | { ok: false; message: string };
 
 function tooLarge(bytes: number): ReadResult {
   return { ok: false, message: `file is ${bytes} bytes, over the ${MAX_FILE_BYTES}-byte limit` };
 }
 
 /** Reads one file as strict UTF-8. Files over the size limit and files that are not UTF-8 are refused. */
-async function readSource(absolute: string): Promise<ReadResult> {
+export async function readSource(absolute: string): Promise<ReadResult> {
   let bytes: Buffer;
   try {
     const info = await stat(absolute);

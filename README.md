@@ -69,6 +69,7 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 | `Doc.InjectFlaw` | Yes | Demo helper. Appends a latency conflict and a broken reference. |
 | `Doc.Load(rfc\|brief\|prd)` | Yes | Web only. Loads a showcase fixture. Undoable. |
 | `Doc.Open` | Yes | Web only. Opens a `.md`, `.markdown` or `.txt` file up to 200 KB from your computer. Dropping a file on the document does the same. Undoable. |
+| `Doc.Compare` | No | Web only. Asks for an earlier version of the spec, in a `.md`, `.markdown` or `.txt` file up to 200 KB, and logs how it differs from the current document: new and resolved flags, added, removed and changed paragraphs, and the score before and after. The document and its history do not change. Same as `augeron diff`. |
 | `System.Undo` / `System.Redo` | Yes | Steps through the history stack. |
 | `System.ClearLog` | No | Clears the log and keeps the welcome block. |
 | `System.Export` | No | Logs the audited Markdown. The web app downloads `augeron-audited-spec.md` and logs a receipt. |
@@ -178,6 +179,20 @@ SARIF format prints a SARIF 2.1.0 log with one run. `CONTRADICTION` and `BROKEN_
 | `2` | Usage error, or a file that cannot be read, is not UTF-8, or is over 204,800 bytes. |
 
 A file that fails with exit code 2 does not stop the run, so the other files are still checked and reported. Exit code 2 takes priority over exit code 1.
+
+### Comparing two versions
+
+`augeron diff <before.md> <after.md>` compares an earlier and a later version of one spec. It reads both files with the same rules as `check`. Each run prints a summary line, `N new flags, M resolved, A added, R removed, C changed paragraphs. Score B -> A.`, then a section for each non-empty list: new flags, resolved flags, and changed paragraphs.
+
+```bash
+augeron diff docs/spec-v1.md docs/spec-v2.md
+augeron diff --format json docs/spec-v1.md docs/spec-v2.md > diff.json
+```
+
+Paragraphs are matched by their text first, so inserting a paragraph does not mark every later paragraph as changed. The rest are matched by coordinate and role. A flag is the same flag in both versions when its type and message match. The message quotes the text it flags, so rewording a flagged phrase counts as one new flag and one resolved flag.
+
+- `--format text|json` picks the output. `text` is the summary and sections. `json` prints the comparison object, with `added`, `removed`, `changed`, `newFlags`, `resolvedFlags`, `beforeScore`, and `afterScore`.
+- Exit code `0` means no flag is new. `1` means at least one flag is new. `2` means a usage error, or a file that cannot be read.
 
 ## Architecture
 
