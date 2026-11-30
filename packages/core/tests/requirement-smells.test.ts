@@ -33,8 +33,8 @@ describe("placeholders (NASA ARM)", () => {
     ]);
   });
 
-  it("does not flag a placeholder in a sentence with no modal keyword", () => {
-    expect(smells("The timeout is TBD.")).toEqual([]);
+  it("flags a placeholder in a sentence with no modal keyword too", () => {
+    expect(smells("The timeout is TBD.")).toEqual([PLACEHOLDER("TBD")]);
   });
 
   it("does not flag a lowercase tbd, because the match is case-sensitive", () => {
