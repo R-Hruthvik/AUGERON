@@ -749,7 +749,7 @@ async function compareMarkdownFile(file: File): Promise<void> {
     return;
   }
   const current = serializeTree(state.wb.history.present);
-  appendLog(stamp({ title, body: renderComparison(compareDocuments(read.markdown, current)) }));
+  appendLog(stamp({ title, body: `Before: ${file.name}. After: the current document.\n${renderComparison(compareDocuments(read.markdown, current))}` }));
 }
 
 /**

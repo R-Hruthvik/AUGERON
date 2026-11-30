@@ -188,3 +188,13 @@ describe("renderComparison", () => {
     expect(renderComparison(comparison)).toContain("### Changed paragraphs\n- §1b (was §1a)");
   });
 });
+
+describe("compareDocuments: renumbered references", () => {
+  it("does not report a contradiction as new and resolved when a heading insert renumbers its partner", () => {
+    const before = "# Spec\n\n## A\n\nPersonal data retention MUST stay under 30 days.\n\n## B\n\nThe team MUST keep personal data retention at 90 days.\n";
+    const after = "# Spec\n\n## Intro\n\nContext only.\n\n## A\n\nPersonal data retention MUST stay under 30 days.\n\n## B\n\nThe team MUST keep personal data retention at 90 days.\n";
+    const result = compareDocuments(before, after);
+    expect(result.newFlags.filter((flag) => flag.type === "CONTRADICTION")).toEqual([]);
+    expect(result.resolvedFlags.filter((flag) => flag.type === "CONTRADICTION")).toEqual([]);
+  });
+});

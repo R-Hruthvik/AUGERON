@@ -43,9 +43,15 @@ function sortPlaced<T>(entries: readonly Placed<T>[]): T[] {
     .map((entry) => entry.item);
 }
 
-/** A flag's identity. The type never contains a newline, so the first newline always ends the type. */
+/**
+ * A flag's identity: its type and its message with every § coordinate replaced by "§". Messages name other
+ * paragraphs by coordinate ("conflicts with ... in §1.2a"), and an inserted heading renumbers them. Without the
+ * replacement that edit would report the same contradiction as one new flag and one resolved flag.
+ * The type never contains a newline, so the first newline always ends the type.
+ */
+const COORDINATE_IN_MESSAGE = /§(?:0[a-z]+|[1-9]\d*(?:\.[1-9]\d*)*[a-z]*)/g;
 function flagKey(flag: NodeFlag): string {
-  return `${flag.type}\n${flag.message}`;
+  return `${flag.type}\n${flag.message.replace(COORDINATE_IN_MESSAGE, "§")}`;
 }
 
 /**
