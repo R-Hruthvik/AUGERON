@@ -380,6 +380,51 @@ function extractPolarity(sentence: string): Polarity | null {
   };
 }
 
+/**
+ * A quantified clause, such as "All admins MAY delete accounts." (all) or "No admin MAY delete accounts." (none).
+ * Only the affirmative modals MUST, SHALL, and MAY count, so a negated modal never pairs with one of these.
+ */
+const QUANTIFIED_CLAUSE =
+  /^(?:(All|Every|Each)(?: of the)?|(No|None of the))\s+([A-Za-z][A-Za-z-]*(?:\s+[A-Za-z][A-Za-z-]*)*?)\s+(MUST|SHALL|MAY)\s+([a-z][a-z-]*)\b(.*)$/;
+
+/** A quantified clause. `subject` holds the sorted stems of its content words, so "admins" and "admin" match. */
+interface Quantified {
+  all: boolean;
+  modal: string;
+  subject: string;
+  verb: string;
+  objects: ObjectWords;
+  snippet: string;
+  scoped: boolean;
+}
+
+/** The quantified clause of a sentence, or null. A subject that starts with "more" or "less" is a bound, not a quantifier. */
+function quantifiedOf(sentence: string): Quantified | null {
+  const match = QUANTIFIED_CLAUSE.exec(sentence);
+  if (!match) return null;
+  const subjectText = match[3] ?? "";
+  if (/^(?:more|less|fewer|at)\b/i.test(subjectText)) return null;
+  const verb = (match[5] ?? "").toLowerCase();
+  if (STOP.has(verb)) return null;
+  const subject = subjectText
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => !STOP.has(word))
+    .map(stem)
+    .sort()
+    .join(" ");
+  if (subject === "") return null;
+  return {
+    all: match[1] !== undefined,
+    modal: match[4] ?? "",
+    subject,
+    verb: stem(verb),
+    objects: targetsIn(match[6] ?? ""),
+    snippet: sentence.trim().slice(0, 100),
+    scoped: SCOPE_PATTERN.test(sentence),
+  };
+}
+
 /** Text of the flagged sentence, for the contradiction rule. Used by the task checklist. */
 export function hasConflictTerm(sentence: string): boolean {
   return extractMetrics(sentence).length > 0 || extractPolarity(sentence) !== null;
@@ -416,10 +461,13 @@ function sentencesOf(node: DocNode): SentenceUnit[] {
 
 type Entry =
   | { node: DocNode; sentence: number; kind: "metric"; metric: Metric }
-  | { node: DocNode; sentence: number; kind: "polarity"; polarity: Polarity };
+  | { node: DocNode; sentence: number; kind: "polarity"; polarity: Polarity }
+  | { node: DocNode; sentence: number; kind: "quantifier"; quantified: Quantified };
 
 function isScoped(entry: Entry): boolean {
-  return entry.kind === "metric" ? entry.metric.scoped : entry.polarity.scoped;
+  if (entry.kind === "metric") return entry.metric.scoped;
+  if (entry.kind === "polarity") return entry.polarity.scoped;
+  return entry.quantified.scoped;
 }
 
 function metricsConflict(x: Metric, y: Metric): boolean {
@@ -485,6 +533,22 @@ function polarityConflict(x: Polarity, y: Polarity): boolean {
   return negatedPair(x, y) || oppositeActions(x, y) || encryptionState(x, y);
 }
 
+/**
+ * Rule Q. "All" against "No" with the same subject, modal, and verb. When both clauses name an object, the object
+ * words must be the same set. A qualified object such as "a token without a signature" is not compared with "a
+ * token", because a signed token can satisfy both clauses. The group key already holds the subject, modal, and verb.
+ */
+function quantifiersConflict(x: Quantified, y: Quantified): boolean {
+  if (x.all === y.all) return false;
+  if (!x.objects.present || !y.objects.present) return true;
+  return objectSet(x.objects) === objectSet(y.objects);
+}
+
+/** The object words as one sorted, de-duplicated key, so word order and repeats do not matter. */
+function objectSet(objects: ObjectWords): string {
+  return [...new Set(objects.words)].sort().join(" ");
+}
+
 /** Messages for one conflicting pair, from each side's point of view. Null when the pair does not conflict. */
 function pairMessages(a: Entry, b: Entry): { forA: string; forB: string } | null {
   // A scoped clause (if, when, unless, except) states a condition, so it is not a conflict with another clause.
@@ -503,14 +567,22 @@ function pairMessages(a: Entry, b: Entry): { forA: string; forB: string } | null
       forB: `"${b.polarity.snippet}" contradicts "${a.polarity.snippet}" in ${a.node.coordinate}.`,
     };
   }
+  if (a.kind === "quantifier" && b.kind === "quantifier") {
+    if (!quantifiersConflict(a.quantified, b.quantified)) return null;
+    return {
+      forA: `"${a.quantified.snippet}" contradicts "${b.quantified.snippet}" in ${b.node.coordinate}.`,
+      forB: `"${b.quantified.snippet}" contradicts "${a.quantified.snippet}" in ${a.node.coordinate}.`,
+    };
+  }
   return null;
 }
 
 /**
- * Finds contradictions in Requirement, Claim, and other prose nodes, sentence by sentence. Two kinds are checked:
+ * Finds contradictions in Requirement, Claim, and other prose nodes, sentence by sentence. Three kinds are checked:
  * numeric conflicts (same unit class, same metric subject, infeasible value ranges, on Requirement and Claim
- * nodes) and polarity conflicts (MUST, SHALL, REQUIRED, MAY, OPTIONAL, and the negative modals). Polarity entries
- * are grouped by subject head, because every rule needs the heads to match. A pair is skipped only when both
+ * nodes), polarity conflicts (MUST, SHALL, REQUIRED, MAY, OPTIONAL, and the negative modals), and quantifier
+ * conflicts ("All" against "No" on the same subject, modal, and verb). Polarity entries are grouped by subject head,
+ * because every rule needs the heads to match. A pair is skipped only when both
  * entries are the same sentence of the same node. Each node keeps at most MAX_CONTRADICTIONS_PER_NODE flags.
  */
 export function detectContradictions(nodes: readonly DocNode[]): Map<string, NodeFlag[]> {
@@ -532,6 +604,11 @@ export function detectContradictions(nodes: readonly DocNode[]): Map<string, Nod
       }
       const polarity = extractPolarity(unit.text);
       if (polarity) add(`polarity|${polarity.head}`, { node, sentence: unit.index, kind: "polarity", polarity });
+      const quantified = quantifiedOf(unit.text);
+      if (quantified) {
+        const key = `quantifier|${quantified.modal}|${quantified.subject}|${quantified.verb}`;
+        add(key, { node, sentence: unit.index, kind: "quantifier", quantified });
+      }
     }
   }
 

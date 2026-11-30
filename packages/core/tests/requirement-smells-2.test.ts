@@ -103,7 +103,7 @@ describe("absolutes (INCOSE R26)", () => {
   });
 
   it("reports each distinct phrase once per node", () => {
-    expect(smells("The cache SHALL always refresh. It SHALL always log, every time.")).toEqual([
+    expect(smells("The cache SHALL always refresh. The cache SHALL always log, every time.")).toEqual([
       ABSOLUTE("always"),
       ABSOLUTE("every time"),
     ]);

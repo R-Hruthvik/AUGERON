@@ -1,10 +1,11 @@
 // Requirement smells from INCOSE GtWR v4, RFC 8174, and the NASA Automated Requirements Measurement (ARM) placeholders.
 // Each check reads only sentences with a modal keyword, and only the visible prose of the node. A smell in a
 // comment, code span, fence, heading, or URL is not flagged, because proseForAudit removes those first.
-// Two checks look across the whole document: duplicate requirements (R30) and the BCP 14 keyword case.
+// Three checks look across the whole document: duplicate requirements (R30), the BCP 14 keyword case, and undefined
+// acronyms (R37). The acronym check reads every definition in the document before it flags a usage.
 import type { DocNode, NodeFlag } from "../types.js";
 import { splitSentences } from "../ast/classifier.js";
-import { proseForAudit } from "../ast/markdown.js";
+import { proseForAudit, visibleText } from "../ast/markdown.js";
 
 /**
  * A requirement sentence has one of these modal keywords. SHALL, SHOULD, MAY, WILL, REQUIRED, and MUST count in
@@ -52,6 +53,47 @@ const UNIT_WORDS: ReadonlySet<string> = new Set([
  */
 const ESCAPE_CLAUSE = /\b(where\s+applicable|as\s+necessary|if\s+practicable)\b/gi;
 
+/**
+ * INCOSE R24 pronoun subjects. A modal sentence that opens with one of these pronouns and then a modal names no
+ * subject: "It SHALL log the result." "This section SHALL" is fine, because a noun follows the pronoun.
+ */
+const PRONOUN_SUBJECT = /^(It|They|This|That|These|Those)\s+(?:SHALL|SHOULD|MAY|WILL|REQUIRED|MUST|shall|must)\b/;
+
+/**
+ * INCOSE R40 bound phrases. The number has to follow the phrase directly, so "within 5" matches and "within a
+ * window of 5" does not. A currency sign before the number ("at most $5") is not matched, so it is a unit.
+ */
+const BOUND_NUMBER = /\b(?:at most|at least|up to|no more than|no less than|within|under|over|exceeds?)\s+(\d+(?:,\d+)*(?:\.\d+)?)/gi;
+
+/**
+ * Words that give a number no unit when they follow it. Any other word after a number is its unit, so "5000
+ * requests", "5000 entries", and "200 ms" are measured. A number followed by "%" or a hyphen is measured too.
+ */
+const NUMBER_WITHOUT_UNIT_WORDS: ReadonlySet<string> = new Set([
+  "and", "or", "but", "nor", "yet", "so", "if", "when", "unless", "while", "whereas", "because", "as",
+  "of", "for", "to", "in", "on", "at", "by", "with", "from", "per", "into", "after", "before", "until",
+  "via", "among", "between", "during",
+]);
+
+/** True when the text after a number has no unit: the end, a comma, a period, or a conjunction or preposition. */
+function unitMissingAfter(after: string): boolean {
+  const rest = after.replace(/^[ \t]+/, "");
+  if (rest.startsWith("%") || rest.startsWith("-")) return false;
+  const word = /^[A-Za-z]+/.exec(rest)?.[0];
+  if (word !== undefined) return NUMBER_WITHOUT_UNIT_WORDS.has(word.toLowerCase());
+  return /^(?:[,.;:!?)]|$)/.test(rest);
+}
+
+/** The numbers in a sentence that follow a bound phrase and have no unit, in order. */
+function unitlessBoundNumbers(sentence: string): string[] {
+  const numbers: string[] = [];
+  for (const match of sentence.matchAll(BOUND_NUMBER)) {
+    const end = (match.index ?? 0) + match[0].length;
+    if (unitMissingAfter(sentence.slice(end))) numbers.push(match[1] ?? "");
+  }
+  return numbers;
+}
+
 /** RFC 8174 boilerplate. A document that quotes it has to use the keywords in capitals. */
 const BCP14_BOILERPLATE = /\b(?:BCP 14|RFC 2119|RFC 8174)\b/;
 
@@ -85,8 +127,8 @@ function unitFollows(after: string): boolean {
 /**
  * The smell messages of one visible sentence, without repeats. The order is placeholders in order of appearance,
  * then open-ended clauses in list order, then the combinator, then the compound check, then absolutes and escape
- * clauses. Placeholders are flagged in any sentence, because an uppercase TBD is never intended prose. The other
- * checks need a modal keyword.
+ * clauses, then the pronoun subject and missing units. Placeholders are flagged in any sentence, because an uppercase
+ * TBD is never intended prose. The other checks need a modal keyword.
  */
 export function smellMessagesIn(sentence: string): string[] {
   const messages = new Set<string>();
@@ -107,6 +149,11 @@ export function smellMessagesIn(sentence: string): string[] {
   for (const match of sentence.matchAll(ESCAPE_CLAUSE)) {
     const phrase = (match[1] ?? "").toLowerCase().replace(/\s+/g, " ");
     messages.add(`INCOSE R8 escape clause "${phrase}": state the condition.`);
+  }
+  const pronoun = PRONOUN_SUBJECT.exec(sentence);
+  if (pronoun) messages.add(`INCOSE R24 pronoun "${pronoun[1] ?? ""}": name the subject.`);
+  for (const number of unitlessBoundNumbers(sentence)) {
+    messages.add(`INCOSE R40 number ${number} has no unit.`);
   }
   return [...messages];
 }
@@ -212,4 +259,152 @@ export function bcp14CaseFlags(nodes: readonly DocNode[]): Map<string, NodeFlag[
     out.set(node.id, toFlags(messages));
   }
   return out;
+}
+
+/** A candidate acronym: two to six capitals, then optional digits ("PSIRT", "MP3"). A lowercase letter ends the match. */
+const ACRONYM_TOKEN = /\b[A-Z]{2,6}\d*\b/g;
+
+/**
+ * Capitals that are not acronyms: BCP 14 and modal keywords, EARS keywords, NASA placeholders, and all-caps English
+ * words that show up in emphatic requirement text ("ALL", "NO").
+ */
+const NOT_ACRONYMS: ReadonlySet<string> = new Set([
+  "MUST", "SHALL", "SHOULD", "MAY", "REQUIRED", "RECOMMENDED", "OPTIONAL", "NOT", "WILL", "NEVER", "PROHIBITED",
+  "WHEN", "WHILE", "WHERE", "IF", "THEN", "THE",
+  "TBD", "TBC", "TBR", "TBS", "TBA",
+  "AND", "OR", "ALL", "ANY", "EACH", "NO", "NONE", "ONLY",
+]);
+
+/**
+ * Very common technical acronyms that a reader does not need defined. BCP names the RFC 2119 and RFC 8174 keyword
+ * series, so it appears in the standard boilerplate.
+ */
+const COMMON_ACRONYMS: ReadonlySet<string> = new Set([
+  "API", "URL", "URI", "HTTP", "HTTPS", "JSON", "XML", "HTML", "CSS", "SQL", "UI", "UX", "ID", "IDs", "CPU", "GPU",
+  "RAM", "TLS", "SSL", "DNS", "IP", "TCP", "UDP", "UTC", "UTF", "CLI", "SDK", "OS", "PDF", "CSV", "AWS", "GCP",
+  "AI", "LLM", "MCP", "RFC", "ISO", "IEEE", "EARS", "INCOSE", "PII", "GDPR", "SLA", "SLO", "MFA", "SSO", "JWT",
+  "CDN", "TTL", "OK", "BCP",
+]);
+
+/** Words that a definition's initials skip, so "Institute of Electrical and Electronics Engineers" spells IEEE. */
+const DEFINITION_CONNECTORS: ReadonlySet<string> = new Set([
+  "a", "an", "and", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with",
+]);
+
+/** How far back a parenthetical definition looks for its full name. Longer phrases are not read. */
+const DEFINITION_WINDOW = 200;
+
+/** An acronym in parentheses, such as "(PSIRT)". Its full name is read from the text before it. */
+const PARENTHESIZED_ACRONYM = /\(([A-Z]{2,6}\d*)\)/g;
+
+/** Words joined by spaces or hyphens, ending the text (after optional spaces): the full name before "(". */
+const PHRASE_BEFORE = /([A-Za-z0-9]+(?:[ \t-]+[A-Za-z0-9]+){0,9})[ \t]*$/;
+
+/** An acronym followed by a parenthesized full name: "PSIRT (Product Security Incident Response Team)". */
+const ACRONYM_BEFORE_NAME = /\b([A-Z]{2,6}\d*)[ \t]*\(([^()\n]{1,200})\)/g;
+
+/** An acronym followed by a colon or dash. Counts as a definition in a heading or a table row. */
+const ACRONYM_LABEL = /\b([A-Z]{2,6}\d*)[ \t]*(?::|[\u2013\u2014-])/g;
+
+/**
+ * True when a token is not a term to define: a keyword, a placeholder, or a common acronym. Trailing digits are
+ * ignored for the acronym list, so "HTTP2" and "RFC2818" count as "HTTP" and "RFC".
+ */
+function isExemptAcronym(token: string): boolean {
+  return NOT_ACRONYMS.has(token) || COMMON_ACRONYMS.has(token.replace(/\d+$/, ""));
+}
+
+/** The acronym tokens of one sentence, in order. Bracketed citation keys such as [RFC2616] are references, not usages. */
+function acronymTokensIn(sentence: string): string[] {
+  return [...sentence.replace(/\[[^\]\n]*\]/g, " ").matchAll(ACRONYM_TOKEN)].map((match) => match[0]);
+}
+
+/** Most R37 flags one document gets. Distinct acronyms are the unbounded part, so this keeps the response small. */
+export const MAX_ACRONYM_FLAGS = 500;
+
+/** The R37 message for one acronym. The attribution in sentenceMatch.ts reads the same string. */
+export function undefinedAcronymMessage(acronym: string): string {
+  return `INCOSE R37 acronym "${acronym}" is never defined.`;
+}
+
+/** True when the words that come just before "(" spell the acronym's letters, one word per letter. */
+function spelledBefore(acronym: string, text: string, index: number): boolean {
+  const letters = acronym.replace(/[^A-Z]/g, "");
+  const window = text.slice(Math.max(0, index - DEFINITION_WINDOW), index);
+  const phrase = PHRASE_BEFORE.exec(window)?.[1] ?? "";
+  const words = phrase.split(/[ \t-]+/).filter((word) => word !== "" && !DEFINITION_CONNECTORS.has(word.toLowerCase()));
+  const tail = words.slice(-letters.length);
+  return tail.length === letters.length && tail.every((word, i) => word.charAt(0).toUpperCase() === letters.charAt(i));
+}
+
+/** True when the words inside the parentheses spell the acronym's letters, one word per letter. */
+function spellsAcronym(acronym: string, name: string): boolean {
+  const letters = acronym.replace(/[^A-Z]/g, "");
+  const words = (name.match(/[A-Za-z0-9]+/g) ?? []).filter((word) => !DEFINITION_CONNECTORS.has(word.toLowerCase()));
+  return words.length === letters.length && words.every((word, i) => word.charAt(0).toUpperCase() === letters.charAt(i));
+}
+
+/** Acronyms that some visible text defines: "Full Name (ACR)", "ACR (Full Name)", or "ACR:" or "ACR -" in a heading or table row. */
+function definedAcronyms(nodes: readonly DocNode[]): Set<string> {
+  const defined = new Set<string>();
+  for (const node of nodes) {
+    const visible = visibleText(node.rawText);
+    for (const match of visible.matchAll(PARENTHESIZED_ACRONYM)) {
+      const acronym = match[1] ?? "";
+      if (spelledBefore(acronym, visible, match.index ?? 0)) defined.add(acronym);
+    }
+    for (const match of visible.matchAll(ACRONYM_BEFORE_NAME)) {
+      const acronym = match[1] ?? "";
+      if (spellsAcronym(acronym, match[2] ?? "")) defined.add(acronym);
+    }
+    for (const line of visible.split("\n")) {
+      if (!/^\s*(?:#|\|)/.test(line)) continue;
+      for (const match of line.matchAll(ACRONYM_LABEL)) defined.add(match[1] ?? "");
+    }
+  }
+  return defined;
+}
+
+/**
+ * INCOSE R37 undefined acronyms. An all-caps token in a modal sentence that no visible text defines gets one flag,
+ * on the first sentence that uses it. Definitions are read from the whole document, so a term defined after its
+ * first use still counts. Code, comments, URLs, and headings are not used as usages, as proseForAudit removes them.
+ * After MAX_ACRONYM_FLAGS flags, one notice flag replaces the rest. Returns one entry per node.
+ */
+export function undefinedAcronymFlags(nodes: readonly DocNode[]): Map<string, NodeFlag[]> {
+  const defined = definedAcronyms(nodes);
+  const seen = new Set<string>();
+  const out = new Map<string, NodeFlag[]>();
+  let listed = 0;
+  let noticeShown = false;
+  for (const node of nodes) {
+    const messages = new Set<string>();
+    for (const sentence of splitSentences(proseForAudit(node.rawText))) {
+      if (!MODAL_KEYWORD.test(sentence)) continue;
+      for (const acronym of acronymTokensIn(sentence)) {
+        if (seen.has(acronym) || defined.has(acronym) || isExemptAcronym(acronym)) continue;
+        seen.add(acronym);
+        if (listed < MAX_ACRONYM_FLAGS) {
+          listed += 1;
+          messages.add(undefinedAcronymMessage(acronym));
+        } else if (!noticeShown) {
+          noticeShown = true;
+          messages.add(`INCOSE R37 more undefined acronyms not listed (limit ${MAX_ACRONYM_FLAGS}).`);
+        }
+      }
+    }
+    out.set(node.id, toFlags(messages));
+  }
+  return out;
+}
+
+/**
+ * True when a modal sentence uses an acronym that one of the node's R37 flags names. The f view and the checklist use
+ * this to show the sentence behind the flag. The R37 check itself runs on the whole document, so a sentence alone
+ * cannot say whether its acronym is undefined.
+ */
+export function undefinedAcronymIn(sentence: string, flags: readonly NodeFlag[]): boolean {
+  if (!MODAL_KEYWORD.test(sentence)) return false;
+  const messages = new Set(flags.map((flag) => flag.message));
+  return acronymTokensIn(sentence).some((acronym) => messages.has(undefinedAcronymMessage(acronym)));
 }
