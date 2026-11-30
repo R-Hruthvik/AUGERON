@@ -60,6 +60,10 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 | `Spec.Ledger(n)` | No | Lists every sentence with an RFC 2119 keyword: address, modal, condition or exception clause, and whether `View.Brief(n)` keeps it (default `n` is 2). Also checks that every row is in the brief or marked omitted. |
 | `Review.Mark(§x)` | No | Web only. Marks one `§` paragraph reviewed. The mark is kept in the browser, outside the text, and stops counting when that paragraph changes. |
 | `Review.Clear(§x)` | No | Web only. Removes the review mark from one `§` paragraph. The text is unchanged. |
+| `Review.Comment(text)` | No | Web only. Adds an open comment to the one selected paragraph or heading, up to 2,000 characters. The comment shows in the margin and stays out of the text and the undo history. It is marked stale when its paragraph changes. |
+| `Review.Resolve(c3)` / `Review.Reopen(c3)` | No | Web only. Marks a comment resolved, or open again, by its id. The text is unchanged. An unknown id is an error. |
+| `Review.List` | No | Web only. Lists the comments, open first, with each id, `§` address and status. A comment is marked `(stale: paragraph changed)` or `(orphaned)` when its address no longer exists. |
+| `Review.Export` | No | Web only. Logs a Markdown review summary with open and resolved sections. Each comment has its `§` address and the first sentence of its paragraph. The web app downloads `augeron-review.md` and logs a receipt. |
 | `Spec.Tighten` | Yes | Removes the filler phrases "it is important to note that", "basically", and "very". Turns "in order to" into "to". It never changes modal verbs such as "should", "will", or "is required to", and it does not rewrite passive voice into EARS form. It skips headings and code fences, and it acts on the selection when one exists. |
 | `Cite.Verify` | No | Checks `§` references and citations. With a selection, it checks only the selected nodes, and a selected heading covers its subtree. A `§` written in code is a syntax example, not a citation. |
 | `Outline.Promote` | Yes | Moves the selected heading and its subtree up one heading level. A heading at H1 cannot be promoted. Needs exactly one selected heading. |
@@ -211,7 +215,7 @@ Paragraphs are matched by their text first, so inserting a paragraph does not ma
 - `augeron_patch_node` replaces the text of one `§` paragraph or heading and returns `updatedMarkdown`, `affectedCoordinates`, and `flags`. The replacement must be one block of the same kind. The result is re-audited.
 - `targetCoord` selects a `§` coordinate before the pipeline runs. Commands whose catalog scope includes the selection honor it, and a selected heading covers its subtree for `Spec.Audit` and `Cite.Verify`.
 - Limits: Markdown is at most 200 KB (204,800 UTF-8 bytes). A replacement is at most 20 KB. A pipeline has at most 10 stages. A response larger than 1 MiB is replaced by an error, so the server never sends an oversized payload. The payload is counted once, although a successful response carries it both as text and as `structuredContent`.
-- `System.Undo`, `System.Redo`, `System.ClearLog`, `System.History`, `Tool.Check`, `Review.Mark`, and `Review.Clear` are rejected, because they need browser state. The browser-only tokens are rejected too. `Find.Look`, `Link.Back`, and `Help.Show` run here.
+- `System.Undo`, `System.Redo`, `System.ClearLog`, `System.History`, `Tool.Check`, `Review.Mark`, `Review.Clear`, `Review.Comment`, `Review.Resolve`, `Review.Reopen`, `Review.List`, and `Review.Export` are rejected, because they need browser state. The browser-only tokens are rejected too. `Find.Look`, `Link.Back`, and `Help.Show` run here.
 - `View.Level` is accepted and logs the clip. Within one `augeron_run_pipeline` call, stages share the full state, including the clip. Each call starts without a clip, so the clip does not carry into later calls.
 
 ## Invariants

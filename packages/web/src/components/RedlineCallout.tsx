@@ -11,6 +11,8 @@ interface Props {
   sourceCoord?: string;
   /** Delay before the callout drops in, from the Spec.Audit stagger. */
   delayMs?: number;
+  /** The noun after the label in the accessible name, such as "comment". Defaults to "flag". */
+  noun?: string;
 }
 
 /**
@@ -20,7 +22,7 @@ interface Props {
  * FlagLeader in the row, not here. Hovering the callout highlights the paragraph through a :has() rule in
  * index.css. Ctrl/Cmd-click runs Link.Back on the paragraph, because core has no Explain.Flag command yet.
  */
-export function RedlineCallout({ label, children, sourceCoord, delayMs = 0 }: Props): JSX.Element {
+export function RedlineCallout({ label, children, sourceCoord, delayMs = 0, noun = "flag" }: Props): JSX.Element {
   const onClick = (event: MouseEvent<HTMLDivElement>): void => {
     if (!sourceCoord || !(event.ctrlKey || event.metaKey)) return;
     event.stopPropagation();
@@ -32,7 +34,7 @@ export function RedlineCallout({ label, children, sourceCoord, delayMs = 0 }: Pr
       role="note"
       className="redline redline--drop"
       style={style}
-      aria-label={`${label} flag`}
+      aria-label={`${label} ${noun}`}
       data-tip={sourceCoord ? `${MOD_KEY}-click to run Link.Back(${sourceCoord})` : undefined}
       onClick={onClick}
     >

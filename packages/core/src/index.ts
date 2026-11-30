@@ -8,6 +8,13 @@ export { projectTree, countProjected, flattenProjected, isVisible } from "./view
 export { parseCommand, formatCommand, scanCommandTokens, splitPipeline, commandLineAt } from "./oberon/tokenizer.js";
 export { formatLogBody, groupFlagLines, summarizeLogEntry } from "./oberon/entryView.js";
 export { reviewFingerprint, isReviewed } from "./review/marks.js";
+export {
+  buildReviewExport,
+  COMMENT_ID_PATTERN,
+  COMMENT_MAX_CHARS,
+  renderReviewList,
+  type ReviewExport,
+} from "./review/comments.js";
 export { hiddenSummary } from "./viewspec/hidden.js";
 export { focusHidden } from "./viewspec/projector.js";
 export {

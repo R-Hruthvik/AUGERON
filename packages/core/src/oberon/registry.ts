@@ -1,4 +1,4 @@
-import type { CommandContext, CommandHandler, DocumentTree, LevelClip, ReviewMarks, RunOptions, ViewSpecCode } from "../types.js";
+import type { CommandContext, CommandHandler, DocumentTree, LevelClip, ReviewComment, ReviewMarks, RunOptions, ViewSpecCode } from "../types.js";
 import { commit, createHistory, redo, replacePresent, undo, type History } from "../history/stack.js";
 import { formatCommand, parseCommand, splitPipeline } from "./tokenizer.js";
 import type { ParsedCommand } from "../types.js";
@@ -49,6 +49,8 @@ export interface WorkbenchState {
   readonly selectedText: string;
   /** Review marks by § address. Kept beside the history, so undo never touches them and the text never changes. */
   readonly reviews: ReviewMarks;
+  /** Review comments, in the order they were added. Like the marks, they sit beside the history and never change the text. */
+  readonly comments: readonly ReviewComment[];
   /** Core commands that ran without error this session, one per entry, in the Module.Action(arg) form. System.History lists them. */
   readonly commandHistory: readonly string[];
   readonly log: readonly LogEntry[];
@@ -69,6 +71,7 @@ export function createWorkbenchState(tree: DocumentTree): WorkbenchState {
     selectedNodeIds: [],
     selectedText: "",
     reviews: {},
+    comments: [],
     commandHistory: [],
     log: [WELCOME_ENTRY],
     welcome: WELCOME_ENTRY,
@@ -131,6 +134,7 @@ async function runStage(
     activeLevel: state.activeLevel,
     activeBrief: state.activeBrief,
     reviews: state.reviews,
+    comments: state.comments,
     padText,
   };
   const outcome = await entry.handler(ctx, command.arg);
@@ -155,6 +159,7 @@ async function runStage(
       activeLevel: outcome.nextLevel === undefined ? state.activeLevel : (outcome.nextLevel ?? undefined),
       activeBrief: outcome.nextBrief === undefined ? state.activeBrief : (outcome.nextBrief ?? undefined),
       reviews: outcome.nextReviews ?? state.reviews,
+      comments: outcome.nextComments ?? state.comments,
     },
     section: `### ${outcome.logTitle}\n${outcome.logBody}`,
     affectedCoordinates: outcome.affectedCoordinates,

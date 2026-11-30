@@ -92,6 +92,8 @@ export interface CommandContext {
   activeBrief?: BriefCount;
   /** Review marks. Undefined means none, as for a stateless caller such as the MCP server. */
   reviews?: ReviewMarks;
+  /** Review comments. Undefined means none, as for reviews. */
+  comments?: readonly ReviewComment[];
   /** System.Tool text. Undefined outside the browser, so Tool.Check refuses to run there. */
   padText?: string;
 }
@@ -146,6 +148,8 @@ export interface CommandOutcome {
   nextBrief?: BriefCount | null;
   /** Replaces the review marks when the command sets or clears one. Never changes the text. */
   nextReviews?: ReviewMarks;
+  /** Replaces the review comments when the command adds or changes one. Never changes the text. */
+  nextComments?: readonly ReviewComment[];
   logTitle: string;
   logBody: string;
   affectedCoordinates: string[];
@@ -229,6 +233,21 @@ export interface LedgerReport {
  * marked, so a mark stops counting once the paragraph text changes. Marks live outside rawText.
  */
 export type ReviewMarks = Readonly<Record<string, string>>;
+
+/**
+ * A reviewer's comment on one § node. Like review marks, comments live outside rawText and outside undo history.
+ * `coordinate` and `fingerprint` are the node's address and text fingerprint when the comment was added. A comment is
+ * stale when the node at `coordinate` no longer has that fingerprint, and orphaned when `coordinate` no longer exists.
+ */
+export interface ReviewComment {
+  /** "c" followed by seq, for example "c3". Never reused. */
+  id: string;
+  coordinate: string;
+  fingerprint: string;
+  text: string;
+  status: 'open' | 'resolved';
+  seq: number;
+}
 
 /** The view state that decides what a view hides. An active brief takes precedence over the view code. */
 export interface HiddenViewState {

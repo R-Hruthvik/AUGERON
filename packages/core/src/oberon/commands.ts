@@ -7,6 +7,7 @@ import type {
   DocumentScore,
   DocumentTree,
   NodeFlag,
+  ReviewComment,
   ViewSpecCode,
 } from "../types.js";
 import { flattenNodes } from "../ast/flatten.js";
@@ -24,6 +25,13 @@ import { buildLedger, renderLedger } from "../analyzers/ledger.js";
 import { createRegistry, type CommandEntry, type CommandRegistry } from "./registry.js";
 import { COORDINATE_PATTERN } from "../ast/coordinate.js";
 import { reviewFingerprint } from "../review/marks.js";
+import {
+  buildReviewExport,
+  COMMENT_ID_PATTERN,
+  COMMENT_MAX_CHARS,
+  nextCommentSeq,
+  renderReviewList,
+} from "../review/comments.js";
 import { findLiteral, linksTo } from "../analyzers/lookup.js";
 import { BROWSER_TOKENS, checkToolText, renderToolCheck } from "./toolCheck.js";
 
@@ -518,6 +526,76 @@ function reviewCommand(token: "Review.Mark" | "Review.Clear", mark: boolean): Co
 const reviewMark = reviewCommand("Review.Mark", true);
 const reviewClear = reviewCommand("Review.Clear", false);
 
+/**
+ * Review.Comment(text) adds an open comment on the one selected node. The comment stores the node's fingerprint, so it
+ * shows as stale once that paragraph changes. Comments never change the text or the undo history.
+ */
+export const reviewComment: CommandHandler = (ctx, arg) => {
+  const title = "Review.Comment";
+  const text = (arg ?? "").trim();
+  if (text === "") {
+    return failure(ctx.tree, title, "Review.Comment expects the comment text, for example Review.Comment(needs a source).");
+  }
+  if (text.length > COMMENT_MAX_CHARS) {
+    return failure(
+      ctx.tree,
+      title,
+      `Review.Comment text is ${text.length} characters. The limit is ${COMMENT_MAX_CHARS}.`,
+    );
+  }
+  const selected = ctx.selectedNodeIds.length === 1 ? ctx.selectedNodeIds[0] : undefined;
+  const node = selected === undefined ? undefined : flattenNodes(ctx.tree).find((candidate) => candidate.id === selected);
+  if (node === undefined) {
+    return failure(ctx.tree, title, "Review.Comment needs one selected node. Select a heading or paragraph first.");
+  }
+  const comments = ctx.comments ?? [];
+  const seq = nextCommentSeq(comments);
+  const comment: ReviewComment = {
+    id: `c${seq}`,
+    coordinate: node.coordinate,
+    fingerprint: reviewFingerprint(node.rawText),
+    text,
+    status: "open",
+    seq,
+  };
+  return {
+    ...noChange(ctx.tree, title, `Added ${comment.id} on ${node.coordinate}. The document text is unchanged.`),
+    nextComments: [...comments, comment],
+  };
+};
+
+/** Review.Resolve(c3) and Review.Reopen(c3) change one comment's status by id. The text never changes. */
+function reviewStatusCommand(token: "Review.Resolve" | "Review.Reopen"): CommandHandler {
+  const status = token === "Review.Resolve" ? "resolved" : "open";
+  const done = token === "Review.Resolve" ? "Resolved" : "Reopened";
+  return (ctx, arg) => {
+    const id = (arg ?? "").trim();
+    const title = `${token}(${id})`;
+    if (!COMMENT_ID_PATTERN.test(id)) {
+      return failure(ctx.tree, title, `${token} expects a comment id such as ${token}(c3). Got "${id}".`);
+    }
+    const comments = ctx.comments ?? [];
+    const found = comments.find((comment) => comment.id === id);
+    if (found === undefined) return failure(ctx.tree, title, `No review comment ${id}. Review.List shows the ids.`);
+    if (found.status === status) return noChange(ctx.tree, title, `${id} is already ${status}.`);
+    return {
+      ...noChange(ctx.tree, title, `${done} ${id} on ${found.coordinate}. The document text is unchanged.`),
+      nextComments: comments.map((comment) => (comment.id === id ? { ...comment, status } : comment)),
+    };
+  };
+}
+
+const reviewResolve = reviewStatusCommand("Review.Resolve");
+const reviewReopen = reviewStatusCommand("Review.Reopen");
+
+/** Review.List: the summary line, then every comment, open first. Read-only. */
+export const reviewList: CommandHandler = (ctx) =>
+  noChange(ctx.tree, "Review.List", renderReviewList(ctx.tree, ctx.comments ?? []));
+
+/** Review.Export: the Markdown review summary. The web app downloads it. Read-only. */
+export const reviewExport: CommandHandler = (ctx) =>
+  noChange(ctx.tree, "Review.Export", buildReviewExport(ctx.tree, ctx.comments ?? []).markdown);
+
 /** One line per hit: the § address, then the excerpt. Used by Find.Look and Link.Back. */
 function formatHits(hits: readonly AddressExcerpt[]): string {
   return hits.map((hit) => `- ${hit.coordinate}  ${hit.excerpt}`).join("\n");
@@ -617,6 +695,11 @@ const BUILTIN_ENTRIES: readonly CommandEntry[] = [
   { token: "Spec.Ledger", mutatesTree: false, scope: "Full Doc", argument: "sentences per section n, default 2", example: "Spec.Ledger(2)", description: "Lists every sentence with an RFC 2119 keyword: address, modal, condition, and whether View.Brief(n) keeps it. Never changes the text.", handler: specLedger },
   { token: "Review.Mark", mutatesTree: false, scope: "Coordinate", argument: "a § address", example: "Review.Mark(§4.3a)", description: "Mark one § paragraph reviewed. The mark is kept outside the text and stops counting when that paragraph changes.", handler: reviewMark, needsWorkbench: true },
   { token: "Review.Clear", mutatesTree: false, scope: "Coordinate", argument: "a § address", example: "Review.Clear(§4.3a)", description: "Remove the review mark from one § paragraph. The text is unchanged.", handler: reviewClear, needsWorkbench: true },
+  { token: "Review.Comment", mutatesTree: false, scope: "Selection node", argument: "the comment text, up to 2000 characters", example: "Review.Comment(needs a source)", description: "Add an open comment to the one selected paragraph or heading. It shows in the margin, and it is marked stale when that paragraph changes. The text is unchanged.", handler: reviewComment, needsWorkbench: true },
+  { token: "Review.Resolve", mutatesTree: false, scope: "Review comments", argument: "a comment id such as c3", example: "Review.Resolve(c3)", description: "Mark one review comment resolved. The comment stays in the list. The text is unchanged.", handler: reviewResolve, needsWorkbench: true },
+  { token: "Review.Reopen", mutatesTree: false, scope: "Review comments", argument: "a comment id such as c3", example: "Review.Reopen(c3)", description: "Mark one resolved review comment open again. The text is unchanged.", handler: reviewReopen, needsWorkbench: true },
+  { token: "Review.List", mutatesTree: false, scope: "Review comments", example: "Review.List", description: "List every review comment, open first, with its id, § address and status. Marks a comment stale when its paragraph changed, or orphaned when its address no longer exists.", handler: reviewList, needsWorkbench: true },
+  { token: "Review.Export", mutatesTree: false, scope: "Review comments", example: "Review.Export", description: "Write a Markdown review summary: open and resolved comments, each with its § address and the first sentence of its paragraph. The web app downloads it as augeron-review.md.", handler: reviewExport, needsWorkbench: true },
   { token: "Spec.Audit", mutatesTree: false, scope: "Selection or Full Doc", description: "Flag contradictions, broken references, unverified claims, and vague terms. With a selection, checks the selected nodes and the subtree of any selected heading. Other nodes keep their flags.", handler: specAudit },
   { token: "Spec.Tighten", mutatesTree: true, scope: "Selection or Full Doc", description: "Strip filler phrases such as \"it is important to note that\", \"basically\", and \"very\", and rewrite \"in order to\" as \"to\". Modal verbs are never changed.", handler: specTighten },
   { token: "Cite.Verify", mutatesTree: false, scope: "Selection or Full Doc", description: "Check § references and citations. With a selection, checks the selected nodes and the subtree of any selected heading. Other nodes keep their flags.", handler: citeVerify },
