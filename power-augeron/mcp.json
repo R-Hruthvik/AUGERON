@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "augeron": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${AUGERON_HOME}/packages/mcp-server/dist/index.js"],
+      "env": {
+        "AUGERON_HOME": "${AUGERON_HOME}"
+      }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "augeron",
+  "version": "0.1.0",
+  "description": "Deterministic offline spec checker for Markdown requirements. Finds contradictions, broken § references, ambiguous terms, and requirement smells without an LLM or API key.",
+  "author": {
+    "name": "R-Hruthvik"
+  },
+  "keywords": [
+    "spec review",
+    "requirements",
+    "RFC",
+    "EARS",
+    "contradiction",
+    "broken reference",
+    "ambiguous",
+    "INCOSE",
+    "spec lint",
+    "augeron"
+  ],
+  "repository": "https://github.com/R-Hruthvik/kiroween",
+  "license": "MIT"
+}
