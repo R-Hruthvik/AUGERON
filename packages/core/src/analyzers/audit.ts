@@ -4,6 +4,7 @@ import { citationKeyFlags, claimCitations, collectReferenceKeys } from "../ast/c
 import { flattenNodes } from "../ast/flatten.js";
 import { proseForAudit } from "../ast/markdown.js";
 import { detectContradictions } from "./contradiction.js";
+import { smellFlags } from "./smells.js";
 import { vagueTermsIn } from "./vague.js";
 
 export function vagueTermFlags(text: string): NodeFlag[] {
@@ -25,6 +26,7 @@ export function computeAuditFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
       ...citationFlagsFor(node, referenceKeys),
       ...classificationFlags(node.role, claimCitations(node, referenceKeys), node.rawText),
       ...vagueTermFlags(node.rawText),
+      ...smellFlags(node.rawText),
       ...(contradictions.get(node.id) ?? []),
     ]);
   }

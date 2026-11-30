@@ -289,7 +289,13 @@ export type PatchNodeInput = z.infer<z.ZodObject<typeof patchNodeInput>>;
 
 // Core enums. Each list is checked against core's union in one direction only: a value that core does
 // not declare fails to compile. A value core adds later needs a line here.
-const flagTypeSchema: z.ZodType<FlagType> = z.enum(["UNVERIFIED_CLAIM", "CONTRADICTION", "AMBIGUOUS_TERM", "BROKEN_REF"]);
+const flagTypeSchema: z.ZodType<FlagType> = z.enum([
+  "UNVERIFIED_CLAIM",
+  "CONTRADICTION",
+  "AMBIGUOUS_TERM",
+  "REQUIREMENT_SMELL",
+  "BROKEN_REF",
+]);
 const roleSchema: z.ZodType<SemanticRole> = z.enum(["Heading", "Requirement", "Claim", "Evidence", "Assumption", "Prose"]);
 
 const nodeFlagSchema: z.ZodType<NodeFlag> = z.object({

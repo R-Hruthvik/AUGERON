@@ -392,7 +392,10 @@ function revalidateSelection(before: DocumentTree, after: WorkbenchState): Workb
  */
 function hasAuditFlags(tree: DocumentTree): boolean {
   return flattenNodes(tree).some((node) =>
-    node.flags.some((flag) => flag.type === "CONTRADICTION" || flag.type === "AMBIGUOUS_TERM"),
+    node.flags.some(
+      (flag) =>
+        flag.type === "CONTRADICTION" || flag.type === "AMBIGUOUS_TERM" || flag.type === "REQUIREMENT_SMELL",
+    ),
   );
 }
 
