@@ -32,7 +32,7 @@ const COMPARATIVE_PATTERN =
   /\b(faster|slower|better|worse|reduces?|reduced|reducing|improves?|improved|outperforms?|cuts?|doubles?|halves?|twice|lower than|higher than)\b/i;
 
 const DEONTIC_PATTERN = /\b(?:SHALL|MUST|REQUIRED|SHOULD|NEVER|PROHIBITED)\b/;
-const EVIDENCE_PATTERN = new RegExp(String.raw`\[\d+\]|https?:\/\/|\(Source:|${BRACKET_KEY.source}`);
+const EVIDENCE_PATTERN = new RegExp(String.raw`\[\d+\]|https?:\/\/|\(Source:|\[\^[^\]\s]+\]|${BRACKET_KEY.source}`);
 const CODE_FENCE_PATTERN = /^[ \t]{0,3}(`{3,}|~{3,})/;
 
 /** True when the node text starts a fenced code block. Fenced code is never a claim or a requirement. */

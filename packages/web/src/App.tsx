@@ -71,9 +71,9 @@ export function App(): JSX.Element {
           tool={<SystemToolPane />}
           log={<SystemLogPane />}
         />
+        <ObsidianTooltip />
       </main>
       {veilOpen ? <ThresholdVeil /> : null}
-      <ObsidianTooltip />
     </>
   );
 }

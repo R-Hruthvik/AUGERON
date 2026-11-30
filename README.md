@@ -16,11 +16,11 @@ npm install
 npm run dev        # builds core, then starts the workbench at http://127.0.0.1:5173
 npm test           # core unit and property tests, then mcp-server tool tests
 npm run test:pbt   # the fast-check property suite in core (INV-1 to INV-5, plus two more)
-npm run build      # core, web, and mcp-server, in that order
+npm run build      # core, cli, web, and mcp-server, in that order
 npm run start:mcp  # stdio MCP server (run npm run build first)
 ```
 
-`npm test` runs the `test` script of each workspace that has one: `packages/core` (vitest unit tests and fast-check property tests) and `packages/mcp-server` (vitest tests for the MCP tool logic). `packages/web` has no test script. The repository declares no `engines` field. CI runs on Node.js 22.
+`npm test` runs the `test` script of each workspace that has one: `packages/core` (vitest unit tests and fast-check property tests), `packages/cli` (vitest tests for `augeron check`), and `packages/mcp-server` (vitest tests for the MCP tool logic). `packages/web` has no test script. The repository declares no `engines` field. CI runs on Node.js 22.
 
 At commit `7ab8210`, `npm test` runs 212 core tests in 21 files, including the 7 property tests, and 35 mcp-server tests in one file. The fonts, IBM Plex Mono and IBM Plex Serif, are bundled from the `@fontsource` npm packages, so the app does not request fonts from Google.
 
@@ -56,7 +56,7 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 | `View.Level(n)` | No | Clips the view to heading depth `n`. See [Level clipping](#level-clipping-viewleveln). |
 | `View.Brief(n)` | No | Excerpt view. Keeps up to `n` whole sentences per section (default 2), picked by RFC 2119 keyword, then numbers and definitions, then words shared with the heading. Each sentence shows its `§` address. A footer gives the word counts. Any View-Spec or `View.Level` turns it off. |
 | `View.Theme(light\|dark\|halloween)` | No | Web only. Switches the theme. `light` is the default. The choice is saved in the browser. |
-| `Spec.Audit` | No | Flags contradictions, broken `§` references, unverified claims, and vague terms. With a selection, it flags only the selected nodes, and a selected heading covers its subtree. Contradictions still name partners outside the selection. The checks are deterministic text rules, so on real specs they can produce false positives. Treat each flag as a prompt to look. HTML comments, code, headings, and URLs are not read as prose. |
+| `Spec.Audit` | No | Flags contradictions, broken `§` references, unverified claims, and vague terms. With a selection, it flags only the selected nodes, and a selected heading covers its subtree. Contradictions still name partners outside the selection. The checks are deterministic text rules, so on real specs they can produce false positives. Treat each flag as a prompt to look. HTML comments, code, headings, and URLs are not read as prose. The log also gives a quality score out of 100 for the requirement nodes and flagged nodes in scope: each starts at 100 and loses 40 per CONTRADICTION, 25 per BROKEN_REF, 15 per REQUIREMENT_SMELL, 15 per AMBIGUOUS_TERM, and 10 per UNVERIFIED_CLAIM, and the document score is their rounded mean. |
 | `Spec.Ledger(n)` | No | Lists every sentence with an RFC 2119 keyword: address, modal, condition or exception clause, and whether `View.Brief(n)` keeps it (default `n` is 2). Also checks that every row is in the brief or marked omitted. |
 | `Review.Mark(§x)` | No | Web only. Marks one `§` paragraph reviewed. The mark is kept in the browser, outside the text, and stops counting when that paragraph changes. |
 | `Review.Clear(§x)` | No | Web only. Removes the review mark from one `§` paragraph. The text is unchanged. |
@@ -92,20 +92,109 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 - Click a `§` coordinate to open that node in the split pane.
 - The workbench opens behind an entry page, shown once per browser session. Press Enter or Escape, or click its button, to close it. `System.Veil` brings it back.
 
+### Suppressing findings
+
+To hide a finding you have reviewed, put an HTML comment on its own line, with a blank line above and below it. The comment must be a block by itself. A comment sharing a paragraph with text does nothing.
+
+- `<!-- augeron-disable-next -->` hides every flag on the next paragraph or heading.
+- `<!-- augeron-disable-next AMBIGUOUS_TERM, REQUIREMENT_SMELL -->` hides only the listed flag types. Separate names with commas or spaces. Unknown names are ignored, so a list of only unknown names hides nothing.
+- `<!-- augeron-disable AMBIGUOUS_TERM -->` starts a range that hides the listed types, or every type with no list, on each node after it, across headings. `<!-- augeron-enable -->` ends the range. It takes no list. A range with no matching enable runs to the end of the document.
+
+Comments inside a fenced code block or inside a sentence do nothing. A suppressed flag disappears everywhere flags show: `Spec.Audit`, `Cite.Verify`, and the document view. Spec.Audit's log ends with a count of the flags it hid. The text itself never changes. With a CONTRADICTION pair, suppressing one paragraph leaves the other paragraph's flag, which still names the hidden coordinate.
+
+## Kiro
+
+This repo ships two Kiro integrations for Augeron. Both need a build first:
+
+```sh
+npm ci
+npm run build
+```
+
+### The spec-check hook
+
+`.kiro/hooks/augeron-spec-check.json` runs when you save a Markdown file under `.kiro/specs/`. It runs:
+
+```sh
+node packages/cli/dist/index.js check --fail-on CONTRADICTION,BROKEN_REF .kiro/specs
+```
+
+The check is deterministic and needs no network or API key. It prints every finding, and it fails only for contradictions and broken `§` references. Other findings, such as unverified numeric claims, are listed but do not fail the run.
+
+To run the same check by hand, use the same command. Add `--format json` or `--format sarif` for a machine-readable report.
+
+### Connecting Kiro to the MCP server
+
+The MCP server exposes Augeron's analyzers to Kiro as tools. This repo already has a server entry in `.kiro/settings/mcp.json`, and it uses a path relative to the repo root.
+
+To set up the server yourself, add this under `mcpServers` in your Kiro MCP config. Replace the path with the absolute path to your checkout. You can get it by running `realpath packages/mcp-server/dist/index.js` from the repo root.
+
+```json
+{
+  "mcpServers": {
+    "augeron": {
+      "command": "node",
+      "args": ["/absolute/path/to/augeron/packages/mcp-server/dist/index.js"]
+    }
+  }
+}
+```
+
+The server needs `npm run build` to have created `packages/mcp-server/dist/index.js`.
+
+### Two passes: Augeron and Analyze Requirements
+
+Augeron is the fast, deterministic pre-check. It finds mechanical problems: broken `§` references, paragraphs that contradict each other, and numeric claims with no citation. It gives the same output on every run.
+
+Kiro's Analyze Requirements is the slower pass that uses an LLM. Use it for the reading that needs judgment after the pre-check is clean. Run Augeron first, so the LLM pass does not spend time on problems a script can find.
+
+## CLI
+
+`augeron check` runs the same deterministic audit as the workbench over Markdown files, and prints the findings. It makes no network calls and needs no API key. Build first with `npm run build`, then run `node packages/cli/dist/index.js`, or `npx augeron` from the repo root after `npm install`.
+
+```bash
+augeron check docs/                              # every .md and .markdown file under docs/
+augeron check --format sarif --output augeron.sarif docs/spec.md
+augeron check --fail-on BROKEN_REF,CONTRADICTION specs/
+```
+
+- `--format text|json|sarif` picks the report format. The default is `text`.
+- `--output <file>` writes the report to a file instead of stdout.
+- `--fail-on <list>` takes comma-separated flag types, or `any` (the default). Only findings of those types set exit code 1. The report still lists every finding.
+- `-q`, `--quiet` prints nothing in text format when there are no findings.
+
+A directory is searched recursively for `*.md` and `*.markdown` files. `node_modules` and directories whose names start with `.` are skipped. Each file must be UTF-8 and at most 204,800 bytes.
+
+Text format prints one line per finding, `path:line:col  TYPE  coordinate  message`, sorted by file, line, column, and type. Then it prints one `path  score S/100` line for each file that has findings, and a summary such as `5 findings in 1 file`. The file count is the files that have at least one finding. Each file's score uses the same weights as the Spec.Audit score (CONTRADICTION 40, BROKEN_REF 25, REQUIREMENT_SMELL 15, AMBIGUOUS_TERM 15, UNVERIFIED_CLAIM 10): each requirement or flagged node starts at 100 and loses those points per flag, and the file score is the rounded mean of those nodes, or 100 when there are none.
+
+JSON format prints `{ version: 1, files: [{ path, score, findings: [...] }] }`, where `score` is the file's quality score from 0 to 100. Each finding has `type`, `coordinate`, `message`, `relatedCoordinate` (when the flag names another paragraph), and `startLine`, `startColumn`, `endLine`, `endColumn`. Every checked file is listed, including files with no findings.
+
+SARIF format prints a SARIF 2.1.0 log with one run. `CONTRADICTION` and `BROKEN_REF` are `error` results, and the other flag types are `warning`. Each result carries `partialFingerprints` (`augeron/v1`), so GitHub code scanning can match a finding across runs.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | No failing findings. |
+| `1` | At least one finding has a type named by `--fail-on`. |
+| `2` | Usage error, or a file that cannot be read, is not UTF-8, or is over 204,800 bytes. |
+
+A file that fails with exit code 2 does not stop the run, so the other files are still checked and reported. Exit code 2 takes priority over exit code 1.
+
 ## Architecture
 
 | Path | Purpose |
 | --- | --- |
 | `packages/core` | Domain engine: parser, view projections, level clip, analyzers, tokenizer, command registry, history. No DOM, React, `fs`, or network calls. |
+| `packages/cli` | `augeron` command-line checker over `@augeron/core`: text, JSON, and SARIF reports. See [CLI](#cli). |
 | `packages/web` | React and Vite workbench. Owns DOM events, hotkeys, localStorage, and the optional LLM adapter. |
 | `packages/mcp-server` | Stdio MCP server with five tools over `@augeron/core`: `augeron_parse_document`, `augeron_project_viewspec`, `augeron_run_pipeline`, `augeron_verify_audit`, and `augeron_patch_node`. |
 
 ### MCP server
 
-- `augeron_run_pipeline` returns `logTitle`, `logBody`, `affectedCoordinates`, `mutated`, and `flags`. `flags` lists every flag in the resulting document, in document order. `updatedMarkdown` appears only when `mutated` is true. The full `updatedTree` is left out unless the caller passes `includeTree: true`.
+- `augeron_run_pipeline` returns `logTitle`, `logBody`, `affectedCoordinates`, `mutated`, and `flags`. `flags` lists every flag in the resulting document, in document order. `updatedMarkdown` appears only when `mutated` is true. The full `updatedTree` is left out unless the caller passes `includeTree: true`. `response_format` takes `concise` (the default) or `detailed`. The two return the same payload today, because `logBody` already holds the full log text.
+- Each tool returns its result twice: as JSON text, and as `structuredContent` that matches the tool's `outputSchema`. A failed call returns `isError: true` with the error text and no `structuredContent`. All five tools declare `readOnlyHint`, `idempotentHint`, and no destructive or open-world effects.
 - `augeron_patch_node` replaces the text of one `§` paragraph or heading and returns `updatedMarkdown`, `affectedCoordinates`, and `flags`. The replacement must be one block of the same kind. The result is re-audited.
 - `targetCoord` selects a `§` coordinate before the pipeline runs. Commands whose catalog scope includes the selection honor it, and a selected heading covers its subtree for `Spec.Audit` and `Cite.Verify`.
-- Limits: Markdown is at most 200 KB (204,800 UTF-8 bytes). A replacement is at most 20 KB. A pipeline has at most 10 stages. A response larger than 1 MiB is replaced by an error, so the server never sends an oversized payload.
+- Limits: Markdown is at most 200 KB (204,800 UTF-8 bytes). A replacement is at most 20 KB. A pipeline has at most 10 stages. A response larger than 1 MiB is replaced by an error, so the server never sends an oversized payload. The payload is counted once, although a successful response carries it both as text and as `structuredContent`.
 - `System.Undo`, `System.Redo`, `System.ClearLog`, `System.History`, `Tool.Check`, `Review.Mark`, and `Review.Clear` are rejected, because they need browser state. The browser-only tokens are rejected too. `Find.Look`, `Link.Back`, and `Help.Show` run here.
 - `View.Level` is accepted and logs the clip. Within one `augeron_run_pipeline` call, stages share the full state, including the clip. Each call starts without a clip, so the clip does not carry into later calls.
 

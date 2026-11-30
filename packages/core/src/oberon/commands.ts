@@ -4,6 +4,7 @@ import type {
   CommandHandler,
   CommandOutcome,
   DocNode,
+  DocumentScore,
   DocumentTree,
   NodeFlag,
   ViewSpecCode,
@@ -13,7 +14,9 @@ import { branchRange, planDemote, planMove, planPromote, type BranchRange, type 
 import { appendMarkdown, parseDocument, rebuildDocument } from "../ast/parser.js";
 import { brokenRefFlags, isCodeFence } from "../ast/classifier.js";
 import { projectTree, countProjected } from "../viewspec/projector.js";
-import { applyFlags, citeVerifyFlags, computeAuditFlags } from "../analyzers/audit.js";
+import { applyFlags, citeVerifyFlags, computeAuditFlags, rawAuditFlags } from "../analyzers/audit.js";
+import { scoreDocument } from "../analyzers/score.js";
+import { countSuppressed, suppressFlags } from "../analyzers/suppress.js";
 import { tightenText } from "../analyzers/tightener.js";
 import { buildTaskChecklist } from "../analyzers/extractor.js";
 import { DEFAULT_BRIEF_SENTENCES, buildBrief, parseSentenceCount, renderBrief } from "../analyzers/brief.js";
@@ -44,6 +47,42 @@ function countByType(flags: readonly NodeFlag[]): Map<string, number> {
   const counts = new Map<string, number>();
   for (const flag of flags) counts.set(flag.type, (counts.get(flag.type) ?? 0) + 1);
   return counts;
+}
+
+/**
+ * The Spec.Audit summary line, such as "UNVERIFIED_CLAIM: 7, CONTRADICTION: 2 pairs (4 flags)". A contradiction is
+ * stored on both nodes of its pair, so the summary counts distinct unordered node pairs and shows the flags beside them.
+ */
+function auditSummary(nodes: readonly DocNode[]): string {
+  const counts = countByType(nodes.flatMap((node) => node.flags));
+  const pairs = new Set<string>();
+  for (const node of nodes) {
+    for (const flag of node.flags) {
+      if (flag.type !== "CONTRADICTION") continue;
+      pairs.add([node.coordinate, flag.relatedCoordinate ?? node.coordinate].sort().join(" | "));
+    }
+  }
+  return [...counts.entries()]
+    .map(([type, count]) => {
+      if (type !== "CONTRADICTION") return `${type}: ${count}`;
+      const pairWord = pairs.size === 1 ? "pair" : "pairs";
+      const flagWord = count === 1 ? "flag" : "flags";
+      return `${type}: ${pairs.size} ${pairWord} (${count} ${flagWord})`;
+    })
+    .join(", ");
+}
+
+/**
+ * The quality score line, which follows the summary. For example: "Quality score: 72/100 across 4 scored nodes.
+ * Lowest: §2a (60), §1b (85)." The Lowest part lists up to three nodes that scored under 100, and it is left out
+ * when none did.
+ */
+function scoreLine(score: DocumentScore): string {
+  const scored = score.scoredNodes === 1 ? "node" : "nodes";
+  const head = `Quality score: ${score.score}/100 across ${score.scoredNodes} scored ${scored}.`;
+  const lowest = score.nodes.filter((node) => node.score < 100).slice(0, 3);
+  if (lowest.length === 0) return head;
+  return `${head} Lowest: ${lowest.map((node) => `${node.coordinate} (${node.score})`).join(", ")}.`;
 }
 
 export const viewSpec: CommandHandler = (ctx, arg) => {
@@ -184,7 +223,10 @@ function scopedFlags(
 
 export const specAudit: CommandHandler = (ctx) => {
   const scope = auditScope(ctx.tree, ctx.selectedNodeIds);
-  const updatedTree = applyFlags(ctx.tree, scopedFlags(ctx.tree, computeAuditFlags(ctx.tree), scope));
+  const nodes = flattenNodes(ctx.tree);
+  const raw = rawAuditFlags(ctx.tree);
+  const filtered = suppressFlags(nodes, raw);
+  const updatedTree = applyFlags(ctx.tree, scopedFlags(ctx.tree, filtered, scope));
   const covered = flattenNodes(updatedTree).filter((node) => inScope(scope, node));
   const lines: string[] = [];
   const coordinates: string[] = [];
@@ -194,12 +236,15 @@ export const specAudit: CommandHandler = (ctx) => {
       coordinates.push(node.coordinate);
     }
   }
-  const counts = countByType(covered.flatMap((node) => node.flags));
-  const summary = [...counts.entries()].map(([type, count]) => `${type}: ${count}`).join(", ");
+  const summary = lines.length > 0 ? auditSummary(covered) : "No flags.";
+  const score = scoreLine(scoreDocument(ctx.tree, filtered, scope));
+  const body = [[summary, score, ...lines].join("\n")];
+  const suppressed = countSuppressed(covered, raw, filtered);
+  if (suppressed > 0) body.push(`${suppressed} ${suppressed === 1 ? "flag" : "flags"} suppressed by augeron-disable comments.`);
   return {
     updatedTree,
     logTitle: "Spec.Audit",
-    logBody: lines.length > 0 ? `${summary}\n${lines.join("\n")}` : "No flags.",
+    logBody: body.join("\n"),
     affectedCoordinates: coordinates,
     mutated: false,
   };
@@ -211,14 +256,17 @@ export const specAudit: CommandHandler = (ctx) => {
  */
 function hasAuditFlags(tree: DocumentTree): boolean {
   return flattenNodes(tree).some((node) =>
-    node.flags.some((flag) => flag.type === "CONTRADICTION" || flag.type === "AMBIGUOUS_TERM"),
+    node.flags.some(
+      (flag) =>
+        flag.type === "CONTRADICTION" || flag.type === "AMBIGUOUS_TERM" || flag.type === "REQUIREMENT_SMELL",
+    ),
   );
 }
 
 /**
- * Re-parses markdown for a command that changes text. Parsing drops CONTRADICTION and AMBIGUOUS_TERM, so a tree
- * that carried either one gets a fresh audit, and the flags survive the rewrite. An unaudited tree stays
- * unaudited. INV-5 still holds for Doc.InjectFlaw, because INV-5 runs Spec.Audit after the injection.
+ * Re-parses markdown for a command that changes text. Parsing drops CONTRADICTION, AMBIGUOUS_TERM, and
+ * REQUIREMENT_SMELL, so a tree that carried one of them gets a fresh audit, and the flags survive the rewrite.
+ * An unaudited tree stays unaudited. INV-5 still holds for Doc.InjectFlaw, because INV-5 runs Spec.Audit after the injection.
  */
 function rebuildKeepingAudit(tree: DocumentTree, markdown: string): DocumentTree {
   const rebuilt = rebuildDocument(tree, markdown);

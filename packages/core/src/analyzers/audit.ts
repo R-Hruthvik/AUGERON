@@ -1,9 +1,11 @@
 import type { DocNode, DocumentTree, NodeFlag } from "../types.js";
 import { brokenRefFlags, classificationFlags, isCodeFence } from "../ast/classifier.js";
-import { citationKeyFlags, collectReferenceKeys } from "../ast/citations.js";
+import { citationKeyFlags, claimCitations, collectReferenceKeys } from "../ast/citations.js";
 import { flattenNodes } from "../ast/flatten.js";
 import { proseForAudit } from "../ast/markdown.js";
 import { detectContradictions } from "./contradiction.js";
+import { smellFlags } from "./smells.js";
+import { suppressFlags } from "./suppress.js";
 import { vagueTermsIn } from "./vague.js";
 
 export function vagueTermFlags(text: string): NodeFlag[] {
@@ -13,8 +15,8 @@ export function vagueTermFlags(text: string): NodeFlag[] {
   }));
 }
 
-/** Full recomputation of every flag type from the text. Does not mutate the tree. */
-export function computeAuditFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
+/** Every flag type from the text, before augeron-disable comments apply. Does not mutate the tree. */
+export function rawAuditFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
   const nodes = flattenNodes(tree);
   const contradictions = detectContradictions(nodes);
   const referenceKeys = collectReferenceKeys(nodes);
@@ -23,12 +25,18 @@ export function computeAuditFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
     flagsById.set(node.id, [
       ...(isCodeFence(node.rawText) ? [] : brokenRefFlags(node.rawText, tree.indexByCoord)),
       ...citationFlagsFor(node, referenceKeys),
-      ...classificationFlags(node.role, node.citations, node.rawText),
+      ...classificationFlags(node.role, claimCitations(node, referenceKeys), node.rawText),
       ...vagueTermFlags(node.rawText),
+      ...smellFlags(node.rawText),
       ...(contradictions.get(node.id) ?? []),
     ]);
   }
   return flagsById;
+}
+
+/** Full recomputation of every flag type from the text, with augeron-disable comments applied. Does not mutate the tree. */
+export function computeAuditFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
+  return suppressFlags(flattenNodes(tree), rawAuditFlags(tree));
 }
 
 function citationFlagsFor(node: DocNode, keys: ReadonlySet<string>): NodeFlag[] {
@@ -37,7 +45,7 @@ function citationFlagsFor(node: DocNode, keys: ReadonlySet<string>): NodeFlag[] 
 
 /**
  * Recomputes the reference and unverified-claim flags, including orphan citations. Keeps the
- * other flags as they are.
+ * other flags as they are. augeron-disable comments apply to the result.
  */
 export function citeVerifyFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
   const nodes = flattenNodes(tree);
@@ -50,11 +58,11 @@ export function citeVerifyFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
     flagsById.set(node.id, [
       ...(isCodeFence(node.rawText) ? [] : brokenRefFlags(node.rawText, tree.indexByCoord)),
       ...citationFlagsFor(node, referenceKeys),
-      ...classificationFlags(node.role, node.citations, node.rawText),
+      ...classificationFlags(node.role, claimCitations(node, referenceKeys), node.rawText),
       ...kept,
     ]);
   }
-  return flagsById;
+  return suppressFlags(nodes, flagsById);
 }
 
 /** Returns a new tree with the given flags. Text, coordinates, and ids stay the same. */

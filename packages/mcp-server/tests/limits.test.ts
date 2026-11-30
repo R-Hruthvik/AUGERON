@@ -11,6 +11,7 @@ import {
   patchNodeInput,
   runPipelineInput,
   runPipelineTool,
+  sentBytes,
   serializeResponse,
   utf8Bytes,
   verifyAuditInput,
@@ -133,7 +134,7 @@ describe("response size limit", () => {
 
   it("returns the documented error when a response exceeds a small limit, and sends no payload", async () => {
     const full = await runPipelineTool({ markdown: SPEC_FIXTURE, pipeline: "Spec.Audit", includeTree: true });
-    const bytes = utf8Bytes(serializeResponse(full.payload));
+    const bytes = sentBytes(full);
 
     const limited = await runPipelineTool(
       { markdown: SPEC_FIXTURE, pipeline: "Spec.Audit", includeTree: true },
@@ -149,10 +150,20 @@ describe("response size limit", () => {
   it("lets a response of exactly the limit through, and refuses one byte less", async () => {
     const input = { markdown: SPEC_FIXTURE, pipeline: "Spec.Audit", includeTree: true };
     const full = await runPipelineTool(input);
-    const bytes = utf8Bytes(serializeResponse(full.payload));
+    const bytes = sentBytes(full);
 
     expect((await runPipelineTool(input, { maxResponseBytes: bytes })).isError).toBe(false);
     expect((await runPipelineTool(input, { maxResponseBytes: bytes - 1 })).isError).toBe(true);
+  });
+
+  it("counts the payload once, not once per copy", async () => {
+    const input = { markdown: SPEC_FIXTURE, pipeline: "Spec.Audit", includeTree: true };
+    const full = await runPipelineTool(input);
+    const textBytes = utf8Bytes(serializeResponse(full.payload));
+    const structuredBytes = utf8Bytes(JSON.stringify(full.payload));
+
+    expect(sentBytes(full)).toBe(Math.max(textBytes, structuredBytes));
+    expect((await runPipelineTool(input, { maxResponseBytes: Math.max(textBytes, structuredBytes) })).isError).toBe(false);
   });
 
   it("refuses a real includeTree response over 1 MiB and reports its true size", async () => {

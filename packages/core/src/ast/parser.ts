@@ -1,4 +1,4 @@
-import type { DocNode, DocumentTree } from "../types.js";
+import type { DocNode, DocumentTree, NodeFlag } from "../types.js";
 import { letterSuffix } from "./coordinate.js";
 import {
   brokenRefFlags,
@@ -8,15 +8,56 @@ import {
   isCodeFence,
   splitFirstSentence,
 } from "./classifier.js";
-import { citationKeyFlags, collectReferenceKeys } from "./citations.js";
+import { citationKeyFlags, claimCitations, collectReferenceKeys } from "./citations.js";
 import { flattenNodeList, serializeTree } from "./flatten.js";
+import { suppressFlags } from "../analyzers/suppress.js";
 
 const HEADING_LINE = /^(#{1,6})[ \t]+(\S.*)$/;
 const FENCE_OPEN = /^[ \t]{0,3}(`{3,}|~{3,})/;
 
+type SourceSpan = NonNullable<DocNode["source"]>;
+
+/**
+ * One physical line of the input. `start` is the offset of its first character. `end` is the offset just past its
+ * last character, and it leaves out the "\n" or "\r\n" terminator. The line's source is markdown.slice(start, end).
+ */
+interface Line {
+  text: string;
+  number: number;
+  start: number;
+  end: number;
+}
+
 type Block =
-  | { kind: "heading"; level: number; text: string }
-  | { kind: "body"; text: string };
+  | { kind: "heading"; level: number; text: string; source: SourceSpan }
+  | { kind: "body"; text: string; source: SourceSpan };
+
+/** Splits on "\n", and drops one "\r" before each "\n", the same way /\r?\n/ does. */
+function splitLines(markdown: string): Line[] {
+  const lines: Line[] = [];
+  let start = 0;
+  for (;;) {
+    const newline = markdown.indexOf("\n", start);
+    const hasNewline = newline !== -1;
+    const stop = hasNewline ? newline : markdown.length;
+    const end = hasNewline && stop > start && markdown[stop - 1] === "\r" ? stop - 1 : stop;
+    lines.push({ text: markdown.slice(start, end), number: lines.length + 1, start, end });
+    if (!hasNewline) return lines;
+    start = newline + 1;
+  }
+}
+
+/** The span from the start of `first` to the end of `last`. Whole lines start at column 1. */
+function spanOf(first: Line, last: Line): SourceSpan {
+  return {
+    startLine: first.number,
+    startColumn: 1,
+    endLine: last.number,
+    endColumn: last.end - last.start + 1,
+    startOffset: first.start,
+    endOffset: last.end,
+  };
+}
 
 /** Returns the opening fence marker when `line` closes a fence opened with `marker`. */
 function closesFence(line: string, marker: string): boolean {
@@ -57,19 +98,26 @@ function endsInsideComment(line: string, startsInside: boolean): boolean {
  */
 function splitBlocks(markdown: string): Block[] {
   const blocks: Block[] = [];
-  let pending: string[] = [];
+  let pending: Line[] = [];
   let fence: string | null = null;
   let comment = false;
   const flush = (): void => {
-    if (pending.length > 0) {
-      blocks.push({ kind: "body", text: pending.join("\n") });
-      pending = [];
+    const first = pending[0];
+    const last = pending.at(-1);
+    if (first !== undefined && last !== undefined) {
+      blocks.push({
+        kind: "body",
+        text: pending.map((line) => line.text).join("\n"),
+        source: spanOf(first, last),
+      });
     }
+    pending = [];
   };
-  for (const line of markdown.split(/\r?\n/)) {
+  for (const line of splitLines(markdown)) {
+    const text = line.text;
     if (fence !== null) {
       pending.push(line);
-      if (closesFence(line, fence)) {
+      if (closesFence(text, fence)) {
         fence = null;
         flush();
       }
@@ -78,28 +126,28 @@ function splitBlocks(markdown: string): Block[] {
     if (comment) {
       // Fence openers and heading-like lines are text here. The line that closes the comment does not end the block.
       // A blank line that would start the block is skipped, so a comment that opens on a heading line keeps no leading blank.
-      if (pending.length === 0 && line.trim() === "") continue;
+      if (pending.length === 0 && text.trim() === "") continue;
       pending.push(line);
-      comment = endsInsideComment(line, true);
+      comment = endsInsideComment(text, true);
       continue;
     }
-    const open = FENCE_OPEN.exec(line);
+    const open = FENCE_OPEN.exec(text);
     if (open) {
       flush();
       fence = open[1] ?? "```";
       pending.push(line);
       continue;
     }
-    const heading = HEADING_LINE.exec(line);
+    const heading = HEADING_LINE.exec(text);
     if (heading) {
       flush();
-      blocks.push({ kind: "heading", level: (heading[1] ?? "").length, text: line });
-      comment = endsInsideComment(line, false);
-    } else if (line.trim() === "") {
+      blocks.push({ kind: "heading", level: (heading[1] ?? "").length, text, source: spanOf(line, line) });
+      comment = endsInsideComment(text, false);
+    } else if (text.trim() === "") {
       flush();
     } else {
       pending.push(line);
-      comment = endsInsideComment(line, false);
+      comment = endsInsideComment(text, false);
     }
   }
   flush();
@@ -156,6 +204,7 @@ function fnv1a(text: string): string {
  * Parses markdown or plain text into a DocumentTree with § coordinates.
  * Headings nest by level. Each body paragraph is a child of the most recent heading.
  * Body text before any heading belongs to the preamble, which uses §0a, §0b, and so on.
+ * Each node records its source span (`source`) in the given markdown, so its offsets index into that string.
  */
 export function parseDocument(markdown: string, options: ParseOptions = {}): DocumentTree {
   type Key = DocNode | "root" | "preamble";
@@ -172,7 +221,7 @@ export function parseDocument(markdown: string, options: ParseOptions = {}): Doc
   };
 
   let sequence = 0;
-  const createNode = (coordinate: string, depth: number, rawText: string): DocNode => {
+  const createNode = (coordinate: string, depth: number, rawText: string, source: SourceSpan): DocNode => {
     sequence += 1;
     return {
       id: `n${sequence}`,
@@ -185,6 +234,7 @@ export function parseDocument(markdown: string, options: ParseOptions = {}): Doc
       citations: [],
       flags: [],
       children: [],
+      source,
     };
   };
 
@@ -203,7 +253,7 @@ export function parseDocument(markdown: string, options: ParseOptions = {}): Doc
       const coordinate = owner
         ? `${owner.coordinate}.${counter.headings}`
         : `§${counter.headings}`;
-      const node = createNode(coordinate, block.level, block.text);
+      const node = createNode(coordinate, block.level, block.text, block.source);
       (owner ? owner.children : rootNodes).push(node);
       headingIds.add(node.id);
       headingStack.push(node);
@@ -213,7 +263,7 @@ export function parseDocument(markdown: string, options: ParseOptions = {}): Doc
       const letter = letterSuffix(counter.bodies);
       counter.bodies += 1;
       const coordinate = parent ? `${parent.coordinate}${letter}` : `§0${letter}`;
-      const node = createNode(coordinate, parent ? parent.depth + 1 : 1, block.text);
+      const node = createNode(coordinate, parent ? parent.depth + 1 : 1, block.text, block.source);
       (parent ? parent.children : rootNodes).push(node);
     }
   }
@@ -239,13 +289,19 @@ export function parseDocument(markdown: string, options: ParseOptions = {}): Doc
   }
 
   const referenceKeys = collectReferenceKeys(flat);
+  const rawFlags = new Map<string, NodeFlag[]>();
   for (const node of flat) {
     const fenced = isCodeFence(node.rawText);
-    node.flags = [
+    rawFlags.set(node.id, [
       ...(fenced ? [] : brokenRefFlags(node.rawText, indexByCoord)),
       ...(fenced ? [] : citationKeyFlags(node.rawText, referenceKeys)),
-      ...classificationFlags(node.role, node.citations, node.rawText),
-    ];
+      ...classificationFlags(node.role, claimCitations(node, referenceKeys), node.rawText),
+    ]);
+  }
+  // augeron-disable comments apply here too, so a suppressed node has no flags at parse time either.
+  const flagsById = suppressFlags(flat, rawFlags);
+  for (const node of flat) {
+    node.flags = flagsById.get(node.id) ?? [];
   }
 
   const firstHeading =
