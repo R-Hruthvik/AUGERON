@@ -1,35 +1,46 @@
-import type { DocNode, DocumentTree, NodeFlag } from "../types.js";
+import type { AuditConfig, DocNode, DocumentTree, NodeFlag } from "../types.js";
 import { brokenRefFlags, classificationFlags, isCodeFence } from "../ast/classifier.js";
 import { citationKeyFlags, claimCitations, collectReferenceKeys } from "../ast/citations.js";
 import { flattenNodes } from "../ast/flatten.js";
 import { proseForAudit } from "../ast/markdown.js";
+import { applyAuditConfig, glossaryTerms } from "./auditConfig.js";
 import { detectContradictions } from "./contradiction.js";
 import { bcp14CaseFlags, duplicateRequirementFlags, smellFlags, undefinedAcronymFlags } from "./smells.js";
 import { suppressFlags } from "./suppress.js";
 import { vagueTermsIn } from "./vague.js";
 
-export function vagueTermFlags(text: string): NodeFlag[] {
-  return vagueTermsIn(proseForAudit(text)).map((term) => ({
-    type: "AMBIGUOUS_TERM",
-    message: `Vague term "${term}" needs a measurable target.`,
-  }));
+/** Terms a glossary defines. Used when no glossary is given. */
+const NO_TERMS: ReadonlySet<string> = new Set<string>();
+
+/** AMBIGUOUS_TERM flags for the vague terms in the text. A term in `glossary` (normalized) is treated as defined. */
+export function vagueTermFlags(text: string, glossary: ReadonlySet<string> = NO_TERMS): NodeFlag[] {
+  return vagueTermsIn(proseForAudit(text))
+    .filter((term) => !glossary.has(term))
+    .map((term) => ({
+      type: "AMBIGUOUS_TERM",
+      message: `Vague term "${term}" needs a measurable target.`,
+    }));
 }
 
-/** Every flag type from the text, before augeron-disable comments apply. Does not mutate the tree. */
-export function rawAuditFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
+/**
+ * Every flag type from the text, before augeron-disable comments apply. `config.glossary` is applied here, so a glossary
+ * term never gets a flag. The other config fields are not applied here. Does not mutate the tree.
+ */
+export function rawAuditFlags(tree: DocumentTree, config?: AuditConfig): Map<string, NodeFlag[]> {
   const nodes = flattenNodes(tree);
+  const glossary = glossaryTerms(config);
   const contradictions = detectContradictions(nodes);
   const referenceKeys = collectReferenceKeys(nodes);
   const duplicates = duplicateRequirementFlags(nodes);
   const keywordCase = bcp14CaseFlags(nodes);
-  const acronyms = undefinedAcronymFlags(nodes);
+  const acronyms = undefinedAcronymFlags(nodes, glossary);
   const flagsById = new Map<string, NodeFlag[]>();
   for (const node of nodes) {
     flagsById.set(node.id, [
       ...(isCodeFence(node.rawText) ? [] : brokenRefFlags(node.rawText, tree.indexByCoord)),
       ...citationFlagsFor(node, referenceKeys),
       ...classificationFlags(node.role, claimCitations(node, referenceKeys), node.rawText),
-      ...vagueTermFlags(node.rawText),
+      ...vagueTermFlags(node.rawText, glossary),
       ...smellFlags(node.rawText),
       ...(duplicates.get(node.id) ?? []),
       ...(keywordCase.get(node.id) ?? []),
@@ -40,10 +51,16 @@ export function rawAuditFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
   return flagsById;
 }
 
-/** Full recomputation of every flag type from the text, with augeron-disable comments applied. Does not mutate the tree. */
-export function computeAuditFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
-  return suppressFlags(flattenNodes(tree), rawAuditFlags(tree));
+/**
+ * Full recomputation of every flag type from the text, with augeron-disable comments applied. With a config, the
+ * `disable` types and `disableRules` prefixes are dropped after suppression. Without one, the result is the same as before
+ * configs existed. Does not mutate the tree.
+ */
+export function computeAuditFlags(tree: DocumentTree, config?: AuditConfig): Map<string, NodeFlag[]> {
+  const suppressed = suppressFlags(flattenNodes(tree), rawAuditFlags(tree, config));
+  return config === undefined ? suppressed : applyAuditConfig(suppressed, config);
 }
+
 
 function citationFlagsFor(node: DocNode, keys: ReadonlySet<string>): NodeFlag[] {
   return isCodeFence(node.rawText) ? [] : citationKeyFlags(node.rawText, keys);

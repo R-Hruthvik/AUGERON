@@ -2,6 +2,7 @@ import {
   computeAuditFlags,
   flattenNodes,
   parseDocument,
+  type AuditConfig,
   type DocNode,
   type FlagType,
 } from "@augeron/core";
@@ -30,7 +31,7 @@ export interface AugeronDiagnostic {
   source: "augeron";
 }
 
-/** The severity of each flag type. Typed as a Record, so a new core flag type fails the build until it has a severity. */
+/** The default severity of each flag type. Typed as a Record, so a new core flag type fails the build until it has a severity. */
 const SEVERITY: Record<FlagType, AugeronSeverity> = {
   UNVERIFIED_CLAIM: "warning",
   CONTRADICTION: "error",
@@ -38,6 +39,11 @@ const SEVERITY: Record<FlagType, AugeronSeverity> = {
   REQUIREMENT_SMELL: "warning",
   BROKEN_REF: "error",
 };
+
+/** The severity of a flag type. The config's severity for that type wins over the default. */
+function severityOf(type: FlagType, config: AuditConfig | undefined): AugeronSeverity {
+  return config?.severity?.[type] ?? SEVERITY[type];
+}
 
 type Range = Pick<AugeronDiagnostic, "startLine" | "startCharacter" | "endLine" | "endCharacter">;
 
@@ -111,22 +117,23 @@ function compareDiagnostics(a: AugeronDiagnostic, b: AugeronDiagnostic): number 
 
 /**
  * Runs the deterministic audit on Markdown and returns one diagnostic per flag, at the flagged node's source range.
- * Pure: it does no I/O and reads no settings. The same input always gives the same output, in the same order.
+ * Pure: it does no I/O. The caller reads .augeron.json and passes the result as `config`. The same input and config
+ * always give the same output, in the same order. Without a config, every flag keeps its default severity.
  * A file over MAX_FILE_BYTES gives one info diagnostic and is not parsed.
  */
-export function toDiagnostics(markdown: string): AugeronDiagnostic[] {
+export function toDiagnostics(markdown: string, config?: AuditConfig): AugeronDiagnostic[] {
   const bytes = utf8ByteLength(markdown);
   if (bytes > MAX_FILE_BYTES) return [tooLarge(bytes)];
 
   const tree = parseDocument(markdown);
-  const flagsById = computeAuditFlags(tree);
+  const flagsById = computeAuditFlags(tree, config);
   const out: AugeronDiagnostic[] = [];
   for (const node of flattenNodes(tree)) {
     const range = rangeOf(node);
     for (const flag of flagsById.get(node.id) ?? []) {
       out.push({
         ...range,
-        severity: SEVERITY[flag.type],
+        severity: severityOf(flag.type, config),
         code: flag.type,
         message: `${node.coordinate}: ${flag.message}`,
         source: "augeron",

@@ -1,4 +1,24 @@
-import type { FlagType } from "@augeron/core";
+import type { AuditConfig, AuditSeverity, FlagType } from "@augeron/core";
+
+/** The severity a config gives each flag type. */
+export type SeverityMap = NonNullable<AuditConfig["severity"]>;
+
+/** The SARIF level for each severity. SARIF has no "info", so info maps to "note", the lowest level SARIF has. */
+const SARIF_LEVEL: Readonly<Record<AuditSeverity, "error" | "warning" | "note">> = {
+  error: "error",
+  warning: "warning",
+  info: "note",
+};
+
+/**
+ * The severity of a flag type. A severity from the config wins. Otherwise contradictions and broken references are
+ * errors, and every other flag type is a warning.
+ */
+export function severityOf(type: FlagType, severity?: SeverityMap): AuditSeverity {
+  const configured = severity?.[type];
+  if (configured !== undefined) return configured;
+  return type === "CONTRADICTION" || type === "BROKEN_REF" ? "error" : "warning";
+}
 
 /**
  * One short description per flag type. The Record type makes the compiler reject a build when core adds a flag
@@ -67,8 +87,11 @@ function sortFiles(files: readonly FileReport[]): FileReport[] {
 /**
  * One line per finding, `path:line:col  TYPE  coordinate  message`. Then one line per file that has findings,
  * `path  score S/100`. Then `N findings in M files`. M counts the files that have at least one finding.
+ * When the config has a severity map, each finding line also has its severity after the position, as
+ * `path:line:col  SEVERITY  TYPE  coordinate  message`. Without a severity map the lines are the same as before.
  */
-export function formatText(files: readonly FileReport[]): string {
+export function formatText(files: readonly FileReport[], severity?: SeverityMap): string {
+  const showSeverity = severity !== undefined && Object.keys(severity).length > 0;
   const lines: string[] = [];
   const scoreLines: string[] = [];
   let findingCount = 0;
@@ -80,8 +103,9 @@ export function formatText(files: readonly FileReport[]): string {
     }
     for (const finding of file.findings) {
       findingCount += 1;
+      const label = showSeverity ? `${severityOf(finding.type, severity)}  ` : "";
       lines.push(
-        `${file.path}:${finding.startLine}:${finding.startColumn}  ${finding.type}  ${finding.coordinate}  ${finding.message}`,
+        `${file.path}:${finding.startLine}:${finding.startColumn}  ${label}${finding.type}  ${finding.coordinate}  ${finding.message}`,
       );
     }
   }
@@ -122,11 +146,6 @@ const SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json";
 const INFORMATION_URI = "https://github.com/R-Hruthvik/kiroween";
 const PARTIAL_FINGERPRINT_KEY = "augeron/v1";
 
-/** Contradictions and broken references are errors. Every other flag type is a warning. */
-function sarifLevel(type: FlagType): "error" | "warning" {
-  return type === "CONTRADICTION" || type === "BROKEN_REF" ? "error" : "warning";
-}
-
 /** Encodes each path segment, so a space or "#" in a file name stays a valid URI reference. */
 function sarifUri(path: string): string {
   return path.split("/").map(encodeURIComponent).join("/");
@@ -134,13 +153,14 @@ function sarifUri(path: string): string {
 
 /**
  * A SARIF 2.1.0 log with one run. `partialFingerprints` holds type, coordinate, and message, so GitHub code
- * scanning can match a finding across runs even when its line number moves.
+ * scanning can match a finding across runs even when its line number moves. A `severity` map sets each result's
+ * level. Without one, contradictions and broken references are `error` and the other types are `warning`.
  */
-export function formatSarif(files: readonly FileReport[]): string {
+export function formatSarif(files: readonly FileReport[], severity?: SeverityMap): string {
   const results = sortFiles(files).flatMap((file) =>
     file.findings.map((finding) => ({
       ruleId: finding.type,
-      level: sarifLevel(finding.type),
+      level: SARIF_LEVEL[severityOf(finding.type, severity)],
       message: { text: finding.message },
       locations: [
         {
