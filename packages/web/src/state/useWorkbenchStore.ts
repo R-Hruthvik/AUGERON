@@ -304,12 +304,13 @@ function payloadOf(state: UiState): Persisted {
 }
 
 /**
- * Keeps the localStorage fallback in step with the payload. Under 1 MiB the copy is written. Over that the
- * old copy is removed, so a reload can never restore an older document than IndexedDB holds.
+ * Keeps the localStorage copy in step with the payload. While IndexedDB works, the copy is written under 1 MiB and
+ * removed above it, so a reload never restores an older document than IndexedDB holds. When IndexedDB failed,
+ * localStorage is the only store, so the copy is written at any size the browser accepts.
  */
-function writeFallback(json: string): void {
+function writeFallback(json: string, idbOk: boolean): void {
   try {
-    if (new TextEncoder().encode(json).length < LOCAL_FALLBACK_LIMIT) {
+    if (!idbOk || new TextEncoder().encode(json).length < LOCAL_FALLBACK_LIMIT) {
       window.localStorage.setItem(STORAGE_KEY, json);
     } else {
       window.localStorage.removeItem(STORAGE_KEY);
@@ -327,8 +328,15 @@ function persist(state: UiState): void {
   const json = JSON.stringify(payloadOf(state));
   if (json === lastPersisted) return;
   lastPersisted = json;
-  idbSet(IDB_KEY, json).catch(() => undefined);
-  writeFallback(json);
+  // Write localStorage after IndexedDB settles, and only if no newer payload was sent meanwhile.
+  idbSet(IDB_KEY, json).then(
+    () => {
+      if (lastPersisted === json) writeFallback(json, true);
+    },
+    () => {
+      if (lastPersisted === json) writeFallback(json, false);
+    },
+  );
 }
 
 function veilSeen(): boolean {
