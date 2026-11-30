@@ -5,6 +5,7 @@ import { flattenNodes } from "../ast/flatten.js";
 import { proseForAudit } from "../ast/markdown.js";
 import { detectContradictions } from "./contradiction.js";
 import { smellFlags } from "./smells.js";
+import { suppressFlags } from "./suppress.js";
 import { vagueTermsIn } from "./vague.js";
 
 export function vagueTermFlags(text: string): NodeFlag[] {
@@ -14,8 +15,8 @@ export function vagueTermFlags(text: string): NodeFlag[] {
   }));
 }
 
-/** Full recomputation of every flag type from the text. Does not mutate the tree. */
-export function computeAuditFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
+/** Every flag type from the text, before augeron-disable comments apply. Does not mutate the tree. */
+export function rawAuditFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
   const nodes = flattenNodes(tree);
   const contradictions = detectContradictions(nodes);
   const referenceKeys = collectReferenceKeys(nodes);
@@ -33,13 +34,18 @@ export function computeAuditFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
   return flagsById;
 }
 
+/** Full recomputation of every flag type from the text, with augeron-disable comments applied. Does not mutate the tree. */
+export function computeAuditFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
+  return suppressFlags(flattenNodes(tree), rawAuditFlags(tree));
+}
+
 function citationFlagsFor(node: DocNode, keys: ReadonlySet<string>): NodeFlag[] {
   return isCodeFence(node.rawText) ? [] : citationKeyFlags(node.rawText, keys);
 }
 
 /**
  * Recomputes the reference and unverified-claim flags, including orphan citations. Keeps the
- * other flags as they are.
+ * other flags as they are. augeron-disable comments apply to the result.
  */
 export function citeVerifyFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
   const nodes = flattenNodes(tree);
@@ -56,7 +62,7 @@ export function citeVerifyFlags(tree: DocumentTree): Map<string, NodeFlag[]> {
       ...kept,
     ]);
   }
-  return flagsById;
+  return suppressFlags(nodes, flagsById);
 }
 
 /** Returns a new tree with the given flags. Text, coordinates, and ids stay the same. */

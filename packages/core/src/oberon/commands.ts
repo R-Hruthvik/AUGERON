@@ -13,7 +13,8 @@ import { branchRange, planDemote, planMove, planPromote, type BranchRange, type 
 import { appendMarkdown, parseDocument, rebuildDocument } from "../ast/parser.js";
 import { brokenRefFlags, isCodeFence } from "../ast/classifier.js";
 import { projectTree, countProjected } from "../viewspec/projector.js";
-import { applyFlags, citeVerifyFlags, computeAuditFlags } from "../analyzers/audit.js";
+import { applyFlags, citeVerifyFlags, computeAuditFlags, rawAuditFlags } from "../analyzers/audit.js";
+import { countSuppressed, suppressFlags } from "../analyzers/suppress.js";
 import { tightenText } from "../analyzers/tightener.js";
 import { buildTaskChecklist } from "../analyzers/extractor.js";
 import { DEFAULT_BRIEF_SENTENCES, buildBrief, parseSentenceCount, renderBrief } from "../analyzers/brief.js";
@@ -207,7 +208,10 @@ function scopedFlags(
 
 export const specAudit: CommandHandler = (ctx) => {
   const scope = auditScope(ctx.tree, ctx.selectedNodeIds);
-  const updatedTree = applyFlags(ctx.tree, scopedFlags(ctx.tree, computeAuditFlags(ctx.tree), scope));
+  const nodes = flattenNodes(ctx.tree);
+  const raw = rawAuditFlags(ctx.tree);
+  const filtered = suppressFlags(nodes, raw);
+  const updatedTree = applyFlags(ctx.tree, scopedFlags(ctx.tree, filtered, scope));
   const covered = flattenNodes(updatedTree).filter((node) => inScope(scope, node));
   const lines: string[] = [];
   const coordinates: string[] = [];
@@ -218,10 +222,13 @@ export const specAudit: CommandHandler = (ctx) => {
     }
   }
   const summary = auditSummary(covered);
+  const body = [lines.length > 0 ? `${summary}\n${lines.join("\n")}` : "No flags."];
+  const suppressed = countSuppressed(covered, raw, filtered);
+  if (suppressed > 0) body.push(`${suppressed} flags suppressed by augeron-disable comments.`);
   return {
     updatedTree,
     logTitle: "Spec.Audit",
-    logBody: lines.length > 0 ? `${summary}\n${lines.join("\n")}` : "No flags.",
+    logBody: body.join("\n"),
     affectedCoordinates: coordinates,
     mutated: false,
   };
