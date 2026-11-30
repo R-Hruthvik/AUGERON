@@ -8,7 +8,7 @@ import {
   isCodeFence,
   splitFirstSentence,
 } from "./classifier.js";
-import { citationKeyFlags, collectReferenceKeys } from "./citations.js";
+import { citationKeyFlags, claimCitations, collectReferenceKeys } from "./citations.js";
 import { flattenNodeList, serializeTree } from "./flatten.js";
 
 const HEADING_LINE = /^(#{1,6})[ \t]+(\S.*)$/;
@@ -244,7 +244,7 @@ export function parseDocument(markdown: string, options: ParseOptions = {}): Doc
     node.flags = [
       ...(fenced ? [] : brokenRefFlags(node.rawText, indexByCoord)),
       ...(fenced ? [] : citationKeyFlags(node.rawText, referenceKeys)),
-      ...classificationFlags(node.role, node.citations, node.rawText),
+      ...classificationFlags(node.role, claimCitations(node, referenceKeys), node.rawText),
     ];
   }
 
