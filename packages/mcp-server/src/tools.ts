@@ -316,6 +316,16 @@ const docNodeSchema: z.ZodType<DocNode> = z.lazy(() =>
     citations: z.array(z.string()),
     flags: z.array(nodeFlagSchema),
     children: z.array(docNodeSchema),
+    source: z
+      .object({
+        startLine: z.number(),
+        startColumn: z.number(),
+        endLine: z.number(),
+        endColumn: z.number(),
+        startOffset: z.number(),
+        endOffset: z.number(),
+      })
+      .optional(),
   }),
 );
 
