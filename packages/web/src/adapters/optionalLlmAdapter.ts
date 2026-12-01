@@ -134,19 +134,27 @@ export function isNliReady(): boolean {
   return nliScorer !== null;
 }
 
-/** The label index of "contradiction" in the model config's id2label map. Defaults to 0. */
+/**
+ * The output index of the label named "contradiction" (any letter case) in the model config's id2label map.
+ * Throws when the map has no such label, so the run fails with a reason instead of scoring the wrong class.
+ */
 function contradictionIndex(config: unknown): number {
-  if (typeof config !== "object" || config === null || !("id2label" in config)) return 0;
+  if (typeof config !== "object" || config === null || !("id2label" in config)) {
+    throw new Error("model config has no id2label");
+  }
   const labels: unknown = config.id2label;
-  if (typeof labels !== "object" || labels === null) return 0;
-  const hit = Object.entries(labels).find(([, label]) => label === "contradiction");
-  return hit ? Number(hit[0]) : 0;
+  if (typeof labels !== "object" || labels === null) throw new Error("model config has no id2label");
+  const hit = Object.entries(labels).find(([, label]) => typeof label === "string" && label.toLowerCase() === "contradiction");
+  if (!hit) throw new Error("model has no contradiction label");
+  const index = Number(hit[0]);
+  if (!Number.isInteger(index) || index < 0) throw new Error("bad contradiction index");
+  return index;
 }
 
 async function loadNliScorer(): Promise<NliScorer> {
   const { AutoTokenizer, AutoModelForSequenceClassification } = await import("@huggingface/transformers");
   const tokenizer = await AutoTokenizer.from_pretrained(NLI_MODEL_ID);
-  // q8 is the quantized ONNX file, about 87 MB. The browser caches it after the first download.
+  // q8 is the quantized ONNX file. The browser caches it after the first download.
   const model = await AutoModelForSequenceClassification.from_pretrained(NLI_MODEL_ID, { dtype: "q8" });
   const contradiction = contradictionIndex(model.config);
   return async (premise, hypothesis) => {

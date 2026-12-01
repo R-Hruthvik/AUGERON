@@ -937,7 +937,7 @@ async function runNliCommand(): Promise<void> {
     return;
   }
   const note = firstUse
-    ? "First run downloads about 100 MB of model files from Hugging Face. The browser caches them.\n\n"
+    ? "First run downloads the model files from Hugging Face. The browser caches them.\n\n"
     : "";
   appendLog(stamp({ title: "AI.Nli", body: note + renderNliReport(pairs, result.scores) }));
 }
