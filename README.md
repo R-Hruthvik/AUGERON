@@ -184,6 +184,67 @@ The power does not install the `augeron-spec-check` hook into your project. Copy
 
 The power uses `node` and a path under `AUGERON_HOME`, not `npx`. The root `package.json` has no `bin`, the `augeron-mcp` bin is declared only in `packages/mcp-server`, and `dist/` is not committed. A GitHub install would not produce a runnable `augeron-mcp` command.
 
+## Kiro Crew
+
+Kiro Crew is a separate Gateway that runs agents, apps, and hooks. Build the checkout first, as in the Kiro section above. The details below come from the Kiro Crew docs at https://kiro.dev/docs/crew.
+
+### MCP server
+
+Add the server under **Customize → MCP Servers** in the Crew dashboard. Earlier Crew versions call this panel **Agent Capabilities → Integrations (MCP)**. Use the absolute path to the built server:
+
+```sh
+node /absolute/path/to/augeron/packages/mcp-server/dist/index.js
+```
+
+Crew runs this server through the Kiro CLI harness, so that harness must be set up. A Shared Crew also needs the **MCP tools** control turned on.
+
+### Skills
+
+Copy the two skills into Crew's skills folder:
+
+```sh
+mkdir -p ~/.kiro/crew/skills
+cp -R power-augeron/skills/* ~/.kiro/crew/skills/
+```
+
+Crew reads the files on the next agent invocation.
+
+### Why the save hook does not run
+
+`.kiro/hooks/augeron-spec-check.json` runs on `PostFileSave`. Crew's file events never fire, so that hook does nothing in Crew. The Stop hook and the PreToolUse gate below replace it.
+
+### Stop hook and PreToolUse gate
+
+`scripts/crew/augeron-gate.sh` serves both hooks. Create each hook under **Agent Capabilities → Hooks** in the dashboard, or in `~/.kiro/crew/hooks.json`. A hook needs a trigger, an optional matcher, and a command.
+
+- **Stop hook.** Trigger: `Stop`. Command: `sh /absolute/path/to/augeron/scripts/crew/augeron-gate.sh --report`. The script prints the spec check report and exits 0. The Crew docs say a Stop hook continues the agent only when its stdout has a specific form. The copy of the docs used here does not show that form, so check what this report does on a real install.
+- **PreToolUse gate.** Trigger: `PreToolUse`. Matcher: `*`, which sends every tool call through the script. Command: `sh /absolute/path/to/augeron/scripts/crew/augeron-gate.sh`. The script reads the tool event from stdin. Any call that is not a `git commit` exits 0. A `git commit` runs the spec check with `--fail-on CONTRADICTION,BROKEN_REF`. A failing check exits 2, which denies the call and sends the findings to the model.
+
+Keep these limits in mind:
+
+- Crew hooks do not inherit the Gateway environment. Use absolute paths, and set `AUGERON_SPECS` or `AUGERON_HOME` inside the command if you need them.
+- The gate can deny a call only when the Gateway controls approval. If Kiro CLI already approved the call, the hook can report it but cannot stop it.
+- The gate matches `git`, whitespace, and `commit`. It does not catch forms such as `git -C dir commit`.
+- Without a build, the gate blocks `git commit` calls with a message to run `npm run build`. Other calls still pass. A PreToolUse hook that crashes or times out blocks the call.
+
+### Crew App
+
+`crew-augeron/` is a Crew App. It bundles the two skills, an MCP server entry for Augeron, and a `spec-reviewer` agent. The agent reviews specs with the Augeron tools and does not edit files unless you ask it to.
+
+Install it from a local path in the App Store, or send `POST /api/apps/install` with `{"source": "/absolute/path/to/augeron/crew-augeron"}`. Then enable it with `POST /api/apps/augeron/enable`. The app runs `node` against your built checkout, so build it first.
+
+The skills in `crew-augeron/skills/` are a copy of `power-augeron/skills/`. After you change the power's skills, run `node scripts/crew/sync-skills.mjs`. CI runs the same script with `--check` and fails when the copies differ.
+
+These parts are unverified on a real Crew install:
+
+- The `${AUGERON_HOME}` value in the MCP entry. The docs do not say whether Crew expands environment variables there. If it does not, replace the value with the absolute path.
+- Whether `spec-reviewer` gets the Augeron MCP tools. Its `tools` list names `@augeron`, the Kiro CLI form for all tools of one MCP server. The Crew agent docs do not show an MCP entry, so check the agent's tool list after install.
+- Whether `kirocrew` accepts this manifest. The CLI was not available when this was written.
+
+### Task Runner
+
+To run the deterministic check from a Task Runner spec, put `node /absolute/path/to/augeron/packages/cli/dist/index.js check --fail-on CONTRADICTION,BROKEN_REF .kiro/specs` in the spec's acceptance criteria. The Task Runner docs do not say how to set the test command, so this is unverified. On a real install, confirm that a failing check stops the step. Do not pass `--no-test`, which skips test verification.
+
 ## CLI
 
 `augeron check` runs the same deterministic audit as the workbench over Markdown files, and prints the findings. It makes no network calls and needs no API key. Build first with `npm run build`, then run `node packages/cli/dist/index.js`, or `npx augeron` from the repo root after `npm install`.

@@ -20,6 +20,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The Crew App keeps its own copy of power-augeron/skills. Fail when the copy drifts.
+      - name: Check Crew App skills are in sync
+        run: node scripts/crew/sync-skills.mjs --check
+
       # Build first: web and mcp-server typecheck resolve @augeron/core through its dist output.
       - name: Build
         run: npm run build
