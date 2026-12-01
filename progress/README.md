@@ -1,6 +1,6 @@
 # Progress record
 
-Recorded 2026-11-30, updated after the paused sessions were resumed and merged.
+Recorded 2026-11-30, updated after #29 and #22 were merged.
 
 | File | Contents |
 | --- | --- |
@@ -11,9 +11,9 @@ Recorded 2026-11-30, updated after the paused sessions were resumed and merged.
 
 ## State at a glance
 
-- `master` includes #12 and #28. CI and Spec lint pass.
-- **Tests:** core 619, CLI 77, MCP 107, VS Code 26. The property tests pass 8 of 8.
-- **Issues:** 23 are closed. 4 are open: #7, #18, #22 and #24.
+- `master` includes #12, #22, #28 and #29. CI passes on `2f07a01`.
+- **Tests:** core 626, CLI 77, MCP 107, VS Code 26. The property tests pass 8 of 8.
+- **Issues:** 25 are closed. 3 are open: #7, #18 and #24.
 - **Unmerged branches:** none.
 - **Roadmap and issues:** GitHub issue #24, https://github.com/R-Hruthvik/kiroween/issues/24
 

@@ -26,6 +26,9 @@
 | 8 | `wt/q-power` | #16 part 2 | ok | none |
 | 9 | `wt/s-passive` | #28 | ok, stopped before merge | not reviewed yet |
 | 9 | `wt/r-config` | #12 part 2 | **cancelled** at the owner's request | Saved as WIP commit `96d47ba` |
+| 10 | merge `2f07a01` | #29 | ok | Reviewer fixes: `@augeron` added to the `spec-reviewer` tools, and a self-referencing env entry removed |
+| 10 | WIP `4b00a04` | #22 | **failed**: hit the 20-minute wall limit | WIP committed as `4b00a04`. Relaunched, and the resume run finished it. |
+| 10 (retry) | merge `b1abd62` | #22 | ok | Label match is case-insensitive (`7f3aeb5`). Pairing needs 2 shared topic stems, and stems in more than 10% of requirement sentences are dropped. The model download notice is logged before the download starts. |
 
 ## Practices that worked
 
@@ -36,7 +39,9 @@
 
 ## Resumed sessions
 
-Both prompts asked the agents to activate `/caveman full` and `/ponytail full`. **Both agents reported the skill load failed with an unanswered permission request.** They followed the terse, minimal-change style by hand instead.
+Both prompts asked the agents to activate `/caveman full` and `/ponytail full`. **Both agents reported the skill load failed with an unanswered permission request.** They followed the terse, minimal-change style by hand instead. Batch 10 agents hit the same permission prompt.
+
+Operator limits reject a larger `wall_timeout_ms`, so the #22 run needed a resume run to finish.
 
 | Branch | Issue | Result | What review found |
 | --- | --- | --- | --- |

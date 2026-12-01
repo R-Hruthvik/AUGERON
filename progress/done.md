@@ -47,6 +47,18 @@ These were merged directly to master.
 | #10 (part 3) | R24 pronouns, R40 numbers without units, R37 undefined acronyms, and All-vs-No quantifier contradictions | `ef96c41` |
 | #16 (part 2) | `power-augeron/` Kiro Power: `plugin.json`, `mcp.json`, and the review-spec and kiro-specs skills | `d227430` |
 
+## Kiro Crew and opt-in NLI
+
+| Issue | Change | Commit |
+| --- | --- | --- |
+| #29 | Kiro Crew: a `## Kiro Crew` README section, `scripts/crew/augeron-gate.sh` as the PreToolUse and Stop hook, the `crew-augeron/` Crew App with a `spec-reviewer` agent, and `scripts/crew/sync-skills.mjs`. A CI `--check` step fails when the Crew skills drift from `power-augeron/`. | merge `2f07a01` |
+| #22 | `AI.Nli`: an opt-in in-browser NLI pass that suggests contradiction candidates. The deterministic engine still makes the decision. | merge `b1abd62` |
+
+Details for #22:
+
+- Core: `nliCandidatePairs` and `renderNliReport` in `packages/core/src/analyzers/nli.ts`. A pair needs two shared topic stems. The list is capped at 200 pairs, and the score threshold is 0.8. `subjectStems` and `auditScope` are exported from `contradiction.ts`.
+- Web: the model is `Xenova/nli-deberta-v3-xsmall` (q8). It loads lazily through `@huggingface/transformers` ^4.3.2 inside `optionalLlmAdapter.ts`. The scorer can be injected with `setNliScorer`. The timeout is 180 s.
+
 ## Behavior changes to know about
 
 - **Spec.Audit output** now shows contradiction pair counts, a quality score line, and `REQUIREMENT_SMELL` flags.
@@ -56,6 +68,8 @@ These were merged directly to master.
   - Validation messages now use zod 4 wording.
   - Advertised schemas now use JSON Schema 2020-12.
 - **R30 duplicates** are capped at 500 flags per document, and **R37 acronyms** at 500, so a 200 KB audit stays under the MCP 1 MiB response cap.
+- **Crew gate:** `augeron-gate.sh` exits 2 on `git commit` when the check finds CONTRADICTION or BROKEN_REF. Other commands exit 0. The Stop hook runs with `--report` and exits 0.
+- **AI.Nli** is opt-in. The model downloads only when it runs. The main web chunk grew from 284491 to 290838 bytes. The transformers chunk (540617 bytes) loads lazily.
 
 ## Resumed sessions
 

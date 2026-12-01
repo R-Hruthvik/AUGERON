@@ -1,5 +1,50 @@
 # Verification
 
+## Master at `b1abd62`
+
+| Check | Result |
+| --- | --- |
+| `npm run build` | exit 0 |
+| `npm run typecheck --workspaces --if-present` | exit 0 |
+| `npm test` | core 626, CLI 77, MCP 107, VS Code 26: all pass |
+| `npm --workspace=packages/core run test:pbt` | 8/8, covering INV-1 to INV-5 |
+| GitHub Actions `CI` | success on `2f07a01` |
+| Kiro hook check | exit 0 |
+
+### Crew gate, run by hand
+
+| Case | Exit code |
+| --- | --- |
+| `git commit` with bad specs | 2 |
+| Non-commit command | 0 |
+| `git commit` with clean specs | 0 |
+| `--report` (Stop hook) | 0 |
+| `dist` missing | 2 |
+
+### NLI, Node check
+
+| Case | Score |
+| --- | --- |
+| Payments fixture, both contradictions | 1.00 and 0.98 |
+| "30 days" vs "90 days" | 0.99 |
+
+### NLI, headless Chrome
+
+| Case | Result |
+| --- | --- |
+| First `AI.Nli` run, including the model download | about 10 s |
+| Second run | about 2 s |
+| RFC default document | one advisory false positive: §1.1a and §2.1b at 0.92 |
+
+### Build output
+
+| File | Size |
+| --- | --- |
+| Main chunk, before #22 | 284491 bytes |
+| Main chunk, after #22 | 290838 bytes |
+| Lazy transformers chunk | 540617 bytes |
+| ort wasm, emitted to `dist` | 26.9 MB, loaded lazily |
+
 ## Master at `d227430`
 
 | Check | Result |
@@ -18,7 +63,8 @@
 | --- | --- | --- | --- | --- |
 | Start (`bf2917d`) | 309 | – | 81 | – |
 | PR #27 merged | 413 | 43 | 107 | – |
-| Now | 551 | 54 | 107 | 16 |
+| `d227430` | 551 | 54 | 107 | 16 |
+| Now (`b1abd62`) | 626 | 77 | 107 | 26 |
 
 ## Analyzer coverage probe
 
@@ -27,7 +73,7 @@ The same 16 one-line defect probes were run against `packages/core/dist`.
 | Version | Caught |
 | --- | --- |
 | `bf2917d` (start) | 4/16 |
-| `d227430` (now) | 15/16. Passive voice is the miss, and it is fixed on `wt/s-passive`. |
+| `d227430` | 15/16. Passive voice is the miss, and it is fixed on `wt/s-passive`. |
 
 ## Fixture flag counts
 
