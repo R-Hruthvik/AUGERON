@@ -63,7 +63,7 @@ describe("toDiagnostics with a config", () => {
   it("treats a glossary term as defined, so it gets no AMBIGUOUS_TERM diagnostic", () => {
     const items = toDiagnostics(MIXED, { glossary: ["FAST"] });
     const messages = items.filter((item) => item.code === "AMBIGUOUS_TERM").map((item) => item.message);
-    expect(messages).toEqual(['§1.1a: Vague term "as needed" needs a measurable target.']);
+    expect(messages).toEqual(['§1b: Vague term "as needed" needs a measurable target.']);
   });
 
   it("does not change the config it is given", () => {

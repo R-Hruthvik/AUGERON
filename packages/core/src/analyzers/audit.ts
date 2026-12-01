@@ -61,7 +61,6 @@ export function computeAuditFlags(tree: DocumentTree, config?: AuditConfig): Map
   return config === undefined ? suppressed : applyAuditConfig(suppressed, config);
 }
 
-
 function citationFlagsFor(node: DocNode, keys: ReadonlySet<string>): NodeFlag[] {
   return isCodeFence(node.rawText) ? [] : citationKeyFlags(node.rawText, keys);
 }

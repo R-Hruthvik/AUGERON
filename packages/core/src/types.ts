@@ -346,7 +346,7 @@ export interface DocumentComparison {
 }
 
 /** Severity names for a flag. Front ends map them to their own levels. Core carries them and does not read them. */
-export type AuditSeverity = 'error' | 'warning' | 'info';
+export type AuditSeverity = "error" | "warning" | "info";
 
 /**
  * Rule settings from an .augeron.json file. parseAuditConfig in analyzers/auditConfig.ts validates an untrusted object
