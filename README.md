@@ -238,7 +238,7 @@ The skills in `crew-augeron/skills/` are a copy of `power-augeron/skills/`. Afte
 These parts are unverified on a real Crew install:
 
 - The `${AUGERON_HOME}` value in the MCP entry. The docs do not say whether Crew expands environment variables there. If it does not, replace the value with the absolute path.
-- Whether `spec-reviewer` gets the Augeron MCP tools. The agent file format in the docs has no MCP field. Check the agent's tool list after install.
+- Whether `spec-reviewer` gets the Augeron MCP tools. Its `tools` list names `@augeron`, the Kiro CLI form for all tools of one MCP server. The Crew agent docs do not show an MCP entry, so check the agent's tool list after install.
 - Whether `kirocrew` accepts this manifest. The CLI was not available when this was written.
 
 ### Task Runner

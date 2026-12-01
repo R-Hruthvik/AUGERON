@@ -5,19 +5,28 @@
   "description": "Deterministic offline spec checker for Markdown requirements. Finds contradictions, broken § references, ambiguous terms, and requirement smells without an LLM or API key.",
   "author": "R-Hruthvik",
   "license": "MIT",
-  "tags": ["requirements", "spec-review"],
-  "agents": ["agents/spec-reviewer.json"],
-  "skills": ["skills/kiro-specs", "skills/review-spec"],
+  "tags": [
+    "requirements",
+    "spec-review"
+  ],
+  "agents": [
+    "agents/spec-reviewer.json"
+  ],
+  "skills": [
+    "skills/kiro-specs",
+    "skills/review-spec"
+  ],
   "mcpServers": {
     "augeron": {
       "command": "node",
-      "args": ["${AUGERON_HOME}/packages/mcp-server/dist/index.js"],
-      "env": {
-        "AUGERON_HOME": "${AUGERON_HOME}"
-      }
+      "args": [
+        "${AUGERON_HOME}/packages/mcp-server/dist/index.js"
+      ]
     }
   },
   "dependencies": {
-    "commands": ["node"]
+    "commands": [
+      "node"
+    ]
   }
 }
