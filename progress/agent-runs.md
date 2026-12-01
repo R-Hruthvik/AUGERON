@@ -33,3 +33,12 @@
 - Each prompt asked for a fixture probe with a verdict on every new flag. This caught false positives before merge: `[RFC2818]` read as an acronym, the token/signature quantifier pair, and a bracketed actor read as passive voice.
 - I re-ran every agent's claims myself after merging: the full test suite, the 16-defect probe, the CLI and MCP smoke tests, and the browser checks.
 - Agents reported their doubts at the end. Most of the review fixes came from those reports.
+
+## Resumed sessions
+
+Both prompts asked the agents to activate `/caveman full` and `/ponytail full`. **Both agents reported the skill load failed with an unanswered permission request.** They followed the terse, minimal-change style by hand instead.
+
+| Branch | Issue | Result | What review found |
+| --- | --- | --- | --- |
+| `wt/s-passive` | #28 | ok, `c1a54e8` | none. A CLI check confirmed "by default" is flagged and "by the gateway" is not. |
+| `wt/r-config` | #12 part 2 | ok, `81bfd81` | The WIP built cleanly. One test expectation was wrong and was fixed. A CLI check confirmed `disableRules`, `glossary` and exit 2 on a bad config. |

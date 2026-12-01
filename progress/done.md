@@ -56,3 +56,10 @@ These were merged directly to master.
   - Validation messages now use zod 4 wording.
   - Advertised schemas now use JSON Schema 2020-12.
 - **R30 duplicates** are capped at 500 flags per document, and **R37 acronyms** at 500, so a 200 KB audit stays under the MCP 1 MiB response cap.
+
+## Resumed sessions
+
+| Issue | Change | Notes |
+| --- | --- | --- |
+| #28 | INCOSE R2 passive voice with no actor | "by default", "by design", "by convention", "by contract", "by policy" and "by hand" do not count as actors. Lowercase shall/must follow the existing modal gate. Fixtures: 4 true positives. |
+| #12 (part 2) | `.augeron.json` rule config: `disable`, `disableRules`, `glossary`, `severity`, in core, the CLI (`--config` or auto-discovery, exit 2 on a bad config) and VS Code | Without a config, output is unchanged. |
