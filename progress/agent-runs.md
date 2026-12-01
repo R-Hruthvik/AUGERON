@@ -1,0 +1,35 @@
+# Agent runs
+
+- **Agents:** Kiro CLI 3.7.1 with model `claude-haiku-5.5`, run through agent-session-mcp. Each agent worked in its own worktree under `/home/hruthvik9487/work/kiroween-wt/` and committed to its own branch.
+- **What I did with each result:** I reviewed it and merged it myself.
+- **Concurrency:** about two runs at once. Other runs waited in the queue.
+
+| Batch | Branch | Issues | Result | What review changed |
+| --- | --- | --- | --- | --- |
+| 0 | (probe) | – | ok | – |
+| 1 | `wt/a-cite` | #8 #9 | ok | none |
+| 1 | `wt/b-mcp` | #17 | ok | The 1 MiB cap counted every payload twice, which refused a 200 KB audit. It now counts the payload once. |
+| 1 | `wt/c-web` | #23 #25 #26 | ok | localStorage is now kept at any size when IndexedDB fails |
+| 2 | `wt/d-offsets` | #13 | ok | The MCP `DocNode` schema now accepts the optional `source` field. Without that, two MCP tests failed. |
+| 2 | `wt/e-checks` | #10 part 1 | ok | TBD is now flagged in any sentence, not only in modal sentences |
+| 3 | `wt/f-cli` | #14 | ok | Resolved a README merge conflict, and fixed singular wording ("1 finding") |
+| 3 | `wt/g-suppress` | #12 part 1 | ok | Singular wording: "1 flag suppressed" |
+| 4 | `wt/h-ci` | #15 #16 | ok | The Kiro notes moved out of the gitignored `docs/` into the README. The hook matcher was un-anchored. A failed SARIF upload no longer fails the job. |
+| 4 | `wt/i-score` | #11 | ok | none |
+| 5 | `wt/k-diff` | #20 | ok | Renumbered `§` references in messages are ignored when matching flags. The file name was added to the log. The summary line comes first in the log entry. |
+| 5 | `wt/j-checks` | #10 part 2 | **failed**: network error ("Kiro cannot reach the net…") | Relaunched, and the second run continued from the uncommitted work |
+| 5 (retry) | `wt/j-checks` | #10 part 2 | ok | "always-on" and MoSCoW labels such as "Must have" are no longer flagged |
+| 6 | `wt/m-sdk` | #18 part 1 | ok | none. The agent ran an official codemod and compared the v1 and v2 servers' wire output. |
+| 7 | `wt/n-review` | #21 | ok | Review.Comment's log line now shows what was added. I found this in a live browser check. |
+| 7 | `wt/o-vscode` | #19 | ok | none |
+| 8 | `wt/p-checks3` | #10 part 3 | ok | none |
+| 8 | `wt/q-power` | #16 part 2 | ok | none |
+| 9 | `wt/s-passive` | #28 | ok, stopped before merge | not reviewed yet |
+| 9 | `wt/r-config` | #12 part 2 | **cancelled** at the owner's request | Saved as WIP commit `96d47ba` |
+
+## Practices that worked
+
+- Each prompt gave the exact files to read, the commands that must pass, the commit message, and the issue reference.
+- Each prompt asked for a fixture probe with a verdict on every new flag. This caught false positives before merge: `[RFC2818]` read as an acronym, the token/signature quantifier pair, and a bracketed actor read as passive voice.
+- I re-ran every agent's claims myself after merging: the full test suite, the 16-defect probe, the CLI and MCP smoke tests, and the browser checks.
+- Agents reported their doubts at the end. Most of the review fixes came from those reports.
