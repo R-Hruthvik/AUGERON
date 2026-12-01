@@ -8,10 +8,21 @@ import {
 } from "../src/index.js";
 import { PAYMENTS_SPEC } from "./fixtures/payments-spec.js";
 
-const RETENTION_SPEC = Array.from(
-  { length: 30 },
-  (_, index) => `The reporting service SHALL retain audit logs for ${index + 1} days.`,
-).join("\n\n");
+/** Letters-only filler word for index n, so each filler sentence has its own stems. */
+function fillerWord(n: number): string {
+  let out = "";
+  for (let value = n + 1; value > 0; value = Math.floor((value - 1) / 26)) {
+    out = String.fromCharCode(97 + ((value - 1) % 26)) + out;
+  }
+  return `zq${out}`;
+}
+
+// 30 sentences about one topic (435 pairs), plus 270 unrelated ones. The topic stems sit in 10% of the
+// sentences, which the common-stem filter still allows.
+const RETENTION_SPEC = [
+  ...Array.from({ length: 30 }, (_, index) => `The reporting archive SHALL retain audit logs for ${index + 1} days.`),
+  ...Array.from({ length: 270 }, (_, index) => `The ${fillerWord(index)} SHALL ${fillerWord(index + 1000)}.`),
+].join("\n\n");
 
 describe("nliCandidatePairs", () => {
   it("finds requirement pairs in the payments fixture, each across two different paragraphs", () => {
@@ -22,6 +33,11 @@ describe("nliCandidatePairs", () => {
       expect(pair.premise.text).toMatch(/\b(SHALL|MUST|SHOULD|MAY|MUST NOT|SHALL NOT)\b/);
       expect(pair.hypothesis.text).toMatch(/\b(SHALL|MUST|SHOULD|MAY|MUST NOT|SHALL NOT)\b/);
     }
+  });
+
+  it("does not pair sentences on a word that most requirements share", () => {
+    const spec = Array.from({ length: 20 }, (_, index) => `THE SYSTEM SHALL ${fillerWord(index)} the ledger.`).join("\n\n");
+    expect(nliCandidatePairs(parseDocument(`# Spec\n\n${spec}\n`))).toEqual([]);
   });
 
   it("returns the same pairs in the same order on every call", () => {

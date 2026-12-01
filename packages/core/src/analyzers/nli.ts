@@ -8,6 +8,10 @@ import { subjectStems } from "./contradiction.js";
 export const NLI_MAX_PAIRS = 200;
 /** A pair is reported when the model's contradiction probability is at least this value. */
 export const NLI_CONTRADICTION_THRESHOLD = 0.8;
+/** Two sentences pair only when they share at least this many topic stems. One shared word was too noisy. */
+const NLI_MIN_SHARED_STEMS = 2;
+/** Stems in more than this share of the requirement sentences are too common to pair on. */
+const NLI_COMMON_STEM_SHARE = 0.1;
 const SNIPPET_CHARS = 100;
 
 /**
@@ -20,7 +24,13 @@ export function nliCandidatePairs(tree: DocumentTree, scope: ReadonlySet<string>
   const sentences = bodySections(tree)
     .flatMap((section) => section.sentences)
     .filter((sentence) => sentence.modals.length > 0);
-  const stems = sentences.map((sentence) => new Set(subjectStems(sentence.text)));
+  const allStems = sentences.map((sentence) => subjectStems(sentence.text));
+  // A stem found in many requirement sentences ("system" in EARS specs) says nothing about the topic, so it
+  // does not pair sentences. The limit is 10% of the sentences, and never below 2.
+  const frequency = new Map<string, number>();
+  for (const list of allStems) for (const stem of list) frequency.set(stem, (frequency.get(stem) ?? 0) + 1);
+  const common = Math.max(2, Math.floor(sentences.length * NLI_COMMON_STEM_SHARE));
+  const stems = allStems.map((list) => new Set(list.filter((stem) => (frequency.get(stem) ?? 0) <= common)));
   const inScope = (index: number): boolean =>
     scope === null || scope.has(tree.indexByCoord[sentences[index]?.coordinate ?? ""] ?? "");
 
@@ -33,7 +43,7 @@ export function nliCandidatePairs(tree: DocumentTree, scope: ReadonlySet<string>
       if (scope !== null && !inScope(first) && !inScope(second)) continue;
       const stemsB = stems[second];
       const shared = [...(stems[first] ?? [])].filter((stem) => stemsB?.has(stem)).length;
-      if (shared > 0) ranked.push({ first, second, shared });
+      if (shared >= NLI_MIN_SHARED_STEMS) ranked.push({ first, second, shared });
     }
   }
 

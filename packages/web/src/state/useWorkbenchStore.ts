@@ -928,7 +928,14 @@ function setThemeCommand(arg: string): void {
 async function runNliCommand(): Promise<void> {
   const tree = state.wb.history.present;
   const pairs = nliCandidatePairs(tree, auditScope(tree, state.wb.selectedNodeIds));
-  const firstUse = pairs.length > 0 && !isNliReady();
+  if (pairs.length > 0 && !isNliReady()) {
+    appendLog(
+      stamp({
+        title: "AI.Nli",
+        body: `Downloading the NLI model from Hugging Face to score ${pairs.length} candidate pairs. The browser caches it for the next run.`,
+      }),
+    );
+  }
   const result = await scoreNliPairs(
     pairs.map((pair) => ({ premise: pair.premise.text, hypothesis: pair.hypothesis.text })),
   );
@@ -936,10 +943,7 @@ async function runNliCommand(): Promise<void> {
     appendLog(stamp({ title: "AI.Nli", body: `Advisory note. ${result.reason}` }));
     return;
   }
-  const note = firstUse
-    ? "First run downloads the model files from Hugging Face. The browser caches them.\n\n"
-    : "";
-  appendLog(stamp({ title: "AI.Nli", body: note + renderNliReport(pairs, result.scores) }));
+  appendLog(stamp({ title: "AI.Nli", body: renderNliReport(pairs, result.scores) }));
 }
 
 /** Adds the advisory review after a Spec.Audit run. The deterministic flags are already in the log. */
