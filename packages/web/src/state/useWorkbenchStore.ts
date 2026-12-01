@@ -5,12 +5,15 @@ import {
   COMMENT_MAX_CHARS,
   COORDINATE_PATTERN,
   applyFlags,
+  auditScope,
   commit,
   computeAuditFlags,
   coordinatesMentioned,
   createWorkbenchState,
   flattenNodes,
+  nliCandidatePairs,
   parseDocument,
+  renderNliReport,
   buildAuditedExport,
   buildReviewExport,
   compareDocuments,
@@ -27,7 +30,14 @@ import {
   type WorkbenchState,
 } from "@augeron/core";
 import { FIXTURES, isFixtureName } from "../fixtures";
-import { isLlmConfigured, llmEndpoint, reviewAudit, setLlmKey } from "../adapters/optionalLlmAdapter";
+import {
+  isLlmConfigured,
+  isNliReady,
+  llmEndpoint,
+  reviewAudit,
+  scoreNliPairs,
+  setLlmKey,
+} from "../adapters/optionalLlmAdapter";
 import { THEMES, applyTheme, isThemeName, savedTheme, type ThemeName } from "../theme";
 import { playCue, setAudioEnabled, type Cue } from "../audio/soundscape";
 import { idbGet, idbSet } from "./idbStore";
@@ -46,6 +56,7 @@ const WEB_ONLY_TOKENS = [
   "Doc.Open",
   "Doc.Compare",
   "AI.Config",
+  "AI.Nli",
   "Edit.Source",
   "Edit.Done",
   "View.Theme",
@@ -910,6 +921,27 @@ function setThemeCommand(arg: string): void {
   appendLog(stamp({ title, body: `Theme: ${arg}. Saved for your next visit.` }));
 }
 
+/**
+ * AI.Nli: scores the candidate pairs that core picks with the in-browser NLI model, then logs the advisory list. The
+ * first run downloads the model, and the log says so. The document and its flags do not change.
+ */
+async function runNliCommand(): Promise<void> {
+  const tree = state.wb.history.present;
+  const pairs = nliCandidatePairs(tree, auditScope(tree, state.wb.selectedNodeIds));
+  const firstUse = pairs.length > 0 && !isNliReady();
+  const result = await scoreNliPairs(
+    pairs.map((pair) => ({ premise: pair.premise.text, hypothesis: pair.hypothesis.text })),
+  );
+  if (!result.ok) {
+    appendLog(stamp({ title: "AI.Nli", body: `Advisory note. ${result.reason}` }));
+    return;
+  }
+  const note = firstUse
+    ? "First run downloads about 100 MB of model files from Hugging Face. The browser caches them.\n\n"
+    : "";
+  appendLog(stamp({ title: "AI.Nli", body: note + renderNliReport(pairs, result.scores) }));
+}
+
 /** Adds the advisory review after a Spec.Audit run. The deterministic flags are already in the log. */
 async function appendAiReview(markdown: string, report: string): Promise<void> {
   const result = await reviewAudit(markdown, report);
@@ -960,6 +992,7 @@ export function dispatchLine(line: string, options: { commandId?: string; source
     appendLog({ title: "AI.Config", body: "", error: "AI.Config cannot run in a pipeline. Put it on its own line." });
     return Promise.resolve();
   }
+  if (trimmed === "AI.Nli") return enqueue("AI.Nli", () => runNliCommand());
   if (trimmed === "Audio.On" || trimmed === "Audio.Off") {
     const on = trimmed === "Audio.On";
     return enqueue(trimmed, () => setAudioCommand(on));

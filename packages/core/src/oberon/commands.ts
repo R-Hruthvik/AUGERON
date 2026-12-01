@@ -197,7 +197,7 @@ export const specLedger: CommandHandler = (ctx, arg) => {
  * The nodes an audit covers: the selected nodes, and every node under a selected heading. Null when nothing is
  * selected, which means the whole document. A selected paragraph has no children, so it covers only itself.
  */
-function auditScope(tree: DocumentTree, selectedNodeIds: readonly string[]): ReadonlySet<string> | null {
+export function auditScope(tree: DocumentTree, selectedNodeIds: readonly string[]): ReadonlySet<string> | null {
   if (selectedNodeIds.length === 0) return null;
   const selected = new Set(selectedNodeIds);
   const scope = new Set<string>();

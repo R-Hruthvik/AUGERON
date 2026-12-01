@@ -14,6 +14,7 @@ export const BROWSER_TOKENS: readonly { token: string; mutatesTree: boolean }[] 
   { token: "Edit.Source", mutatesTree: false },
   { token: "Edit.Done", mutatesTree: true },
   { token: "AI.Config", mutatesTree: false },
+  { token: "AI.Nli", mutatesTree: false },
   { token: "View.Theme", mutatesTree: false },
   { token: "Audio.On", mutatesTree: false },
   { token: "Audio.Off", mutatesTree: false },
