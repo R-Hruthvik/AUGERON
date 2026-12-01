@@ -107,6 +107,21 @@ function contentWindow(segment: string, fromEnd: boolean): string[] {
   return fromEnd ? out.reverse() : out;
 }
 
+/**
+ * The subject and key-noun stems of a sentence, sorted and without repeats. Stop words, boundary words, unit
+ * words, and generic objects are left out, so the same stems pair sentences that talk about the same thing.
+ */
+export function subjectStems(sentence: string): string[] {
+  const out = new Set<string>();
+  for (const raw of words(sentence)) {
+    const word = raw.toLowerCase();
+    if (word.length < 3 || GENERIC_OBJECTS.has(word)) continue;
+    if (STOP.has(word) || BOUNDARY.has(word) || UNIT_WORDS.has(word)) continue;
+    out.add(stem(word));
+  }
+  return [...out].sort();
+}
+
 /** Two subjects agree when their heads match and their qualifiers share a word, or one side has none. */
 function sameSubject(headA: string, qualsA: readonly string[], headB: string, qualsB: readonly string[]): boolean {
   if (headA !== headB) return false;

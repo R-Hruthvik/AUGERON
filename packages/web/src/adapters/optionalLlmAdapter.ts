@@ -108,3 +108,91 @@ export async function reviewAudit(markdown: string, deterministicReport: string)
     return { ok: false, reason: "Request failed or timed out. Deterministic analyzers only." };
   }
 }
+
+// In-browser NLI pass for AI.Nli. It scores only the pairs that @augeron/core chose, and it never changes a flag.
+// The package is imported with import() inside loadNliScorer, so the main bundle stays small until AI.Nli runs.
+
+const NLI_MODEL_ID = "Xenova/nli-deberta-v3-xsmall";
+const NLI_TIMEOUT_MS = 180_000;
+
+/** Returns the contradiction probability (0 to 1) for one premise and hypothesis pair. */
+export type NliScorer = (premise: string, hypothesis: string) => Promise<number>;
+
+export type NliRun =
+  | { readonly ok: true; readonly scores: number[] }
+  | { readonly ok: false; readonly reason: string };
+
+let nliScorer: NliScorer | null = null;
+
+/** Sets the scorer, or clears it with null. A test passes a fake scorer here, so no model downloads. */
+export function setNliScorer(scorer: NliScorer | null): void {
+  nliScorer = scorer;
+}
+
+/** True once a scorer is ready in this page, so the next run needs no download. */
+export function isNliReady(): boolean {
+  return nliScorer !== null;
+}
+
+/**
+ * The output index of the label named "contradiction" (any letter case) in the model config's id2label map.
+ * Throws when the map has no such label, so the run fails with a reason instead of scoring the wrong class.
+ */
+function contradictionIndex(config: unknown): number {
+  if (typeof config !== "object" || config === null || !("id2label" in config)) {
+    throw new Error("model config has no id2label");
+  }
+  const labels: unknown = config.id2label;
+  if (typeof labels !== "object" || labels === null) throw new Error("model config has no id2label");
+  const hit = Object.entries(labels).find(([, label]) => typeof label === "string" && label.toLowerCase() === "contradiction");
+  if (!hit) throw new Error("model has no contradiction label");
+  const index = Number(hit[0]);
+  if (!Number.isInteger(index) || index < 0) throw new Error("bad contradiction index");
+  return index;
+}
+
+async function loadNliScorer(): Promise<NliScorer> {
+  const { AutoTokenizer, AutoModelForSequenceClassification } = await import("@huggingface/transformers");
+  const tokenizer = await AutoTokenizer.from_pretrained(NLI_MODEL_ID);
+  // q8 is the quantized ONNX file. The browser caches it after the first download.
+  const model = await AutoModelForSequenceClassification.from_pretrained(NLI_MODEL_ID, { dtype: "q8" });
+  const contradiction = contradictionIndex(model.config);
+  return async (premise, hypothesis) => {
+    // The text-classification pipeline takes one string per item, so the pair is encoded here.
+    const { logits } = await model(tokenizer(premise, { text_pair: hypothesis, truncation: true }));
+    const values = Array.from(logits.data as ArrayLike<number>);
+    const top = Math.max(...values);
+    const exps = values.map((value) => Math.exp(value - top));
+    return (exps[contradiction] ?? 0) / exps.reduce((sum, value) => sum + value, 0);
+  };
+}
+
+/**
+ * Scores each pair for contradiction, in the same order as `pairs`. Never throws. Offline, a failed import or
+ * download, and a run past the timeout each return a reason string. The model loads on the first call, and
+ * the caller runs AI.Nli through the command queue, so two loads never overlap.
+ */
+export async function scoreNliPairs(pairs: readonly { premise: string; hypothesis: string }[]): Promise<NliRun> {
+  if (pairs.length === 0) return { ok: true, scores: [] };
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return { ok: false, reason: "Offline. The NLI model is not available. Deterministic analyzers only." };
+  }
+  const work = async (): Promise<NliRun> => {
+    const scorer = nliScorer ?? (nliScorer = await loadNliScorer());
+    const scores: number[] = [];
+    for (const pair of pairs) scores.push(await scorer(pair.premise, pair.hypothesis));
+    return { ok: true, scores };
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<NliRun>((resolve) => {
+    timer = setTimeout(() => resolve({ ok: false, reason: "The NLI model timed out. Deterministic analyzers only." }), NLI_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([work(), late]);
+  } catch {
+    // The message is fixed, so no internal error text reaches the log.
+    return { ok: false, reason: "The NLI model could not be loaded or run. Deterministic analyzers only." };
+  } finally {
+    clearTimeout(timer);
+  }
+}

@@ -362,3 +362,18 @@ export type AuditConfig = {
   /** Severity per flag type, for the CLI and VS Code. */
   severity?: Partial<Record<FlagType, AuditSeverity>>;
 };
+
+/** One sentence in an NLI candidate pair: its § address and its text, with whitespace collapsed. */
+export interface NliSentence {
+  coordinate: string;
+  text: string;
+}
+
+/**
+ * Two requirement sentences from different nodes that share a subject or key noun. The optional NLI pass reads
+ * `premise` first, then scores whether it contradicts `hypothesis`. The premise is the earlier sentence in document order.
+ */
+export interface NliCandidatePair {
+  premise: NliSentence;
+  hypothesis: NliSentence;
+}
