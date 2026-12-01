@@ -102,9 +102,16 @@ function isFixedAdjectivePhrase(word: string, after: string): boolean {
 }
 
 /**
+ * "by" phrases that name a means or a rule, not an actor: "by default", "by design", and so on. A sentence that only
+ * has one of these after the participle is still passive.
+ */
+const NON_ACTOR_BY = /\bby\s+(?:default|design|convention|contract|policy|hand)\b/g;
+
+/**
  * INCOSE R2 messages for one sentence. A modal, "be", and a past participle name no actor, so the sentence is flagged.
- * It is not flagged when "by <word>" follows the participle anywhere later in the sentence, because that names the
- * actor. This is a heuristic with lower precision (Femmer et al. 2017), so the README says how to suppress it.
+ * It is not flagged when a "by" phrase follows the participle anywhere later in the sentence and names an actor, such
+ * as "by the gateway" or "by [the vault](docs/vault.md)". This is a heuristic with lower precision (Femmer et al.
+ * 2017), so the README says how to suppress it.
  */
 function passiveMessages(sentence: string): string[] {
   const messages: string[] = [];
@@ -112,7 +119,7 @@ function passiveMessages(sentence: string): string[] {
     const word = match[1] ?? "";
     const after = sentence.slice((match.index ?? 0) + match[0].length);
     if (!isParticiple(word) || isFixedAdjectivePhrase(word, after)) continue;
-    if (/\bby\s+[^\s.,;:!?]/.test(after)) continue;
+    if (/\bby\s+[^\s.,;:!?]/.test(after.replace(NON_ACTOR_BY, " "))) continue;
     messages.push(`INCOSE R2 passive "be ${word.toLowerCase()}": name who acts.`);
   }
   return messages;

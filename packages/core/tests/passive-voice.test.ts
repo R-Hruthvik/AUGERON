@@ -33,6 +33,19 @@ describe("INCOSE R2 passive voice with no actor", () => {
     expect(passiveOf("Expired sessions SHALL be terminated after 30 minutes by the gateway.")).toEqual([]);
   });
 
+  it("does not flag a by-phrase that starts with a bracketed link, as an actor", () => {
+    expect(passiveOf("Keys SHALL be rotated by [Conformance Tests](docs/tests.md).")).toEqual([]);
+  });
+
+  it.each(["default", "design", "convention", "contract", "policy", "hand"])(
+    'still flags when "by %s" follows the participle, because it names no actor',
+    (word) => {
+      expect(passiveOf(`Sessions SHALL be terminated by ${word}.`)).toEqual([
+        'INCOSE R2 passive "be terminated": name who acts.',
+      ]);
+    },
+  );
+
   it('does not flag "be able"', () => {
     expect(passiveOf("The client SHALL be able to retry.")).toEqual([]);
   });
