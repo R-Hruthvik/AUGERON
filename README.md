@@ -8,6 +8,7 @@ It borrows two interaction ideas from computing history:
 - **Wirth's Oberon System (1987)** inspired the command model. There are no menus and no modal dialogs. Any `Module.Action` token that names a registered command is a live command.
 
 Every core command runs offline with deterministic analyzers. An optional OpenAI-compatible key, entered with `AI.Config(key)`, adds an advisory review after `Spec.Audit`. The review never changes the flags.
+An optional in-browser NLI pass, `AI.Nli`, is opt-in: the first run downloads the `Xenova/nli-deberta-v3-xsmall` model from Hugging Face, then it runs locally in the browser and is advisory only.
 
 ## Quickstart
 
@@ -83,6 +84,7 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 | `Tool.Check` | No | Web only. Checks every line of System.Tool. Each token and `->` pipeline must parse and name a known command. Gives the line number of each problem, and for each line what it reads and whether it changes the tree. |
 | `System.History` | No | Web only. Lists the core commands that ran this session. The browser also appends them to System.Tool under `# HISTORY`, where each line runs again on a click. Only the pad changes. |
 | `AI.Config(key)` | No | Web only. Turns on the advisory AI review for this session. `AI.Config()` turns it off. |
+| `AI.Nli` | No | Web only. Opt-in. Scores candidate contradiction pairs with a local NLI model. The first run downloads the model from Hugging Face. The log lists likely contradictions as advisory only. Flags, text, and history never change. |
 | `Audio.On` / `Audio.Off` | No | Web only. Turns the soundscape on or off. |
 | `System.Veil` | No | Web only. Brings back the entry page. |
 | `Exhume.Workbench` | No | Web only. Closes the entry page and opens the workbench. |
