@@ -198,6 +198,7 @@ augeron check --fail-on BROKEN_REF,CONTRADICTION specs/
 - `--output <file>` writes the report to a file instead of stdout.
 - `--fail-on <list>` takes comma-separated flag types, or `any` (the default). Only findings of those types set exit code 1. The report still lists every finding.
 - `-q`, `--quiet` prints nothing in text format when there are no findings.
+- `--config <file>` reads rule settings from a JSON file. Without it, `.augeron.json` in the working directory is used when it exists. See [Configuration](#configuration).
 
 A directory is searched recursively for `*.md` and `*.markdown` files. `node_modules` and directories whose names start with `.` are skipped. Each file must be UTF-8 and at most 204,800 bytes.
 
@@ -211,9 +212,47 @@ SARIF format prints a SARIF 2.1.0 log with one run. `CONTRADICTION` and `BROKEN_
 | --- | --- |
 | `0` | No failing findings. |
 | `1` | At least one finding has a type named by `--fail-on`. |
-| `2` | Usage error, or a file that cannot be read, is not UTF-8, or is over 204,800 bytes. |
+| `2` | Usage error, an invalid config file, or a file that cannot be read, is not UTF-8, or is over 204,800 bytes. |
 
 A file that fails with exit code 2 does not stop the run, so the other files are still checked and reported. Exit code 2 takes priority over exit code 1.
+
+### Configuration
+
+`augeron check` reads rule settings from a JSON file named by `--config`, or from `.augeron.json` in the working directory. Without either, every rule runs with its default settings and the output does not change. The VS Code extension reads the same keys from `.augeron.json` at the root of each workspace folder.
+
+```json
+{
+  "disable": ["UNVERIFIED_CLAIM"],
+  "disableRules": ["INCOSE R24", "RFC 8174"],
+  "glossary": ["PSIRT", "as needed"],
+  "severity": { "AMBIGUOUS_TERM": "info", "BROKEN_REF": "error" }
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `disable` | Flag types to drop from every document. Names: `UNVERIFIED_CLAIM`, `CONTRADICTION`, `AMBIGUOUS_TERM`, `REQUIREMENT_SMELL`, `BROKEN_REF`. |
+| `disableRules` | Rule prefixes of `REQUIREMENT_SMELL` findings to drop. A prefix matches only up to a word boundary, so `INCOSE R4` does not match `INCOSE R40`. See the table below. |
+| `glossary` | Terms that count as defined. Matching ignores case and runs on whole words. A glossary term gets no `INCOSE R37` flag (undefined acronym) and no `AMBIGUOUS_TERM` flag. |
+| `severity` | Level for each flag type: `error`, `warning`, or `info`. It sets the text report label and the SARIF `level`, where `info` becomes `note`. |
+
+Unknown keys, a value of the wrong type, and an unknown flag type or severity name are errors. Each error prints to stderr as `<file>: <message>`, and the run exits with code 2. Settings are checked before any input file is read.
+
+Disabled findings are left out of the report, the file score, and the `--fail-on` count. Without a `severity` entry, contradictions and broken references are `error` and every other type is `warning`.
+
+| `disableRules` prefix | Rule |
+| --- | --- |
+| `Placeholder` | Placeholder words: TBD, TBC, TBR, TBS. |
+| `INCOSE R8` | Escape clauses: where applicable, as necessary, if practicable. |
+| `INCOSE R9` | Open-ended clauses: etc., and so on, including but not limited to. |
+| `INCOSE R17/R19` | The "and/or" combinator. |
+| `INCOSE R18` | Compound requirement: two SHALL or MUST in one sentence. |
+| `INCOSE R24` | Pronoun as subject: It, They, This, and so on. |
+| `INCOSE R26` | Absolutes: always, never, every time, at all times, 100%. |
+| `INCOSE R30` | Duplicate requirement. |
+| `INCOSE R37` | Undefined acronym. |
+| `INCOSE R40` | Bound number with no unit. |
+| `RFC 8174` | Requirement keyword in the wrong case, when the document cites BCP 14. |
 
 ### Comparing two versions
 

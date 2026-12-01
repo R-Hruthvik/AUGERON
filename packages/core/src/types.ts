@@ -344,3 +344,21 @@ export interface DocumentComparison {
   /** scoreDocument of the after version. */
   afterScore: number;
 }
+
+/** Severity names for a flag. Front ends map them to their own levels. Core carries them and does not read them. */
+export type AuditSeverity = "error" | "warning" | "info";
+
+/**
+ * Rule settings from an .augeron.json file. parseAuditConfig in analyzers/auditConfig.ts validates an untrusted object
+ * into this shape. computeAuditFlags applies disable, disableRules, and glossary. severity is for front ends.
+ */
+export type AuditConfig = {
+  /** Flag types to drop from every node. */
+  disable?: FlagType[];
+  /** Prefixes of REQUIREMENT_SMELL messages to drop, such as "INCOSE R24" or "RFC 8174". */
+  disableRules?: string[];
+  /** Terms treated as defined: no INCOSE R37 flag for the acronym, and no AMBIGUOUS_TERM flag for the term. Case-insensitive. */
+  glossary?: string[];
+  /** Severity per flag type, for the CLI and VS Code. */
+  severity?: Partial<Record<FlagType, AuditSeverity>>;
+};

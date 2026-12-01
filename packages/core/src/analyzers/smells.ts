@@ -6,6 +6,21 @@
 import type { DocNode, NodeFlag } from "../types.js";
 import { splitSentences } from "../ast/classifier.js";
 import { proseForAudit, visibleText } from "../ast/markdown.js";
+import { normalizeTerm } from "./auditConfig.js";
+
+// Rule prefixes for `disableRules` in .augeron.json. Every REQUIREMENT_SMELL message starts with one of these, and a
+// prefix matches only when the next character is not a letter or digit (see messageHasRule in auditConfig.ts).
+//   "Placeholder"        NASA ARM placeholders: TBD, TBC, TBR, TBS
+//   "INCOSE R8"          escape clauses: where applicable, as necessary, if practicable
+//   "INCOSE R9"          open-ended clauses: etc., and so on, including but not limited to, and the like
+//   "INCOSE R17/R19"     and/or combinator
+//   "INCOSE R18"         compound requirement: two SHALL or MUST in one sentence
+//   "INCOSE R24"         pronoun subject: It, They, This, That, These, Those
+//   "INCOSE R26"         absolutes: always, never, every time, at all times, 100%
+//   "INCOSE R30"         duplicate requirement, and the notice when the list is capped
+//   "INCOSE R37"         undefined acronym, and the notice when the list is capped
+//   "INCOSE R40"         bound number with no unit
+//   "RFC 8174"           keyword case, when the document quotes BCP 14, RFC 2119, or RFC 8174
 
 /**
  * A requirement sentence has one of these modal keywords. SHALL, SHOULD, MAY, WILL, REQUIRED, and MUST count in
@@ -436,9 +451,13 @@ function definedAcronyms(nodes: readonly DocNode[]): Set<string> {
  * INCOSE R37 undefined acronyms. An all-caps token in a modal sentence that no visible text defines gets one flag,
  * on the first sentence that uses it. Definitions are read from the whole document, so a term defined after its
  * first use still counts. Code, comments, URLs, and headings are not used as usages, as proseForAudit removes them.
- * After MAX_ACRONYM_FLAGS flags, one notice flag replaces the rest. Returns one entry per node.
+ * After MAX_ACRONYM_FLAGS flags, one notice flag replaces the rest. A term in `glossary` (normalized with normalizeTerm)
+ * counts as defined. Returns one entry per node.
  */
-export function undefinedAcronymFlags(nodes: readonly DocNode[]): Map<string, NodeFlag[]> {
+export function undefinedAcronymFlags(
+  nodes: readonly DocNode[],
+  glossary: ReadonlySet<string> = new Set<string>(),
+): Map<string, NodeFlag[]> {
   const defined = definedAcronyms(nodes);
   const seen = new Set<string>();
   const out = new Map<string, NodeFlag[]>();
@@ -449,7 +468,9 @@ export function undefinedAcronymFlags(nodes: readonly DocNode[]): Map<string, No
     for (const sentence of splitSentences(proseForAudit(node.rawText))) {
       if (!MODAL_KEYWORD.test(sentence)) continue;
       for (const acronym of acronymTokensIn(sentence)) {
-        if (seen.has(acronym) || defined.has(acronym) || isExemptAcronym(acronym)) continue;
+        if (seen.has(acronym) || defined.has(acronym) || glossary.has(normalizeTerm(acronym)) || isExemptAcronym(acronym)) {
+          continue;
+        }
         seen.add(acronym);
         if (listed < MAX_ACRONYM_FLAGS) {
           listed += 1;

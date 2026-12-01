@@ -1,7 +1,8 @@
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { extname, join, relative, resolve, sep } from "node:path";
 import { parseArgs, TextDecoder } from "node:util";
-import { computeAuditFlags, flattenNodes, parseDocument, scoreDocument, type FlagType } from "@augeron/core";
+import { computeAuditFlags, flattenNodes, parseDocument, scoreDocument, type AuditConfig, type FlagType } from "@augeron/core";
+import { loadAuditConfig } from "./config.js";
 import {
   FLAG_TYPES,
   formatJson,
@@ -37,6 +38,8 @@ recursively for *.md and *.markdown files. node_modules and dot-directories are 
 Options:
   --format <text|json|sarif>  Output format (default: text).
   --output <file>             Write the report to a file instead of stdout.
+  --config <file>             Rule config as JSON. Without this option, .augeron.json in the working
+                              directory is used when it exists. See the README for the keys.
   --fail-on <list>            Comma-separated flag types that make the exit code 1, or "any".
                               Types: ${FLAG_TYPES.join(", ")}.
                               The default is "any".
@@ -46,12 +49,14 @@ Options:
 Exit codes:
   0  No failing findings.
   1  At least one failing finding.
-  2  Usage error, or a file that cannot be read as UTF-8 or is over ${MAX_FILE_BYTES} bytes.
+  2  Usage error, an invalid config file, or a file that cannot be read as UTF-8 or is over ${MAX_FILE_BYTES} bytes.
 `;
 
 export interface CheckOptions {
   format: OutputFormat;
   output?: string;
+  /** Path of the rule config. When absent, .augeron.json in the working directory is used if it exists. */
+  config?: string;
   failOn: FailOn;
   quiet: boolean;
   inputs: readonly string[];
@@ -126,6 +131,7 @@ function parseFlags(args: readonly string[]) {
       options: {
         format: { type: "string" },
         output: { type: "string" },
+        config: { type: "string" },
         "fail-on": { type: "string" },
         quiet: { type: "boolean", short: "q" },
         help: { type: "boolean", short: "h" },
@@ -161,6 +167,7 @@ export function parseArgv(argv: readonly string[]): ParsedArgv {
     return { kind: "usage", message: `--format must be one of: ${FORMATS.join(", ")}. Got "${format}".` };
   }
   if (values.output === "") return { kind: "usage", message: "--output needs a file name." };
+  if (values.config === "") return { kind: "usage", message: "--config needs a file name." };
 
   let failOn: FailOn = "any";
   if (values["fail-on"] !== undefined) {
@@ -176,6 +183,7 @@ export function parseArgv(argv: readonly string[]): ParsedArgv {
     options: {
       format,
       ...(values.output !== undefined ? { output: values.output } : {}),
+      ...(values.config !== undefined ? { config: values.config } : {}),
       failOn,
       quiet: values.quiet === true,
       inputs: positionals,
@@ -249,11 +257,12 @@ export interface MarkdownCheck {
 
 /**
  * Parses the Markdown and returns every finding from the full audit, with the document's quality score. Pure: it
- * does no I/O. Findings come back in document order. The formatters sort them again.
+ * does no I/O. Findings come back in document order. The formatters sort them again. `config` is applied the same way
+ * computeAuditFlags applies it, so a disabled type is absent from the findings and from the score.
  */
-export function checkMarkdown(markdown: string): MarkdownCheck {
+export function checkMarkdown(markdown: string, config?: AuditConfig): MarkdownCheck {
   const tree = parseDocument(markdown);
-  const flagsById = computeAuditFlags(tree);
+  const flagsById = computeAuditFlags(tree, config);
   const score = scoreDocument(tree, flagsById).score;
   const findings: Finding[] = [];
   for (const node of flattenNodes(tree)) {
@@ -300,7 +309,7 @@ export async function readSource(absolute: string): Promise<ReadResult> {
 }
 
 /** Discovers, reads, and audits every file. A file that fails to read goes into `errors`, and the rest still run. */
-export async function checkFiles(inputs: readonly string[], cwd: string): Promise<CheckRun> {
+export async function checkFiles(inputs: readonly string[], cwd: string, config?: AuditConfig): Promise<CheckRun> {
   const discovery = await discoverFiles(inputs, cwd);
   const files: FileReport[] = [];
   const errors: ToolError[] = [...discovery.errors];
@@ -311,7 +320,7 @@ export async function checkFiles(inputs: readonly string[], cwd: string): Promis
       errors.push({ path: shown, message: source.message });
       continue;
     }
-    const checked = checkMarkdown(source.text);
+    const checked = checkMarkdown(source.text, config);
     files.push({ path: shown, score: checked.score, findings: checked.findings });
   }
   return { files, errors };
@@ -344,19 +353,28 @@ export async function runCheck(argv: readonly string[], cwd: string, io: CheckIO
   }
 
   const { options } = parsed;
-  const run = await checkFiles(options.inputs, cwd);
+  const loaded = await loadAuditConfig(options.config, cwd);
+  if (!loaded.ok) {
+    for (const message of loaded.messages) {
+      io.stderr(`augeron: ${message}\n`);
+    }
+    return EXIT_ERROR;
+  }
+
+  const run = await checkFiles(options.inputs, cwd, loaded.config);
   for (const error of run.errors) {
     io.stderr(`augeron: ${error.path}: ${error.message}\n`);
   }
 
   const totalFindings = run.files.reduce((sum, file) => sum + file.findings.length, 0);
+  const severity = loaded.config?.severity;
   let report: string;
   if (options.format === "json") {
     report = formatJson(run.files);
   } else if (options.format === "sarif") {
-    report = formatSarif(run.files);
+    report = formatSarif(run.files, severity);
   } else {
-    report = options.quiet && totalFindings === 0 ? "" : formatText(run.files);
+    report = options.quiet && totalFindings === 0 ? "" : formatText(run.files, severity);
   }
 
   let code = EXIT_CLEAN;
