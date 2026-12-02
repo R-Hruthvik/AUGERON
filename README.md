@@ -13,7 +13,7 @@ An optional in-browser NLI pass, `AI.Nli`, is opt-in: the first run downloads th
 ## Quickstart
 
 ```bash
-npm install
+npm ci
 npm run dev        # builds core, then starts the workbench at http://127.0.0.1:5173
 npm test           # core unit and property tests, then mcp-server tool tests
 npm run test:pbt   # the fast-check property suite in core (INV-1 to INV-5, plus two more)
@@ -21,11 +21,15 @@ npm run build      # core, cli, web, mcp-server, and the VS Code extension bundl
 npm run start:mcp  # stdio MCP server (run npm run build first)
 ```
 
+Use `npm ci` on a clone. It installs the exact versions in the tracked `package-lock.json`. Run `npm install` only after you add or change a dependency in a `package.json`.
+
 `npm test` runs the `test` script of each workspace that has one: `packages/core` (vitest unit tests and fast-check property tests), `packages/cli` (vitest tests for `augeron check`), `packages/mcp-server` (vitest tests for the MCP tool logic), and `packages/vscode` (vitest tests for the diagnostic mapping, with no VS Code runtime). `packages/web` has no test script. The repository declares no `engines` field. CI runs on Node.js 22.
 
-At commit `7ab8210`, `npm test` runs 212 core tests in 21 files, including the 7 property tests, and 35 mcp-server tests in one file. The fonts, IBM Plex Mono and IBM Plex Serif, are bundled from the `@fontsource` npm packages, so the app does not request fonts from Google.
+At commit `e269780`, `npm test` runs 626 core tests in 45 files, 77 cli tests in 4 files, 107 mcp-server tests in 4 files, and 26 vscode tests in 2 files. `npm --workspace=packages/core run test:pbt` runs the 8 tests in the property suite. The fonts, IBM Plex Mono and IBM Plex Serif, are bundled from the `@fontsource` npm packages, so the app does not request fonts from Google.
 
 ## View codes
+
+A `§` coordinate comes from position, not from numbers typed in heading text. The first top-level heading is `§1`, and its child headings count from 1 under it. So in `# Title`, then `## 1. Intro`, then `## 2. Performance`, Title is `§1`, Intro is `§1.1`, and Performance is `§1.2`. Body paragraphs add a letter, so the first paragraph under Performance is `§1.2a`. `augeron check` prints these coordinates.
 
 Press a key with the Document Track focused. The keys are off while you type in System.Tool.
 
@@ -255,7 +259,7 @@ To run the deterministic check from a Task Runner spec, put `node /absolute/path
 
 ## CLI
 
-`augeron check` runs the same deterministic audit as the workbench over Markdown files, and prints the findings. It makes no network calls and needs no API key. Build first with `npm run build`, then run `node packages/cli/dist/index.js`, or `npx augeron` from the repo root after `npm install`.
+`augeron check` runs the same deterministic audit as the workbench over Markdown files, and prints the findings. It makes no network calls and needs no API key. Build first with `npm run build`, then run `node packages/cli/dist/index.js`, or `npx augeron` from the repo root after `npm ci`.
 
 ```bash
 augeron check docs/                              # every .md and .markdown file under docs/
@@ -312,6 +316,7 @@ Disabled findings are left out of the report, the file score, and the `--fail-on
 | `disableRules` prefix | Rule |
 | --- | --- |
 | `Placeholder` | Placeholder words: TBD, TBC, TBR, TBS. |
+| `INCOSE R2` | Passive voice with no actor: SHALL or MUST, then `be` and a past participle. |
 | `INCOSE R8` | Escape clauses: where applicable, as necessary, if practicable. |
 | `INCOSE R9` | Open-ended clauses: etc., and so on, including but not limited to. |
 | `INCOSE R17/R19` | The "and/or" combinator. |
@@ -344,7 +349,7 @@ Paragraphs are matched by their text first, so inserting a paragraph does not ma
 To build and install the extension:
 
 ```bash
-npm install
+npm ci
 npm run build                       # also bundles packages/vscode/dist/extension.cjs
 cd packages/vscode
 npx --yes @vscode/vsce@latest package --no-dependencies --allow-missing-repository
@@ -392,7 +397,7 @@ The first `npx` run downloads `@vscode/vsce` from npm. The `.vsix` is gitignored
 
 ## Built with Kiro
 
-This project was built with Kiro as a spec-driven workflow. The repository keeps its Kiro artifacts at the root, on purpose.
+This project was built with Kiro as a spec-driven workflow. The repository keeps its Kiro artifacts at the root, on purpose. [KIRO_USAGE.md](./KIRO_USAGE.md) maps each Kiro feature to its files and records the hook runs, preflight runs, and MCP calls, with the evidence for each.
 
 - **`.kiro/specs/augeron-workbench/`:** `requirements.md`, `design.md`, `tasks.md` (the phase checklist), and `ui-design.md` (the drafting-sheet design system and its three themes).
 - **`.kiro/steering/`:** `product.md` (zero-menu UX and scope), `architecture.md` (package boundaries and the deterministic-fallback rule), and `oberon-nls-grammar.md` (the `§` coordinate and command token grammar).
