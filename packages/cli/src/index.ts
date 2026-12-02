@@ -7,6 +7,12 @@ import process from "node:process";
 import { runCheck } from "./check.js";
 import { runDiff } from "./diff.js";
 
+// The reader can close the pipe early, as `augeron check ... | head -c 0` does. Node then emits EPIPE on stdout.
+// The report has nowhere to go, so the run ends quietly with the exit code it computed. Other errors still fail.
+process.stdout.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code !== "EPIPE") throw error;
+});
+
 async function main(): Promise<void> {
   try {
     const argv = process.argv.slice(2);
