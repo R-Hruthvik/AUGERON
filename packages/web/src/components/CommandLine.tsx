@@ -1,5 +1,5 @@
 import { useMemo, useState, type JSX, type KeyboardEvent } from "react";
-import { dispatchLine } from "../state/useWorkbenchStore";
+import { dispatchLine, rejectLine } from "../state/useWorkbenchStore";
 import { parseCommandLine } from "../state/slashCommands";
 
 const HINT_ID = "command-line-hint";
@@ -15,7 +15,12 @@ export function CommandLine(): JSX.Element {
   const parsed = useMemo(() => parseCommandLine(text), [text]);
 
   const submit = (): void => {
-    if (parsed.kind !== "run" || busy) return;
+    if (busy || parsed.kind === "empty") return;
+    if (parsed.kind === "error") {
+      // A refused line still gets one System.Log entry, so the reader sees why nothing ran. The text stays for editing.
+      rejectLine(text.trim(), parsed.message, parsed.suggestions);
+      return;
+    }
     const line = parsed.line;
     setBusy(true);
     dispatchLine(line).then(
