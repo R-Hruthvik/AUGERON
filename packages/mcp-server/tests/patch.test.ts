@@ -16,7 +16,7 @@ const patchSchema = z.object(patchNodeInput);
 
 /** §1.2a in the fixture: "Personal data retention MUST stay under 30 days." */
 const PARAGRAPH = "§1.2a";
-const NEW_PARAGRAPH = "Personal data retention MUST stay under 30 days after account closure.";
+const NEW_PARAGRAPH = "Personal data retention MUST stay under 30 days after account closure. Closure cuts storage cost by 40%.";
 /** §1.2 in the fixture: "## Retention". */
 const HEADING = "§1.2";
 

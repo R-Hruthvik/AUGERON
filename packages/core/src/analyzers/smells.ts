@@ -4,7 +4,7 @@
 // Three checks look across the whole document: duplicate requirements (R30), the BCP 14 keyword case, and undefined
 // acronyms (R37). The acronym check reads every definition in the document before it flags a usage.
 import type { DocNode, NodeFlag } from "../types.js";
-import { splitSentences } from "../ast/classifier.js";
+import { MODAL_KEYWORD, isRequirementSentence, splitSentences } from "../ast/classifier.js";
 import { proseForAudit, visibleText } from "../ast/markdown.js";
 import { normalizeTerm } from "./auditConfig.js";
 
@@ -22,16 +22,8 @@ import { normalizeTerm } from "./auditConfig.js";
 //   "INCOSE R40"         bound number with no unit
 //   "RFC 8174"           keyword case, when the document quotes BCP 14, RFC 2119, or RFC 8174
 
-/**
- * A requirement sentence has one of these modal keywords. SHALL, SHOULD, MAY, WILL, REQUIRED, and MUST count in
- * uppercase only, so "may" and "will" in ordinary prose are not requirements. "shall" and "must" count in lowercase too.
- */
-const MODAL_KEYWORD = /\b(?:SHALL|SHOULD|MAY|WILL|REQUIRED|MUST)\b|\b(?:shall|must)\b/;
-
-/** True when a sentence is a requirement sentence: it has a modal keyword. The gate for the modal-only checks. */
-export function isRequirementSentence(sentence: string): boolean {
-  return MODAL_KEYWORD.test(sentence);
-}
+// isRequirementSentence lives in ast/classifier.ts so the classifier can use it. It stays exported from this module.
+export { isRequirementSentence };
 
 /** NASA ARM placeholders. Whole words, uppercase only. */
 const PLACEHOLDER = /\b(TBD|TBC|TBR|TBS)\b/g;

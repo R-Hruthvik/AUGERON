@@ -18,7 +18,11 @@ export function sentenceMatches(
     case "BROKEN_REF":
       return [...related].some((ref) => sentence.includes(ref)) || /\[[^\]]+\]/.test(sentence);
     case "UNVERIFIED_CLAIM":
-      return claimOf(sentence) !== null && node.citations.length === 0;
+      return (
+        claimOf(sentence) !== null &&
+        node.citations.length === 0 &&
+        !(claimOf(sentence)?.kind === "numeric" && isRequirementSentence(sentence))
+      );
     case "AMBIGUOUS_TERM":
       // A vague term counts only in a requirement sentence, the same gate audit.ts uses to raise the flag.
       return isRequirementSentence(sentence) && vagueTermsIn(sentence).length > 0;

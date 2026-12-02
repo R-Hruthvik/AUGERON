@@ -176,14 +176,14 @@ describe("Spec.Audit quality score line", () => {
   });
 
   it("scores only the selected nodes when Spec.Audit has a selection", async () => {
-    // §1a and §2a conflict, so each scores 50 (CONTRADICTION 40 and UNVERIFIED_CLAIM 10). §3a is clean.
+    // §1a and §2a conflict, so each scores 60 (CONTRADICTION 40). §3a is clean.
     const tree = parseDocument(
       "# A\n\nThe cache SHALL keep latency under 50 ms.\n\n# B\n\nThe cache SHALL keep latency at 200 ms.\n\n# C\n\nThe cache SHALL stay up.\n",
     );
     const full = await specAudit(ctxFor(tree));
     const scoped = await specAudit(ctxFor(tree, ["§1a"]));
-    // (50 + 50 + 100) / 3 = 66.67, so the full document scores 67.
-    expect(full.logBody.split("\n")[1]).toBe("Quality score: 67/100 across 3 scored nodes. Lowest: §1a (50), §2a (50).");
-    expect(scoped.logBody.split("\n")[1]).toBe("Quality score: 50/100 across 1 scored node. Lowest: §1a (50).");
+    // (60 + 60 + 100) / 3 = 73.33, so the full document scores 73.
+    expect(full.logBody.split("\n")[1]).toBe("Quality score: 73/100 across 3 scored nodes. Lowest: §1a (60), §2a (60).");
+    expect(scoped.logBody.split("\n")[1]).toBe("Quality score: 60/100 across 1 scored node. Lowest: §1a (60).");
   });
 });

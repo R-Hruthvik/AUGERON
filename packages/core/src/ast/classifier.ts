@@ -1,6 +1,6 @@
-import type { NodeFlag, SemanticRole } from "../types.js";
+import type { DocNode, NodeFlag, SemanticRole } from "../types.js";
 import { CITATION_PATTERN, REF_PATTERN } from "./coordinate.js";
-import { BRACKET_KEY } from "./citations.js";
+import { BRACKET_KEY, claimCitations } from "./citations.js";
 import { citableText, proseForAudit, visibleText, withoutCodeAndLinkText } from "./markdown.js";
 
 /**
@@ -166,6 +166,17 @@ export function splitSentences(text: string): string[] {
     .filter((sentence) => sentence.length > 0);
 }
 
+/**
+ * A requirement sentence has one of these modal keywords. SHALL, SHOULD, MAY, WILL, REQUIRED, and MUST count in
+ * uppercase only, so "may" and "will" in ordinary prose are not requirements. "shall" and "must" count in lowercase too.
+ */
+export const MODAL_KEYWORD = /\b(?:SHALL|SHOULD|MAY|WILL|REQUIRED|MUST)\b|\b(?:shall|must)\b/;
+
+/** True when a sentence is a requirement sentence: it has a modal keyword. The gate for the modal-only checks. */
+export function isRequirementSentence(sentence: string): boolean {
+  return MODAL_KEYWORD.test(sentence);
+}
+
 /** True when the sentence has a modal keyword from the requirement list (SHALL, MUST, REQUIRED, SHOULD, NEVER, PROHIBITED). */
 export function hasModalKeyword(sentence: string): boolean {
   return DEONTIC_PATTERN.test(sentence);
@@ -173,7 +184,7 @@ export function hasModalKeyword(sentence: string): boolean {
 
 /**
  * Unverified-claim flags for a node with no citation. Numeric claims are checked sentence by sentence in
- * every body node, so a requirement that also states a number is checked too. Comparative claims are only
+ * every body node, except in requirement sentences, where a number is a target. Comparative claims are only
  * checked on Claim nodes, as before. Headings and code fences are never checked.
  */
 export function classificationFlags(
@@ -187,6 +198,8 @@ export function classificationFlags(
   const flags: NodeFlag[] = [];
   if (!isCodeFence(text)) {
     for (const sentence of splitSentences(prose)) {
+      // A number in a requirement sentence is a target, such as "SHALL answer within 100 ms", not a claim.
+      if (isRequirementSentence(sentence)) continue;
       const claim = claimOf(sentence.replace(CITATION_PATTERN, " "));
       if (claim?.kind === "numeric") {
         flags.push({
@@ -205,6 +218,17 @@ export function classificationFlags(
       message: `Comparative claim ("${claim.trigger}") has no citation, evidence link, or § reference.`,
     },
   ];
+}
+
+/**
+ * The one UNVERIFIED_CLAIM check. Parsing, Spec.Audit, and Cite.Verify all call this function with the same input,
+ * so their counts cannot disagree.
+ */
+export function unverifiedClaimFlags(
+  node: Pick<DocNode, "role" | "rawText" | "citations">,
+  referenceKeys: ReadonlySet<string>,
+): NodeFlag[] {
+  return classificationFlags(node.role, claimCitations(node, referenceKeys), node.rawText);
 }
 
 /** One BROKEN_REF flag per distinct § reference that is missing from the index. */

@@ -67,16 +67,16 @@ describe("View.Spec(u) shows unverified requirements and uncited claims", () => 
     expect(sentence?.citations).toEqual([]);
   });
 
-  it("shows a requirement with an UNVERIFIED_CLAIM flag, and hides the same requirement with a citation", () => {
+  it("shows a prose claim with an UNVERIFIED_CLAIM flag, and hides the same claim with a citation", () => {
     const tree = parseDocument(
       [
         "# Service",
         "",
         "## Latency",
         "",
-        "The system SHALL respond within 50 ms.",
+        "The cache cuts p99 latency by 40%.",
         "",
-        "The system SHALL respond within 50 ms [1].",
+        "The cache cuts p99 latency by 40% [1].",
         "",
         "## References",
         "",
@@ -85,8 +85,8 @@ describe("View.Spec(u) shows unverified requirements and uncited claims", () => 
       ].join("\n"),
     );
     const shown = shownTexts(tree, "u");
-    expect(shown).toContain("The system SHALL respond within 50 ms.");
-    expect(shown).not.toContain("The system SHALL respond within 50 ms [1].");
+    expect(shown).toContain("The cache cuts p99 latency by 40%.");
+    expect(shown).not.toContain("The cache cuts p99 latency by 40% [1].");
   });
 });
 
