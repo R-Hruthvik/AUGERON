@@ -1,20 +1,35 @@
 import type { AuditConfig, DocNode, DocumentTree, NodeFlag } from "../types.js";
 import { brokenRefFlags, classificationFlags, isCodeFence } from "../ast/classifier.js";
 import { citationKeyFlags, claimCitations, collectReferenceKeys } from "../ast/citations.js";
+import { splitSentences } from "../ast/classifier.js";
 import { flattenNodes } from "../ast/flatten.js";
 import { proseForAudit } from "../ast/markdown.js";
 import { applyAuditConfig, glossaryTerms } from "./auditConfig.js";
 import { detectContradictions } from "./contradiction.js";
-import { bcp14CaseFlags, duplicateRequirementFlags, smellFlags, undefinedAcronymFlags } from "./smells.js";
+import {
+  bcp14CaseFlags,
+  duplicateRequirementFlags,
+  isRequirementSentence,
+  smellFlags,
+  undefinedAcronymFlags,
+} from "./smells.js";
 import { suppressFlags } from "./suppress.js";
 import { vagueTermsIn } from "./vague.js";
 
 /** Terms a glossary defines. Used when no glossary is given. */
 const NO_TERMS: ReadonlySet<string> = new Set<string>();
 
-/** AMBIGUOUS_TERM flags for the vague terms in the text. A term in `glossary` (normalized) is treated as defined. */
+/**
+ * AMBIGUOUS_TERM flags for the vague terms in the requirement sentences of the text. A sentence counts only when it
+ * has a modal keyword, the same gate as REQUIREMENT_SMELL. A term in `glossary` (normalized) is treated as defined.
+ */
 export function vagueTermFlags(text: string, glossary: ReadonlySet<string> = NO_TERMS): NodeFlag[] {
-  return vagueTermsIn(proseForAudit(text))
+  const terms = new Set<string>();
+  for (const sentence of splitSentences(proseForAudit(text))) {
+    if (!isRequirementSentence(sentence)) continue;
+    for (const term of vagueTermsIn(sentence)) terms.add(term);
+  }
+  return [...terms]
     .filter((term) => !glossary.has(term))
     .map((term) => ({
       type: "AMBIGUOUS_TERM",

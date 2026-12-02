@@ -78,7 +78,7 @@ describe("compareDocuments", () => {
 
   it("shows a new vague term as a new flag on the paragraph that added it", () => {
     const before = "# Speed\n\nThe service MUST answer within 200 ms.\n";
-    const after = `${before}\nThe UI should be intuitive.\n`;
+    const after = `${before}\nThe UI MUST feel intuitive.\n`;
     const comparison = compareDocuments(before, after);
     expect(comparison.added.map((node) => node.coordinate)).toEqual(["§1b"]);
     expect(comparison.newFlags).toEqual([
@@ -88,7 +88,7 @@ describe("compareDocuments", () => {
   });
 
   it("reports a removed paragraph's flags as resolved, at its before address", () => {
-    const comparison = compareDocuments("# A\n\nSpeed is fast.\n", "# A\n");
+    const comparison = compareDocuments("# A\n\nSpeed MUST stay fast.\n", "# A\n");
     expect(comparison.removed.map((node) => node.coordinate)).toEqual(["§1a"]);
     expect(comparison.resolvedFlags).toEqual([
       { coordinate: "§1a", type: "AMBIGUOUS_TERM", message: 'Vague term "fast" needs a measurable target.' },
@@ -134,8 +134,8 @@ describe("compareDocuments", () => {
   });
 
   it("sorts every list by after-document order", () => {
-    const before = "# A\n\nKeep this.\n\n# B\n\nSpeed is fast here.\n\nRoutes are quick.\n";
-    const after = "# A\n\nThe UI is intuitive.\n\n# B\n\nSpeed is fast here.\n\nEase is simple.\n";
+    const before = "# A\n\nKeep this.\n\n# B\n\nSpeed MUST stay fast here.\n\nRoutes MUST stay quick.\n";
+    const after = "# A\n\nThe UI MUST feel intuitive.\n\n# B\n\nSpeed MUST stay fast here.\n\nEase MUST stay simple.\n";
     const comparison = compareDocuments(before, after);
     const order = documentOrder(after);
     const positions = comparison.newFlags.map((flag) => order.get(flag.coordinate) ?? -1);
@@ -166,7 +166,7 @@ describe("renderComparison", () => {
   });
 
   it("omits the sections that are empty", () => {
-    const text = renderComparison(compareDocuments("# A\n\nSpeed is fast.\n", "# A\n"));
+    const text = renderComparison(compareDocuments("# A\n\nSpeed MUST stay fast.\n", "# A\n"));
     expect(text).toContain("### Resolved flags\n");
     expect(text).not.toContain("### New flags");
     expect(text).not.toContain("### Changed paragraphs");

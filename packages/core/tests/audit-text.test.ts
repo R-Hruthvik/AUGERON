@@ -48,7 +48,7 @@ describe("§ references inside code fences are not broken references", () => {
 
 describe("HTML comments are not prose", () => {
   it("reads only the visible sentence when a paragraph has a comment on the same block", () => {
-    const tree = parseDocument("## A\n\n<!-- Describe the target, e.g. fast, under 5 ms -->\nThe cache is fast.\n");
+    const tree = parseDocument("## A\n\n<!-- Describe the target, e.g. fast, under 5 ms -->\nThe cache MUST stay fast.\n");
     const body = nodeStartingWith(tree, "<!--");
     const flags = auditedFlags(tree, body);
     expect(flagsOf(flags, "AMBIGUOUS_TERM").map((flag) => flag.message)).toEqual([
@@ -58,9 +58,9 @@ describe("HTML comments are not prose", () => {
   });
 
   it("gives the comment paragraph no flags and the visible paragraph one AMBIGUOUS_TERM", () => {
-    const tree = parseDocument("## A\n\n<!-- Describe the target, e.g. fast, under 5 ms -->\n\nThe cache is fast.\n");
+    const tree = parseDocument("## A\n\n<!-- Describe the target, e.g. fast, under 5 ms -->\n\nThe cache MUST stay fast.\n");
     const comment = nodeStartingWith(tree, "<!--");
-    const visible = nodeStartingWith(tree, "The cache is fast.");
+    const visible = nodeStartingWith(tree, "The cache MUST stay fast.");
     expect(flagsOf(auditedFlags(tree, comment), "AMBIGUOUS_TERM")).toEqual([]);
     expect(flagsOf(auditedFlags(tree, comment), "UNVERIFIED_CLAIM")).toEqual([]);
     expect(flagsOf(auditedFlags(tree, visible), "AMBIGUOUS_TERM").map((flag) => flag.message)).toEqual([
@@ -101,7 +101,7 @@ describe("URLs are not prose", () => {
   });
 
   it("still flags a vague word that is visible prose next to a URL", () => {
-    const tree = parseDocument("## A\n\nThe URL https://example.com/fast is robust.\n");
+    const tree = parseDocument("## A\n\nThe URL https://example.com/fast MUST stay robust.\n");
     const body = nodeStartingWith(tree, "The URL");
     expect(flagsOf(auditedFlags(tree, body), "AMBIGUOUS_TERM").map((flag) => flag.message)).toEqual([
       'Vague term "robust" needs a measurable target.',

@@ -28,6 +28,11 @@ import { normalizeTerm } from "./auditConfig.js";
  */
 const MODAL_KEYWORD = /\b(?:SHALL|SHOULD|MAY|WILL|REQUIRED|MUST)\b|\b(?:shall|must)\b/;
 
+/** True when a sentence is a requirement sentence: it has a modal keyword. The gate for the modal-only checks. */
+export function isRequirementSentence(sentence: string): boolean {
+  return MODAL_KEYWORD.test(sentence);
+}
+
 /** NASA ARM placeholders. Whole words, uppercase only. */
 const PLACEHOLDER = /\b(TBD|TBC|TBR|TBS)\b/g;
 

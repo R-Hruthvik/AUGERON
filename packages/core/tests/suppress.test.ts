@@ -31,8 +31,8 @@ async function audit(markdown: string, coords: string[] = []): Promise<{ tree: D
 }
 
 // "fast" is AMBIGUOUS_TERM. "TBD" is a REQUIREMENT_SMELL placeholder, flagged in any sentence.
-const FAST = "Alpha is fast.";
-const FAST_AND_TBD = "Beta is fast and TBD.";
+const FAST = "Alpha MUST stay fast.";
+const FAST_AND_TBD = "Beta MUST stay fast and TBD.";
 
 describe("augeron-disable-next", () => {
   it("suppresses every flag on the next node and nothing after it", async () => {
@@ -94,17 +94,17 @@ describe("augeron-disable and augeron-enable ranges", () => {
       "",
       "## B",
       "",
-      "Alpha is fast.",
+      "Alpha MUST stay fast.",
       "",
       "## C",
       "",
-      "Beta is fast and TBD.",
+      "Beta MUST stay fast and TBD.",
       "",
       "<!-- augeron-enable -->",
       "",
       "## D",
       "",
-      "Gamma is fast.",
+      "Gamma MUST stay fast.",
       "",
     ].join("\n");
     const { tree } = await audit(md);
@@ -121,16 +121,16 @@ describe("augeron-disable and augeron-enable ranges", () => {
   });
 
   it("runs to the end of the document when no augeron-enable closes it", async () => {
-    const md = `# A\n\n<!-- augeron-disable AMBIGUOUS_TERM -->\n\n## B\n\n${FAST}\n\n## C\n\n${FAST}\n`;
+    const md = `# A\n\n<!-- augeron-disable AMBIGUOUS_TERM -->\n\n## B\n\n${FAST}\n\n## C\n\nGamma MUST stay fast.\n`;
     const { tree } = await audit(md);
-    const flagged = flattenNodes(tree).filter((node) => node.rawText === FAST);
+    const flagged = [nodeStartingWith(tree, "Alpha"), nodeStartingWith(tree, "Gamma")];
     expect(flagged.map((node) => typesOf(node))).toEqual([[], []]);
   });
 
   it("treats augeron-enable with a list as ordinary text, so the range stays open", async () => {
-    const md = `# A\n\n<!-- augeron-disable AMBIGUOUS_TERM -->\n\n${FAST}\n\n<!-- augeron-enable AMBIGUOUS_TERM -->\n\n## B\n\n${FAST}\n`;
+    const md = `# A\n\n<!-- augeron-disable AMBIGUOUS_TERM -->\n\n${FAST}\n\n<!-- augeron-enable AMBIGUOUS_TERM -->\n\n## B\n\nGamma MUST stay fast.\n`;
     const { tree } = await audit(md);
-    const flagged = flattenNodes(tree).filter((node) => node.rawText === FAST);
+    const flagged = [nodeStartingWith(tree, "Alpha"), nodeStartingWith(tree, "Gamma")];
     expect(flagged.map((node) => typesOf(node))).toEqual([[], []]);
   });
 });
@@ -206,7 +206,7 @@ describe("the suppressed-count line in Spec.Audit", () => {
     const md = `# A\n\n<!-- augeron-disable -->\n\n${FAST_AND_TBD}\n`;
     const { log } = await audit(md);
     expect(log).toBe(
-      "No flags.\nQuality score: 100/100 across 0 scored nodes.\n2 flags suppressed by augeron-disable comments.",
+      "No flags.\nQuality score: 100/100 across 1 scored node.\n2 flags suppressed by augeron-disable comments.",
     );
   });
 

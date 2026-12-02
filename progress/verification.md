@@ -106,8 +106,8 @@ These stayed the same through every merge, except where noted.
 | --- | --- |
 | Payments spec | CONTRADICTION 6, BROKEN_REF 1 |
 | KEP template | 0 AMBIGUOUS_TERM and 0 UNVERIFIED_CLAIM. R37 adds one flag, "GA" undefined, which is a true positive under the rule. |
-| RFC sample | UNVERIFIED 7, AMBIGUOUS 4, CONTRADICTION 4, BROKEN_REF 1. Score 69/100. |
-| PRD sample | UNVERIFIED 6, AMBIGUOUS 1, plus R26 "100 %" (true positive) |
+| RFC sample | UNVERIFIED 7, AMBIGUOUS 0, CONTRADICTION 4, BROKEN_REF 1. Score 68/100. |
+| PRD sample | UNVERIFIED 6, AMBIGUOUS 0, plus R26 "100 %" (true positive) |
 
 ## Web, measured on the production build
 
