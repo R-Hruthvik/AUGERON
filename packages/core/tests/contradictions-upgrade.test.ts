@@ -25,7 +25,7 @@ describe("sentence-level scanning inside one paragraph", () => {
   });
 
   it("does not flag two agreeing sentences in one paragraph", () => {
-    expect(contradictionsOf("## A\n\nThe system SHALL keep latency under 50 ms. The system SHALL keep latency under 80 ms.\n")).toEqual([]);
+    expect(contradictionsOf("## A\n\nThe system SHALL keep latency under 50 ms. The system SHALL keep latency under 0.05 s.\n")).toEqual([]);
   });
 
   it("does not end a sentence at a decimal point, so an if-clause still scopes its requirement", () => {

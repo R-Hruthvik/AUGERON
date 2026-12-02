@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { parseDocument, flattenNodes, computeAuditFlags, applyFlags } from "../src/index.js";
 
+// Core tsconfig has no DOM or Node lib, so the test declares the one logging global it prints with.
+declare const console: { log(...args: unknown[]): void };
+
 /**
  * Labelled sentence pairs for CONTRADICTION. Each pair uses its own subject so pairs do not cross-match.
  * Pair k places its left sentence in section 2k-1 and its right sentence in section 2k of one document.
@@ -91,8 +94,7 @@ describe("CONTRADICTION labelled set", () => {
     expect(PAIRS.length - positives).toBeGreaterThanOrEqual(15);
   });
 
-  // Marked it.fails until the numeric value rule lands in contradiction.ts. Flip to `it` when it passes.
-  it.fails("meets recall >= 0.8 and precision >= 0.9 on the labelled pairs", () => {
+  it("meets recall >= 0.8 and precision >= 0.9 on the labelled pairs", () => {
     const predicted = predictedKeys();
     const truePositives = [...predicted].filter((key) => POSITIVE_KEYS.has(key));
     const falsePositives = [...predicted].filter((key) => !POSITIVE_KEYS.has(key));

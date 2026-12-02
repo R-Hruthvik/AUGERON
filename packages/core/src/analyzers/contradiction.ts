@@ -205,9 +205,18 @@ function lastComparator(text: string): "le" | "ge" | "eq" {
 interface Metric {
   head: string;
   quals: string[];
+  /** Subject window in document order, head last. Two metrics with the same window name the same subject and verb. */
+  window: string;
   unitClass: string;
+  /** Value after unit normalisation. */
+  value: number;
+  /** Comparator direction: "le" for upper bounds, "ge" for lower bounds, "eq" for an exact value. */
+  bound: "le" | "ge" | "eq";
   lo: number;
   hi: number;
+  modal: string;
+  /** Stemmed words after the number, up to a boundary word. "at p99" and "under peak load" land here. */
+  qualifier: string;
   snippet: string;
   scoped: boolean;
 }
@@ -279,18 +288,43 @@ function extractMetrics(sentence: string): Metric[] {
     const value = Number(hit.value.replace(/,/g, "")) * unitInfo.factor;
     const near = textAfterLastBoundary(clause).slice(-40);
     const comparator = lastComparator(near);
+    const rest = sentence.slice(hit.end);
 
     metrics.push({
       head: subject[subject.length - 1] ?? "",
       quals: subject.slice(0, -1),
+      window: subject.join(" "),
       unitClass: unitInfo.unitClass,
+      value,
+      bound: comparator,
       lo: comparator === "le" ? -Infinity : value,
       hi: comparator === "ge" ? Infinity : value,
+      modal: MODAL_PATTERN.exec(sentence)?.[1] ?? "",
+      qualifier: qualifierOf(rest.slice(0, clauseEndAfter(rest, METRIC_CLAUSE_MARKS))),
       snippet: sentence.slice(clauseStart, hit.end).trim(),
       scoped: SCOPE_PATTERN.test(sentence),
     });
   }
   return metrics;
+}
+
+/** A condition or percentile phrase right after a number: "under peak load", "during failover", "at p99". */
+const CONDITION_TAIL = /^\s*(?:(?:under|during|while|with)\b|at\s+p\d+\b)/i;
+
+/**
+ * Stemmed words of a condition phrase at the start of `text`, sorted. Empty when the text does not start with a
+ * condition. Wording such as "after issue" or "of issue" is not a condition, so it does not change the qualifier.
+ * Two metrics with different non-empty qualifiers name different conditions or percentiles.
+ */
+function qualifierOf(text: string): string {
+  if (!CONDITION_TAIL.test(text)) return "";
+  const stems: string[] = [];
+  for (const raw of words(text)) {
+    const word = raw.toLowerCase();
+    if (BOUNDARY.has(word)) break;
+    stems.push(stem(word));
+  }
+  return stems.sort().join(" ");
 }
 
 /** Length of the first time quantity in the sentence, in milliseconds. Null when the sentence has none. */
@@ -485,7 +519,16 @@ function isScoped(entry: Entry): boolean {
   return entry.quantified.scoped;
 }
 
+/**
+ * Rule N. Two metrics conflict when they name the same subject, verb, and modal with the same bound direction and a
+ * different value ("at most 3 times" against "at most 5 times", "within 100 ms" against "within 250 ms"). Two upper
+ * bounds always overlap, so the range test alone would call them compatible. Opposite directions conflict only when
+ * their ranges are disjoint. Metrics whose qualifiers differ ("at p50" against "at p99", "under peak load" against
+ * no qualifier) name different conditions, so they are not compared.
+ */
 function metricsConflict(x: Metric, y: Metric): boolean {
+  if (x.qualifier !== y.qualifier) return false;
+  if (x.bound === y.bound) return x.value !== y.value && x.window === y.window && x.modal === y.modal;
   if (!sameSubject(x.head, x.quals, y.head, y.quals)) return false;
   return Math.max(x.lo, y.lo) > Math.min(x.hi, y.hi);
 }
