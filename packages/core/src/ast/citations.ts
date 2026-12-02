@@ -10,6 +10,9 @@ const FOOTNOTE_REF = /\[(\^[^\]\s]+)\]/g;
 // Named reference links: [bench report][b], and the collapsed form [bench report][].
 const REFERENCE_LINK = /\[([^\]\n]+)\]\[([^\]\n]*)\]/g;
 
+// The character before a digits-only bracket that makes it an array index, such as the "[0]" in "x[0]" or "a[1][0]".
+const INDEX_PREFIX = /[A-Za-z0-9_)\]]/;
+
 // A CommonMark link reference definition "[label]: destination", or a GFM footnote definition "[^label]: text".
 // Up to three spaces of indent are allowed. The label must contain a non-space character.
 const DEFINITION_START = /^ {0,3}\[([^\]\n]*\S[^\]\n]*)\]:[ \t]*\S/;
@@ -79,12 +82,25 @@ export function collectReferenceKeys(nodes: readonly DocNode[]): Set<string> {
 }
 
 /**
+ * False for a bracket that is Markdown syntax, not a citation. A bracket right after a backslash is an escape, as in
+ * "\[0]". A digits-only bracket right after an identifier character, "_", ")" or "]" is an array index, as in "x[0]".
+ */
+function isCitationAt(text: string, index: number, raw: string): boolean {
+  const before = text.charAt(index - 1);
+  if (before === "\\") return false;
+  return !(/^\d+$/.test(raw) && INDEX_PREFIX.test(before));
+}
+
+/**
  * One BROKEN_REF flag per distinct citation that has no matching definition. Bracketed keys need an entry in the
  * references section, or a definition. Footnote references need a footnote definition. Definition lines themselves
- * are never flagged.
+ * are never flagged. A full reference link "[text][id]" leaves only "[id]" to check, so its text is never a citation.
  */
 export function citationKeyFlags(text: string, keys: ReadonlySet<string>): NodeFlag[] {
-  const scanned = withoutCodeAndLinkText(splitDefinitions(text).rest);
+  const scanned = withoutCodeAndLinkText(splitDefinitions(text).rest).replace(
+    REFERENCE_LINK,
+    (_whole: string, _label: string, id: string) => (id ? `[${id}]` : " "),
+  );
   const refs = [...scanned.matchAll(BRACKET_KEY), ...scanned.matchAll(FOOTNOTE_REF)].sort(
     (a, b) => (a.index ?? 0) - (b.index ?? 0),
   );
@@ -93,6 +109,7 @@ export function citationKeyFlags(text: string, keys: ReadonlySet<string>): NodeF
   for (const match of refs) {
     const raw = match[1] ?? "";
     const key = normalizeKey(raw);
+    if (!isCitationAt(scanned, match.index ?? 0, raw)) continue;
     if (seen.has(key)) continue;
     seen.add(key);
     if (keys.has(key)) continue;
