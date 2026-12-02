@@ -32,7 +32,9 @@ input=$(cat)
 
 if [ "$mode" = gate ]; then
   # "git" then whitespace then "commit". The separator may be a JSON escape such as \t, \n or \u0020.
-  if ! printf '%s' "$input" | grep -Eq '(^|[^A-Za-z0-9_])git([[:space:]]|\\[tnr]|\\u00(09|0[aAdD]|20))+commit'; then
+  # "commit" must end there: a space, a quote, the end of the input, or a JSON escape. So git commit-tree and
+  # git commit-graph do not match.
+  if ! printf '%s' "$input" | grep -Eq '(^|[^A-Za-z0-9_])git([[:space:]]|\\[tnr]|\\u00(09|0[aAdD]|20))+commit([[:space:]"]|$|\\[tnr]|\\u00(09|0[aAdD]|20))'; then
     exit 0
   fi
 fi
@@ -50,6 +52,10 @@ fi
 # Run from the root so .augeron.json and relative paths resolve the same way on every run.
 cd "$root" || die "cannot enter $root"
 
+if [ ! -e "$specs" ]; then
+  die "specs path not found: $specs. Set AUGERON_SPECS or create .kiro/specs."
+fi
+
 out=$(node "$cli" check --fail-on CONTRADICTION,BROKEN_REF "$specs" 2>&1)
 code=$?
 
@@ -60,6 +66,15 @@ fi
 
 if [ "$code" -eq 0 ]; then
   exit 0
+fi
+
+if [ "$code" -eq 2 ]; then
+  # Exit 2 is a usage or read error, such as an unreadable file or a folder with no Markdown. No findings were checked.
+  {
+    printf 'augeron-gate: git commit blocked. The spec check could not run (exit 2) on %s.\n' "$specs"
+    printf '%s\n' "$out"
+  } >&2
+  exit 2
 fi
 
 {
