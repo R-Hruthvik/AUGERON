@@ -56,6 +56,21 @@ export function closestSlashNames(name: string, count = 3): string[] {
     .map((entry) => entry.candidate);
 }
 
+/**
+ * The known command a plain word or a case-variant token most likely means, or null. Cheap on purpose: an exact
+ * match ignoring case (a slash name first, so "help" gives "/help"), then one token that starts with the text.
+ */
+export function nearestKnown(text: string): string | null {
+  const lower = text.toLowerCase();
+  if (lower === "") return null;
+  if ((SLASH_NAMES as readonly string[]).includes(lower)) return `/${lower}`;
+  const tokens = [...BUILTIN_REGISTRY.keys()];
+  const exact = tokens.find((token) => token.toLowerCase() === lower);
+  if (exact !== undefined) return exact;
+  const prefixed = tokens.filter((token) => token.toLowerCase().startsWith(lower));
+  return prefixed.length === 1 ? (prefixed[0] ?? null) : null;
+}
+
 function run(line: string): ParseResult {
   return { kind: "run", line, expansion: `runs ${line}` };
 }
@@ -143,5 +158,6 @@ export function parseCommandLine(input: string): ParseResult {
     const problem = pipelineError(text, BUILTIN_REGISTRY);
     return problem === null ? run(text) : fail(problem);
   }
-  return fail(`Not a command: "${text}". Type / for the list, or a Module.Action token such as Spec.Audit.`);
+  const match = nearestKnown(text);
+  return { kind: "error", message: `Not a command: "${text}".`, suggestions: match === null ? [] : [match] };
 }

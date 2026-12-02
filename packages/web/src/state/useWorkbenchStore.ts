@@ -547,6 +547,12 @@ export function appendLog(entry: LogEntry): void {
   setState({ wb: { ...state.wb, log: [...state.wb.log, entry] } });
 }
 
+/** Logs one command-line line that cannot run: the input as the title, and an error that points to /help. */
+export function rejectLine(line: string, message: string, suggestions: readonly string[]): void {
+  const closest = suggestions.length > 0 ? ` Closest: ${suggestions.join(", ")}.` : "";
+  appendLog({ title: line, body: "", error: `${message}${closest} Type /help for the full list.` });
+}
+
 /** Sets the active selection. Called from the Document Track on mouseup and keyup, never from System.Tool. */
 export function setSelection(nodeIds: string[], selectedText: string): void {
   const wb = state.wb;
