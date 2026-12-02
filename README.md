@@ -149,6 +149,12 @@ To set up the server yourself, add this under `mcpServers` in your Kiro MCP conf
 
 The server needs `npm run build` to have created `packages/mcp-server/dist/index.js`.
 
+### Install as an MCPB bundle
+
+Download `augeron-mcp-<version>.mcpb` from the [Releases page](https://github.com/R-Hruthvik/kiroween/releases). Open it in a client that supports MCPB, such as Claude Desktop. The bundle runs the same five tools with its own Node.js entry point, so you need Node.js 20 or later and no clone of this repo. Check the file's SHA-256 against the value in the release notes.
+
+The server is also listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.R-Hruthvik/augeron`. Releases are cut by pushing a `v*` tag. The `.github/workflows/release-mcp.yml` workflow builds the bundle, attaches it to a GitHub Release, and publishes `server.json` to the registry.
+
 ### Two passes: Augeron and Analyze Requirements
 
 Augeron is the fast, deterministic pre-check. It finds mechanical problems: broken `§` references, paragraphs that contradict each other, and numeric claims with no citation. It gives the same output on every run.
