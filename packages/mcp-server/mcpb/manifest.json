@@ -1,0 +1,57 @@
+{
+  "manifest_version": "0.3",
+  "name": "augeron",
+  "display_name": "Augeron",
+  "version": "0.1.0",
+  "description": "Stdio MCP server for Augeron: parse NLS documents, apply View-Specs, run Oberon pipelines, patch one node, and verify coordinate and reference audits.",
+  "long_description": "Augeron exposes its deterministic core engine as five read-only MCP tools. Every tool is a pure function of its input: no network calls, no file writes, and no API key. Documents are Markdown, limited to 200 KB per call.",
+  "author": {
+    "name": "R-Hruthvik",
+    "url": "https://github.com/R-Hruthvik"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/R-Hruthvik/kiroween"
+  },
+  "homepage": "https://github.com/R-Hruthvik/kiroween",
+  "documentation": "https://github.com/R-Hruthvik/kiroween#readme",
+  "support": "https://github.com/R-Hruthvik/kiroween/issues",
+  "keywords": ["mcp", "nls", "oberon", "spec", "audit", "requirements"],
+  "license": "MIT",
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.js"]
+    }
+  },
+  "tools": [
+    {
+      "name": "augeron_parse_document",
+      "description": "Parse Markdown into an Augeron DocumentTree. Returns each node's § coordinate, semantic role, depth, citations, flags, and the indexByCoord map. The Markdown is limited to 200 KB."
+    },
+    {
+      "name": "augeron_project_viewspec",
+      "description": "Apply one non-destructive View-Spec (a, h, f, u, or r) to a document. Returns the visible nodes as a tree. The source text is not changed. The Markdown is limited to 200 KB."
+    },
+    {
+      "name": "augeron_run_pipeline",
+      "description": "Run an Oberon command chain such as 'Spec.Audit -> Outline.ExtractTasks' against a Markdown document. All stages are validated first. Stages run left to right, and the first error stops the chain. A call takes at most 10 stages and a document at most 200 KB."
+    },
+    {
+      "name": "augeron_patch_node",
+      "description": "Replace one paragraph or one heading in a Markdown document, then re-parse and re-audit the result. The replacement must be exactly one paragraph, or one heading of the same kind as the target. Limits: markdown 200 KB, replacement 20 KB, and a response of at most 1 MiB."
+    },
+    {
+      "name": "augeron_verify_audit",
+      "description": "Check coordinate bijection (each node has one unique § coordinate, and indexByCoord maps back to it). Also returns every CONTRADICTION and BROKEN_REF flag from a Spec.Audit pass, as JSON. The Markdown is limited to 200 KB."
+    }
+  ],
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": {
+      "node": ">=20"
+    }
+  }
+}
