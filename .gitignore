@@ -23,3 +23,6 @@ coverage/
 
 # VS Code extension packages
 *.vsix
+
+# MCPB bundle staging and output (scripts/mcpb/pack.mjs)
+packages/mcp-server/mcpb-build/

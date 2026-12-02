@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.R-Hruthvik/augeron",
+  "title": "Augeron",
+  "description": "Parse, view, patch, and audit NLS specs with Augeron's deterministic Oberon engine.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/R-Hruthvik/kiroween",
+    "source": "github",
+    "subfolder": "packages/mcp-server"
+  },
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/R-Hruthvik/kiroween/releases/download/v0.1.0/augeron-mcp-0.1.0.mcpb",
+      "version": "0.1.0",
+      "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
