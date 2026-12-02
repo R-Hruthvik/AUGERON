@@ -18,10 +18,10 @@ function requirementCoordinates(markdown: string): string[] {
 }
 
 describe("negated comparators pick the right direction (contradiction direction fix)", () => {
-  it("does not flag 'no more than 100 ms' against 'under 50 ms', since both are upper bounds", () => {
+  it("flags 'no more than 100 ms' against 'under 50 ms' on both nodes, since two upper bounds with different values conflict (#39)", () => {
     const doc = "## Latency\n\nThe system SHALL keep latency no more than 100 ms.\n\nThe system SHALL keep latency under 50 ms.\n";
     expect(requirementCoordinates(doc)).toEqual(["§1a", "§1b"]);
-    expect(contradictionsOf(doc)).toEqual([]);
+    expect(contradictionsOf(doc).map((item) => item.coordinate).sort()).toEqual(["§1a", "§1b"]);
   });
 
   it("does not flag 'no greater than 100 ms' against 'under 50 ms', since both are upper bounds", () => {
