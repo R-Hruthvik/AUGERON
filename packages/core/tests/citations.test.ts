@@ -85,3 +85,29 @@ describe("bracketed citations resolve against references (A6 / G12)", () => {
     expect(flags.filter((flag) => flag.message.includes("[7]")).map((flag) => flag.type)).toEqual(["BROKEN_REF"]);
   });
 });
+
+describe("Markdown syntax is not a bracketed citation (#36)", () => {
+  const brokenRefs = (source: string): string[] =>
+    flagsOf(parseDocument(source))
+      .filter((item) => item.flag.type === "BROKEN_REF")
+      .map((item) => item.flag.message);
+
+  it("skips a bracket escaped with a backslash, such as \\[0]", () => {
+    expect(brokenRefs("## A\n\nRemove pair where the list contains pair\\[0] from the set.\n")).toEqual([]);
+  });
+
+  it("skips a digits-only bracket that follows an identifier, _, ), or ], as an array index", () => {
+    expect(brokenRefs("## A\n\nRead items[0], call f()[2], then a[1][0] in order.\n")).toEqual([]);
+  });
+
+  it("resolves [text][id] and [text][] against a link reference definition anywhere in the document", () => {
+    const source = "## A\n\nSee [RFC 1445][1445] and [structural match][].\n\n[1445]: https://example.com/1445\n\n[Structural Match]: https://example.com/match\n";
+    expect(brokenRefs(source)).toEqual([]);
+  });
+
+  it("still flags a bracketed citation with no entry in the references section", () => {
+    expect(brokenRefs("## A\n\nSee the spec [RFC9999].\n\n## References\n\n[RFC2616] Fielding.\n")).toEqual([
+      "Citation [RFC9999] has no matching entry in the references section.",
+    ]);
+  });
+});
