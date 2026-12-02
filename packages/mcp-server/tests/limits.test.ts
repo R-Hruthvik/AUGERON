@@ -115,15 +115,9 @@ describe("pipeline limits", () => {
     const pipeline = Array.from({ length: MAX_PIPELINE_STAGES + 1 }, () => "Spec.Tighten").join(" -> ");
     const { payload, isError } = await runPipelineTool({ markdown: SPEC_FIXTURE, pipeline, includeTree: true });
     expect(isError).toBe(true);
-    expect(payload).toEqual(
-      expect.objectContaining({
-        error: "Pipeline has 11 stages. The limit is 10 per call. Split it into two calls.",
-        mutated: false,
-        logBody: "",
-        affectedCoordinates: [],
-      }),
-    );
-    expect("updatedMarkdown" in (payload as object)).toBe(false);
+    expect(payload).toEqual({
+      error: "Pipeline has 11 stages. The limit is 10 per call. Split it into two calls.",
+    });
   });
 });
 
