@@ -9,6 +9,12 @@ import { proseForAudit } from "../ast/markdown.js";
 
 /** Caps CONTRADICTION flags on one node. Pairs are still scanned, so output stays bounded. */
 const MAX_CONTRADICTIONS_PER_NODE = 5;
+/**
+ * Most CONTRADICTION flags one document lists. Each flag is a flags-list entry and a log line, so a document of
+ * repeated numeric conflicts (every requirement pairs with every other) would overrun the MCP response cap (1 MiB).
+ * Past this count, one notice flag replaces the rest.
+ */
+export const MAX_CONTRADICTION_FLAGS = 500;
 /** Content words kept on each side of a number or modal when naming the subject. */
 const WINDOW_TOKENS = 3;
 /** A clause with one of these words is scoped to a condition, so it is not a contradiction with an unscoped clause. */
@@ -641,7 +647,8 @@ function pairMessages(a: Entry, b: Entry): { forA: string; forB: string } | null
  * nodes), polarity conflicts (MUST, SHALL, REQUIRED, MAY, OPTIONAL, and the negative modals), and quantifier
  * conflicts ("All" against "No" on the same subject, modal, and verb). Polarity entries are grouped by subject head,
  * because every rule needs the heads to match. A pair is skipped only when both
- * entries are the same sentence of the same node. Each node keeps at most MAX_CONTRADICTIONS_PER_NODE flags.
+ * entries are the same sentence of the same node. Each node keeps at most MAX_CONTRADICTIONS_PER_NODE flags, and the document lists at most
+ * MAX_CONTRADICTION_FLAGS before one notice.
  */
 export function detectContradictions(nodes: readonly DocNode[]): Map<string, NodeFlag[]> {
   const groups = new Map<string, Entry[]>();
@@ -677,6 +684,23 @@ export function detectContradictions(nodes: readonly DocNode[]): Map<string, Nod
     list.push(flag);
     flagsById.set(nodeId, list);
   };
+  // Listed flags count across the whole document. Past MAX_CONTRADICTION_FLAGS, the first node that would gain
+  // another flag gets one notice instead, so a document of repeated numeric conflicts cannot overrun the MCP cap.
+  let listed = 0;
+  let noticeShown = false;
+  const emit = (node: DocNode, flag: NodeFlag): void => {
+    if (!room(node.id)) return;
+    if (listed < MAX_CONTRADICTION_FLAGS) {
+      listed += 1;
+      push(node.id, flag);
+    } else if (!noticeShown) {
+      noticeShown = true;
+      push(node.id, {
+        type: "CONTRADICTION",
+        message: `CONTRADICTION more conflicts not listed (limit ${MAX_CONTRADICTION_FLAGS}).`,
+      });
+    }
+  };
 
   for (const entries of groups.values()) {
     for (let i = 0; i < entries.length; i += 1) {
@@ -688,8 +712,8 @@ export function detectContradictions(nodes: readonly DocNode[]): Map<string, Nod
         const messages = pairMessages(a, b);
         if (messages === null) continue;
         const type = "CONTRADICTION";
-        if (room(a.node.id)) push(a.node.id, { type, message: messages.forA, relatedCoordinate: b.node.coordinate });
-        if (room(b.node.id)) push(b.node.id, { type, message: messages.forB, relatedCoordinate: a.node.coordinate });
+        emit(a.node, { type, message: messages.forA, relatedCoordinate: b.node.coordinate });
+        emit(b.node, { type, message: messages.forB, relatedCoordinate: a.node.coordinate });
       }
     }
   }
