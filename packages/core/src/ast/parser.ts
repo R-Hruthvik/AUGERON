@@ -2,13 +2,13 @@ import type { DocNode, DocumentTree, NodeFlag } from "../types.js";
 import { letterSuffix } from "./coordinate.js";
 import {
   brokenRefFlags,
-  classificationFlags,
   classifyRole,
   extractCitations,
   isCodeFence,
   splitFirstSentence,
+  unverifiedClaimFlags,
 } from "./classifier.js";
-import { citationKeyFlags, claimCitations, collectReferenceKeys } from "./citations.js";
+import { citationKeyFlags, collectReferenceKeys } from "./citations.js";
 import { flattenNodeList, serializeTree } from "./flatten.js";
 import { suppressFlags } from "../analyzers/suppress.js";
 
@@ -295,7 +295,7 @@ export function parseDocument(markdown: string, options: ParseOptions = {}): Doc
     rawFlags.set(node.id, [
       ...(fenced ? [] : brokenRefFlags(node.rawText, indexByCoord)),
       ...(fenced ? [] : citationKeyFlags(node.rawText, referenceKeys)),
-      ...classificationFlags(node.role, claimCitations(node, referenceKeys), node.rawText),
+      ...unverifiedClaimFlags(node, referenceKeys),
     ]);
   }
   // augeron-disable comments apply here too, so a suppressed node has no flags at parse time either.

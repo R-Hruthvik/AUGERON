@@ -1,6 +1,6 @@
-import type { NodeFlag, SemanticRole } from "../types.js";
+import type { DocNode, NodeFlag, SemanticRole } from "../types.js";
 import { CITATION_PATTERN, REF_PATTERN } from "./coordinate.js";
-import { BRACKET_KEY } from "./citations.js";
+import { BRACKET_KEY, claimCitations } from "./citations.js";
 import { citableText, proseForAudit, visibleText, withoutCodeAndLinkText } from "./markdown.js";
 
 /**
@@ -205,6 +205,17 @@ export function classificationFlags(
       message: `Comparative claim ("${claim.trigger}") has no citation, evidence link, or § reference.`,
     },
   ];
+}
+
+/**
+ * The one UNVERIFIED_CLAIM check. Parsing, Spec.Audit, and Cite.Verify all call this function with the same input,
+ * so their counts cannot disagree.
+ */
+export function unverifiedClaimFlags(
+  node: Pick<DocNode, "role" | "rawText" | "citations">,
+  referenceKeys: ReadonlySet<string>,
+): NodeFlag[] {
+  return classificationFlags(node.role, claimCitations(node, referenceKeys), node.rawText);
 }
 
 /** One BROKEN_REF flag per distinct § reference that is missing from the index. */
