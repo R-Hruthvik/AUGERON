@@ -7,9 +7,9 @@ import { DIFF_USAGE, runDiff } from "../src/diff.js";
 
 const BEFORE = "# Billing\n\nThe service MUST retry failed charges.\n";
 /** The same spec with one more paragraph that has a vague term, so it adds a new AMBIGUOUS_TERM flag. */
-const WITH_VAGUE = `${BEFORE}\nThe UI should be intuitive.\n`;
+const WITH_VAGUE = `${BEFORE}\nThe UI MUST feel intuitive.\n`;
 /** A flagged term is removed, and nothing new is added, so the run finds only resolved flags. */
-const SPEED_BEFORE = "# Speed\n\nSpeed is fast.\n";
+const SPEED_BEFORE = "# Speed\n\nSpeed MUST stay fast.\n";
 const SPEED_AFTER = "# Speed\n\nSpeed is measured.\n";
 
 let root: string;
@@ -133,7 +133,7 @@ describe("augeron diff --format json", () => {
       afterScore: number;
     };
     expect(comparison.added).toEqual([
-      { coordinate: "§1b", role: "Prose", text: "The UI should be intuitive." },
+      { coordinate: "§1b", role: "Requirement", text: "The UI MUST feel intuitive." },
     ]);
     expect(comparison.removed).toEqual([]);
     expect(comparison.changed).toEqual([]);

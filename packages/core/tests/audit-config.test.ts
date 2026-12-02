@@ -32,7 +32,7 @@ const FIXTURE_KEYWORD = "# Spec\n\nKeywords follow RFC 8174.\n\nThe API Must ret
 const FIXTURE_ACRONYMS = "## Alerts\n\nThe PSIRT team SHALL triage each SBOM report.\n";
 
 // "fast" and "as needed" are both vague terms.
-const FIXTURE_VAGUE = "## Reply\n\nThe reply is fast and sent as needed.\n";
+const FIXTURE_VAGUE = "## Reply\n\nThe reply MUST stay fast and sent as needed.\n";
 
 describe("disable", () => {
   it("drops every flag of a listed type and keeps the other types", () => {
