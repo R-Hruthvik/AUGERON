@@ -1,5 +1,28 @@
 # Verification
 
+## Release v0.1.0 (#18 part 2, merge `690d9f3`)
+
+| Check | Result |
+| --- | --- |
+| Dry run, `workflow_dispatch`, run 46804668226 | success |
+| Tag `v0.1.0`, run 46804788932 | success |
+| Release asset `augeron-mcp-0.1.0.mcpb` | 2,402,190 bytes, sha256 `87d7c1402f3a349caf56833dd954553ca8926e92829fa8e723b57b06a963f8d7` |
+| MCP Registry, `io.github.R-Hruthvik/augeron` 0.1.0 | Same sha256 as the asset |
+| Downloaded bundle over stdio | `initialize` works, `tools/list` returns 5 tools, `augeron_verify_audit` returns a result |
+| Install through a real MCPB client | Not run. See [open.md](open.md). |
+
+The release asset, both run conclusions and the registry entry were checked with `gh` and the registry API during the close-out. The stdio smoke test was reported by the operator and was not run again.
+
+## Issue #7 check (no code change)
+
+| Check | Result |
+| --- | --- |
+| System.Tool hint names the modifier click | `packages/web/src/components/SystemToolPane.tsx:87`, using `MOD_KEY` from `packages/web/src/platform.ts:13` |
+| System.Tool is an editable pad | `SystemToolPane.tsx:97` is a `textarea` |
+| Keyboard runs a focused token | `packages/web/src/components/CommandToken.tsx:61-67` runs on Enter |
+
+Docs only, so no tests were run.
+
 ## Master at `b1abd62`
 
 | Check | Result |

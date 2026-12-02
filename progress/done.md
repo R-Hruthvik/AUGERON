@@ -59,6 +59,14 @@ Details for #22:
 - Core: `nliCandidatePairs` and `renderNliReport` in `packages/core/src/analyzers/nli.ts`. A pair needs two shared topic stems. The list is capped at 200 pairs, and the score threshold is 0.8. `subjectStems` and `auditScope` are exported from `contradiction.ts`.
 - Web: the model is `Xenova/nli-deberta-v3-xsmall` (q8). It loads lazily through `@huggingface/transformers` ^4.3.2 inside `optionalLlmAdapter.ts`. The scorer can be injected with `setNliScorer`. The timeout is 180 s.
 
+## Release
+
+| Issue | Change | Commit |
+| --- | --- | --- |
+| #18 (part 2) | MCPB bundle (`packages/mcp-server/mcpb/manifest.json`, `scripts/mcpb/pack.mjs`), `server.json`, the release workflow `.github/workflows/release-mcp.yml`, and a README install section. `v0.1.0` is on GitHub Releases and in the MCP Registry. | merge `690d9f3` |
+
+#7 is not in this list because it was closed without code. See the Decisions section of [open.md](open.md).
+
 ## Behavior changes to know about
 
 - **Spec.Audit output** now shows contradiction pair counts, a quality score line, and `REQUIREMENT_SMELL` flags.

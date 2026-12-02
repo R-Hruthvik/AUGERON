@@ -6,13 +6,22 @@ None. `wt/s-passive` (#28) and `wt/r-config` (#12) were resumed and merged.
 
 ## Open issues
 
-| Issue | What is needed |
+None. #24, the roadmap, is closed as completed.
+
+## Decisions
+
+| Issue | Decision |
 | --- | --- |
-| #7 | **Owner decision:** should a plain click run commands in System.Tool? It is easier on trackpads, but it changes product rule 1 and gets in the way of placing the caret. |
-| #18 (part 2) | Publish to the MCP Registry (`server.json`, `mcpName`, `mcp-publisher`) and as an `.mcpb` bundle. This needs the owner's npm and registry accounts. |
-| #24 | The roadmap tracking issue. |
+| #7 | A plain click in System.Tool places the caret and does not run commands. Product rule 1 stays. Middle-click and Ctrl/Cmd-click run commands. Closed as not planned, with no code change. Reasons: System.Tool is an editable pad, Ctrl/Cmd-click works on trackpads, and keyboard users press Enter on a focused token (WCAG 2.1.1). The System.Tool hint names the modifier click (`packages/web/src/components/SystemToolPane.tsx:87`). Reopen #7 if trackpad users still struggle. |
+
+## How to cut the next MCP release
+
+1. Bump the version in `packages/mcp-server/package.json`, `packages/mcp-server/mcpb/manifest.json` and `server.json`. `scripts/mcpb/pack.mjs` checks that they match.
+2. Push a `v*` tag. The v0.1.0 dry run (`workflow_dispatch`, run 46804668226) passed before the tag. The bundle ships on GitHub Releases, and the MCP Registry publish uses GitHub OIDC. No npm account is needed.
 
 ## Unverified on real installs
+
+- The MCPB bundle in a real MCPB client, for example Claude Desktop. Not yet checked: the install itself, and whether `${__dirname}` expands there. A stdio smoke test of the downloaded bundle passed (`initialize`, `tools/list` with 5 tools, and `augeron_verify_audit`).
 
 - The VS Code `.augeron.json` reload on save. Only `toDiagnostics` with a config is unit-tested.
 

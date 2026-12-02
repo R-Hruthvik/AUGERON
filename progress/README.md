@@ -1,6 +1,6 @@
 # Progress record
 
-Recorded 2026-11-30, updated after #29 and #22 were merged.
+Recorded 2026-11-30, updated after #29, #22, #18 part 2 and the #7 decision.
 
 | File | Contents |
 | --- | --- |
@@ -11,9 +11,9 @@ Recorded 2026-11-30, updated after #29 and #22 were merged.
 
 ## State at a glance
 
-- `master` includes #12, #22, #28 and #29. CI passes on `2f07a01`.
+- `master` includes #12, #18, #22, #28 and #29. CI passes on `2f07a01`. The MCP release workflow passed on tag `v0.1.0` (run 46804788932).
 - **Tests:** core 626, CLI 77, MCP 107, VS Code 26. The property tests pass 8 of 8.
-- **Issues:** 25 are closed. 3 are open: #7, #18 and #24.
+- **Issues:** all 28 are closed. #7 is closed as not planned, and #18 and #24 are closed as completed.
 - **Unmerged branches:** none.
 - **Roadmap and issues:** GitHub issue #24, https://github.com/R-Hruthvik/kiroween/issues/24
 
