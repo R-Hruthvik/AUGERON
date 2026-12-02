@@ -80,4 +80,15 @@ For web and CLI fixes, add the manual check listed in the issue and record the r
 
 | Issue | Branch | Commit | Verified | Notes |
 | --- | --- | --- | --- | --- |
-|  |  |  |  |  |
+| #30 | wt/a-web | 403d867 | Headless Chrome: `Spec.Bogus`, `Help`, `spec.audit` each log one error with a hint | Off-screen token click not changed |
+| #31 | wt/a-cli | 2372268 | Empty dir exits 2 with "no Markdown files found"; 3 new CLI tests | |
+| #32 | wt/a-cli | 667cb63 | 9 gate cases by hand, all expected exit codes | `git -C dir commit` still not matched |
+| #33 | wt/a-cli | cc61954 | `check ... \| head -c 0` prints no EPIPE trace | |
+| #34 | wt/a-docs | 6155671 | README counts, INCOSE R2 row, `npm ci`, § note, design.md SDK | Veil `/audit` kept: it is a real alias |
+| #46 | wt/a-docs | 55ab971 | KIRO_USAGE.md with transcript-backed counts | Demo URL and video still TODO |
+| #36 | wt/b-refs | 1396321 | Corpus BROKEN_REF 7 -> 0; 4 new tests | |
+| #35 | wt/b-vague | 4ceea58 | Corpus AMBIGUOUS_TERM 126 -> 8; recall case still flagged | Lowercase `must` in prose still passes the gate |
+| #37 | wt/b-unverified | fa41d27 | One shared unverified-claim function; agreement test | KEP mismatch did not reproduce at HEAD |
+| #38 | wt/b-unverified | f441ae5 | Custom spec UNVERIFIED 4 -> 0; RFC demo 7 -> 2; PRD 6 -> 2 | Decision: requirement targets are not claims |
+| #41 | wt/c-numeric | 87fcbd4 | Labelled set 34 pairs: P 0.78 -> 1.00, R 0.41 -> 1.00 | |
+| #39 | wt/c-numeric | 3c1d69c, 5df5682 | probe-contra 1/4 -> 3/4; 500-flag cap; 2000-sentence doc 0.49 s | |
