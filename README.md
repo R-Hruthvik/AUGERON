@@ -397,7 +397,7 @@ The first `npx` run downloads `@vscode/vsce` from npm. The `.vsix` is gitignored
 
 ## Built with Kiro
 
-This project was built with Kiro as a spec-driven workflow. The repository keeps its Kiro artifacts at the root, on purpose.
+This project was built with Kiro as a spec-driven workflow. The repository keeps its Kiro artifacts at the root, on purpose. [KIRO_USAGE.md](./KIRO_USAGE.md) maps each Kiro feature to its files and records the hook runs, preflight runs, and MCP calls, with the evidence for each.
 
 - **`.kiro/specs/augeron-workbench/`:** `requirements.md`, `design.md`, `tasks.md` (the phase checklist), and `ui-design.md` (the drafting-sheet design system and its three themes).
 - **`.kiro/steering/`:** `product.md` (zero-menu UX and scope), `architecture.md` (package boundaries and the deterministic-fallback rule), and `oberon-nls-grammar.md` (the `§` coordinate and command token grammar).
