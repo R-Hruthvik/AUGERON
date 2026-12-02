@@ -10,7 +10,7 @@ Three TypeScript npm workspaces. Dependencies point inward toward `packages/core
 augeron/
 ├── packages/core          Pure domain and command engine. 0 DOM, React, window, document, or node:fs imports.
 ├── packages/web           React + Vite + Tailwind. Handles DOM events, hotkeys, localStorage, pulse animation.
-└── packages/mcp-server    Stdio MCP server (@modelcontextprotocol/sdk). Imports core.
+└── packages/mcp-server    Stdio MCP server (@modelcontextprotocol/server 2.4.0). Imports core.
 ```
 
 - `core` takes plain objects and returns plain objects. It has no side effects.
