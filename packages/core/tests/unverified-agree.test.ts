@@ -27,5 +27,7 @@ describe("UNVERIFIED_CLAIM counts agree between Spec.Audit and Cite.Verify", () 
     const audit = await auditCount(SPEC);
     const cite = await citeCount(SPEC);
     expect(cite).toBe(audit);
+    // The 40% prose claim counts. The requirement number (100 ms) does not.
+    expect(audit).toBe(1);
   });
 });

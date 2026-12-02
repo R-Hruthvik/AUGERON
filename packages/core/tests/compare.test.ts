@@ -50,11 +50,11 @@ describe("compareDocuments", () => {
       changed: [],
       newFlags: [],
       resolvedFlags: [],
-      beforeScore: 93,
-      afterScore: 93,
+      beforeScore: 97,
+      afterScore: 97,
     });
     expect(renderComparison(comparison)).toBe(
-      "0 new flags, 0 resolved, 0 added, 0 removed, 0 changed paragraphs. Score 93 -> 93.",
+      "0 new flags, 0 resolved, 0 added, 0 removed, 0 changed paragraphs. Score 97 -> 97.",
     );
   });
 
@@ -72,7 +72,7 @@ describe("compareDocuments", () => {
         afterText: "The team MUST keep personal data retention at 30 days.",
       },
     ]);
-    expect(comparison.beforeScore).toBe(50);
+    expect(comparison.beforeScore).toBe(60);
     expect(comparison.afterScore).toBeGreaterThan(comparison.beforeScore);
   });
 
@@ -149,15 +149,11 @@ describe("renderComparison", () => {
   it("lists each non-empty section with its flags and changed paragraphs", () => {
     expect(renderComparison(compareDocuments(CONTRADICTION, FIXED))).toBe(
       [
-        "1 new flag, 3 resolved, 0 added, 0 removed, 1 changed paragraph. Score 50 -> 90.",
-        "",
-        "### New flags",
-        '- §1.2a [UNVERIFIED_CLAIM] Numeric claim "30 days" has no citation, evidence link, or § reference.',
+        "0 new flags, 2 resolved, 0 added, 0 removed, 1 changed paragraph. Score 60 -> 100.",
         "",
         "### Resolved flags",
         '- §1.1a [CONTRADICTION] "Personal data retention MUST stay under 30 days" conflicts with "The team MUST keep personal data retention at 90 days" in §1.2a.',
         '- §1.2a [CONTRADICTION] "The team MUST keep personal data retention at 90 days" conflicts with "Personal data retention MUST stay under 30 days" in §1.1a.',
-        '- §1.2a [UNVERIFIED_CLAIM] Numeric claim "90 days" has no citation, evidence link, or § reference.',
         "",
         "### Changed paragraphs",
         "- §1.2a",

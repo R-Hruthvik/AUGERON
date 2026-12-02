@@ -100,14 +100,14 @@ The same 16 one-line defect probes were run against `packages/core/dist`.
 
 ## Fixture flag counts
 
-These stayed the same through every merge, except where noted.
+These stayed the same through every merge, except where noted. #38 changed the UNVERIFIED counts only: a number inside a requirement sentence is no longer flagged.
 
 | Fixture | Flags |
 | --- | --- |
-| Payments spec | CONTRADICTION 6, BROKEN_REF 1 |
+| Payments spec | CONTRADICTION 6, BROKEN_REF 1. UNVERIFIED 4 before #38, 0 after (its numbers sit in modal sentences). Score 50 -> 56. |
 | KEP template | 0 AMBIGUOUS_TERM and 0 UNVERIFIED_CLAIM. R37 adds one flag, "GA" undefined, which is a true positive under the rule. |
-| RFC sample | UNVERIFIED 7, AMBIGUOUS 0, CONTRADICTION 4, BROKEN_REF 1. Score 68/100. |
-| PRD sample | UNVERIFIED 6, AMBIGUOUS 0, plus R26 "100 %" (true positive) |
+| RFC sample | UNVERIFIED 7 before #38, 2 after. AMBIGUOUS 0, CONTRADICTION 4, BROKEN_REF 1 (unchanged). Score 68 -> 74/100. |
+| PRD sample | UNVERIFIED 6 before #38, 2 after. AMBIGUOUS 0, plus R26 "100 %" (true positive). Score 87 -> 92/100. |
 
 ## Web, measured on the production build
 

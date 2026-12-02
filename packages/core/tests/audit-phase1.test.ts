@@ -20,12 +20,12 @@ function ofType(markdown: string, type: NodeFlag["type"]): { coordinate: string;
 }
 
 describe("numeric claims are checked in every sentence (F6)", () => {
-  it("flags numbers in a requirement paragraph that has no citation", () => {
+  it("flags a prose number in a requirement paragraph, but not the number in the requirement sentence", () => {
     const found = ofType(
       "## A\n\nThe payload limit is 3.5 GB per object. Uploads larger than 3.5 GB MUST NOT be accepted by the edge tier.\n",
       "UNVERIFIED_CLAIM",
     );
-    expect(found.map((item) => item.coordinate)).toEqual(["§1a", "§1a"]);
+    expect(found.map((item) => item.coordinate)).toEqual(["§1a"]);
     expect(found[0]?.flag.message).toContain("3.5 GB");
   });
 

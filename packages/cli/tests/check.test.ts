@@ -100,22 +100,20 @@ describe("augeron check on a file with a contradiction and a broken reference", 
     const result = await run(["check", "docs/spec.md"]);
     expect(result.code).toBe(EXIT_FINDINGS);
     const lines = result.stdout.trimEnd().split("\n");
-    expect(lines).toHaveLength(7);
+    expect(lines).toHaveLength(5);
     expect(lines[0]).toMatch(/^docs\/spec\.md:5:1  CONTRADICTION  §1\.1a  /);
-    expect(lines[1]).toMatch(/^docs\/spec\.md:5:1  UNVERIFIED_CLAIM  §1\.1a  /);
-    expect(lines[2]).toMatch(/^docs\/spec\.md:9:1  CONTRADICTION  §1\.2a  /);
-    expect(lines[3]).toMatch(/^docs\/spec\.md:9:1  UNVERIFIED_CLAIM  §1\.2a  /);
-    expect(lines[4]).toMatch(/^docs\/spec\.md:11:1  BROKEN_REF  §1\.2b  /);
-    // §1.1a and §1.2a each lose 50 (CONTRADICTION 40, UNVERIFIED_CLAIM 10). §1.2b loses 25. (50 + 50 + 75) / 3 = 58.33.
-    expect(lines[5]).toBe("docs/spec.md  score 58/100");
-    expect(lines[6]).toBe("5 findings in 1 file");
+    expect(lines[1]).toMatch(/^docs\/spec\.md:9:1  CONTRADICTION  §1\.2a  /);
+    expect(lines[2]).toMatch(/^docs\/spec\.md:11:1  BROKEN_REF  §1\.2b  /);
+    // §1.1a and §1.2a each lose 40 (CONTRADICTION). §1.2b loses 25. (60 + 60 + 75) / 3 = 65.
+    expect(lines[3]).toBe("docs/spec.md  score 65/100");
+    expect(lines[4]).toBe("3 findings in 1 file");
   });
 
   it("puts every finding on the line its node starts at in the file", async () => {
     const source = (await readFile(join(root, "docs/spec.md"), "utf8")).split("\n");
     const { files } = await runJson(["docs/spec.md"]);
     const findings = files[0]?.findings ?? [];
-    expect(findings).toHaveLength(5);
+    expect(findings).toHaveLength(3);
     for (const finding of findings) {
       const line = source[finding.startLine - 1] ?? "";
       if (finding.coordinate === "§1.1a") expect(line).toContain("Personal data retention");
@@ -138,7 +136,7 @@ describe("augeron check on a file with a contradiction and a broken reference", 
 
   it("reports the score in JSON, as the same value the text line shows", async () => {
     const { files } = await runJson(["docs/spec.md"]);
-    expect(files[0]?.score).toBe(58);
+    expect(files[0]?.score).toBe(65);
     const clean = await runJson(["docs/clean.md"]);
     expect(clean.files[0]?.score).toBe(100);
   });
@@ -287,8 +285,8 @@ describe("--output", () => {
     expect(result.code).toBe(EXIT_FINDINGS);
     expect(result.stdout).toBe("");
     const written = await readFile(join(root, "out/report.txt"), "utf8");
-    expect(written.trimEnd().split("\n").at(-1)).toBe("5 findings in 1 file");
-    expect(written).toContain("docs/spec.md  score 58/100\n");
+    expect(written.trimEnd().split("\n").at(-1)).toBe("3 findings in 1 file");
+    expect(written).toContain("docs/spec.md  score 65/100\n");
   });
 
   it("writes an empty text report for a clean quiet run", async () => {
