@@ -8,6 +8,7 @@ Recorded 2026-11-30, updated after #29, #22, #18 part 2 and the #7 decision.
 | [open.md](open.md) | Open issues, unmerged branches, decisions, and how to resume |
 | [verification.md](verification.md) | Test counts, CI, probes, and measurements |
 | [agent-runs.md](agent-runs.md) | Agent runs, and what review changed in each |
+| [fixes.md](fixes.md) | Fix plan for the 2026-12-02 live evaluation (issues #30-#49), by phase, with a fix log |
 
 ## State at a glance
 
