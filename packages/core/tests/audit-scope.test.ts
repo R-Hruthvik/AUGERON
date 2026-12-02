@@ -142,8 +142,8 @@ describe("Cite.Verify scope", () => {
     const full = await citeVerify(ctxFor(tree));
     const scoped = await citeVerify(ctxFor(tree, ["§1a"]));
 
-    expect(full.logBody).toBe("Broken references: 2. Unverified claims: 0.");
-    expect(scoped.logBody).toBe("Broken references: 1. Unverified claims: 0.");
+    expect(full.logBody.split("\n")[0]).toBe("Broken references: 2. Unverified claims: 0.");
+    expect(scoped.logBody.split("\n")[0]).toBe("Broken references: 1. Unverified claims: 0.");
     expect(scoped.affectedCoordinates).toEqual(["§1a"]);
   });
 
@@ -151,7 +151,7 @@ describe("Cite.Verify scope", () => {
     const tree = withFlags(parseDocument(CITES), "§1a", [MARKER]);
     const result = await citeVerify(ctxFor(tree, ["§2"]));
 
-    expect(result.logBody).toBe("Broken references: 1. Unverified claims: 0.");
+    expect(result.logBody.split("\n")[0]).toBe("Broken references: 1. Unverified claims: 0.");
     expect(result.affectedCoordinates).toEqual(["§2a"]);
     expect(flagsAt(result.updatedTree, "§1a")).toEqual([MARKER]);
     expect(flagsAt(result.updatedTree, "§2a").map((flag) => flag.type)).toContain("BROKEN_REF");

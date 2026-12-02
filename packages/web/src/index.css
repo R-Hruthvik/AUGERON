@@ -1138,6 +1138,25 @@ strong {
   overflow-wrap: anywhere;
 }
 
+/* The first findings under the summary. Shown while the entry is collapsed; the expanded body lists them all. */
+.log-entry__preview {
+  padding: 0 var(--space-4) var(--space-2);
+  cursor: pointer;
+}
+
+.log-entry__finding,
+.log-entry__more {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  line-height: var(--lh-ui);
+  overflow-wrap: anywhere;
+}
+
+.log-entry__more {
+  color: var(--lead);
+}
+
 .log-entry--error .log-entry__title,
 .log-entry--error .log-entry__summary {
   color: var(--redline);
