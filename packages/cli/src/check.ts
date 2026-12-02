@@ -33,7 +33,8 @@ export type FailOn = "any" | readonly FlagType[];
 export const USAGE = `Usage: augeron check [options] <file|directory>...
 
 Runs the Augeron audit on Markdown files and reports every finding. A directory is searched
-recursively for *.md and *.markdown files. node_modules and dot-directories are skipped.
+recursively for *.md and *.markdown files. node_modules and dot-directories are skipped. A directory with no
+Markdown files is an error, so a wrong path in a script fails instead of passing.
 
 Options:
   --format <text|json|sarif>  Output format (default: text).
@@ -49,7 +50,8 @@ Options:
 Exit codes:
   0  No failing findings.
   1  At least one failing finding.
-  2  Usage error, an invalid config file, or a file that cannot be read as UTF-8 or is over ${MAX_FILE_BYTES} bytes.
+  2  Usage error, an invalid config file, a directory with no Markdown files, or a file that cannot be read
+     as UTF-8 or is over ${MAX_FILE_BYTES} bytes.
 `;
 
 export interface CheckOptions {
@@ -76,6 +78,8 @@ export interface ToolError {
 export interface CheckRun {
   files: FileReport[];
   errors: ToolError[];
+  /** Given directories that hold no Markdown file, as the user typed them. */
+  emptyDirs: string[];
 }
 
 export interface CheckIO {
@@ -219,6 +223,8 @@ export interface Discovery {
   /** Absolute file paths, sorted and without duplicates. */
   files: string[];
   errors: ToolError[];
+  /** Given directories with no Markdown file, as the user typed them. */
+  emptyDirs: string[];
 }
 
 /**
@@ -228,6 +234,7 @@ export interface Discovery {
 export async function discoverFiles(inputs: readonly string[], cwd: string): Promise<Discovery> {
   const found = new Set<string>();
   const errors: ToolError[] = [];
+  const emptyDirs: string[] = [];
   for (const input of inputs) {
     const target = resolve(cwd, input);
     let isDirectory: boolean;
@@ -238,12 +245,16 @@ export async function discoverFiles(inputs: readonly string[], cwd: string): Pro
       continue;
     }
     if (isDirectory) {
-      await collectMarkdown(target, cwd, found, errors);
+      // A local set, so files already named by another input cannot hide an empty directory.
+      const inDir = new Set<string>();
+      await collectMarkdown(target, cwd, inDir, errors);
+      if (inDir.size === 0) emptyDirs.push(input);
+      for (const file of inDir) found.add(file);
     } else {
       found.add(target);
     }
   }
-  return { files: [...found].sort(compareText), errors };
+  return { files: [...found].sort(compareText), errors, emptyDirs };
 }
 
 /** Position used for a node that has no source span. The first line and column of the file. */
@@ -323,7 +334,7 @@ export async function checkFiles(inputs: readonly string[], cwd: string, config?
     const checked = checkMarkdown(source.text, config);
     files.push({ path: shown, score: checked.score, findings: checked.findings });
   }
-  return { files, errors };
+  return { files, errors, emptyDirs: discovery.emptyDirs };
 }
 
 /** Number of findings whose type makes the run fail under `failOn`. */
@@ -362,6 +373,9 @@ export async function runCheck(argv: readonly string[], cwd: string, io: CheckIO
   }
 
   const run = await checkFiles(options.inputs, cwd, loaded.config);
+  for (const dir of run.emptyDirs) {
+    io.stderr(`augeron: no Markdown files found under ${dir}\n`);
+  }
   for (const error of run.errors) {
     io.stderr(`augeron: ${error.path}: ${error.message}\n`);
   }
@@ -378,7 +392,7 @@ export async function runCheck(argv: readonly string[], cwd: string, io: CheckIO
   }
 
   let code = EXIT_CLEAN;
-  if (run.errors.length > 0) {
+  if (run.errors.length > 0 || run.emptyDirs.length > 0) {
     code = EXIT_ERROR;
   } else if (failingCount(run.files, options.failOn) > 0) {
     code = EXIT_FINDINGS;

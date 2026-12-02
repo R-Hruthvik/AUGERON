@@ -46,6 +46,9 @@ beforeAll(async () => {
   await write("edge/exact.md", `# Exact\n\n${"a".repeat(MAX_FILE_BYTES - 9)}`);
   await write("oversize/big.md", `# Big\n\n${"word ".repeat(40_960)}`);
   await mkdir(join(root, "out"));
+  // A directory with no Markdown file, and one whose only file is a .txt. Both must fail the run.
+  await mkdir(join(root, "blank"));
+  await write("notes-only/notes.txt", "See §9.9z.\n");
 });
 
 afterAll(async () => {
@@ -213,6 +216,28 @@ describe("exit codes", () => {
     const result = await run(["check", "--help"]);
     expect(result.code).toBe(EXIT_CLEAN);
     expect(result.stdout).toBe(USAGE);
+  });
+});
+
+describe("directories with no Markdown files", () => {
+  it("exits 2 and names the path when the directory is empty", async () => {
+    const result = await run(["check", "blank"]);
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.stderr).toBe("augeron: no Markdown files found under blank\n");
+  });
+
+  it("exits 2 when the directory holds only a non-Markdown file", async () => {
+    const result = await run(["check", "notes-only"]);
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.stderr).toBe("augeron: no Markdown files found under notes-only\n");
+    expect(result.stdout).toBe("0 findings in 0 files\n");
+  });
+
+  it("exits 2 for a good file plus an empty directory, and still reports the file", async () => {
+    const result = await run(["check", "docs/spec.md", "blank"]);
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.stderr).toBe("augeron: no Markdown files found under blank\n");
+    expect(result.stdout).toContain("docs/spec.md:11:1  BROKEN_REF");
   });
 });
 
