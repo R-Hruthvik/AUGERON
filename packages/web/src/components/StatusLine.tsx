@@ -56,7 +56,7 @@ export function StatusLine(): JSX.Element {
         {tree.title}
       </span>
 
-      <span className="status-line__group" aria-label="View">
+      <span className="status-line__group status-line__group--view" aria-label="View">
         <span className="status-line__label">View</span>
         {VIEWS.map(({ code, label, tip }) => (
           <ViewChip
@@ -79,7 +79,7 @@ export function StatusLine(): JSX.Element {
         ) : null}
       </span>
 
-      <span className="status-line__group" aria-label="Focus">
+      <span className="status-line__group status-line__group--focus" aria-label="Focus">
         <span className="status-line__label">Focus</span>
         {focus !== null ? (
           <button
@@ -95,7 +95,7 @@ export function StatusLine(): JSX.Element {
         )}
       </span>
 
-      <span className="status-line__group" aria-label="Scope">
+      <span className="status-line__group status-line__group--scope" aria-label="Scope">
         <span className="status-line__label">Scope</span>
         {count > 0 ? (
           <>
@@ -116,7 +116,7 @@ export function StatusLine(): JSX.Element {
         )}
       </span>
 
-      <span className="status-line__group" aria-label="Theme">
+      <span className="status-line__group status-line__group--theme" aria-label="Theme">
         <span className="status-line__label">Theme</span>
         {THEME_CHOICES.map(({ name, tip }) => (
           <ViewChip key={name} label={name} command={`View.Theme(${name})`} active={theme === name} tip={tip} />
