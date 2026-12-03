@@ -281,15 +281,27 @@ function rebuildKeepingAudit(tree: DocumentTree, markdown: string): DocumentTree
   return hasAuditFlags(tree) ? applyFlags(rebuilt, computeAuditFlags(rebuilt)) : rebuilt;
 }
 
+/** One log line per changed node: "- §1.1b before -> after", whitespace collapsed and cut at 120 characters. */
+const TIGHTEN_LINE_MAX = 120;
+
+function tightenLine(coordinate: string, before: string, after: string): string {
+  const line = `- ${coordinate} ${before.replace(/\s+/g, " ").trim()} -> ${after.replace(/\s+/g, " ").trim()}`;
+  return line.length > TIGHTEN_LINE_MAX ? `${line.slice(0, TIGHTEN_LINE_MAX - 1)}…` : line;
+}
+
 export const specTighten: CommandHandler = (ctx) => {
   const scope = ctx.selectedNodeIds.length > 0 ? new Set(ctx.selectedNodeIds) : null;
   const changed: string[] = [];
+  const diffLines: string[] = [];
   const texts = flattenNodes(ctx.tree).map((node) => {
     const skip =
       node.role === "Heading" || isCodeFence(node.rawText) || (scope !== null && !scope.has(node.id));
     if (skip) return node.rawText;
     const next = tightenText(node.rawText);
-    if (next !== node.rawText) changed.push(node.coordinate);
+    if (next !== node.rawText) {
+      changed.push(node.coordinate);
+      diffLines.push(tightenLine(node.coordinate, node.rawText, next));
+    }
     return next;
   });
   if (changed.length === 0) {
@@ -299,7 +311,7 @@ export const specTighten: CommandHandler = (ctx) => {
   return {
     updatedTree,
     logTitle: "Spec.Tighten",
-    logBody: `Tightened ${changed.length} node(s): ${changed.join(", ")}.`,
+    logBody: [`Tightened ${changed.length} node(s): ${changed.join(", ")}.`, ...diffLines].join("\n"),
     affectedCoordinates: changed,
     mutated: true,
   };
@@ -315,7 +327,14 @@ export const citeVerify: CommandHandler = (ctx) => {
   return {
     updatedTree,
     logTitle: "Cite.Verify",
-    logBody: `Broken references: ${broken}. Unverified claims: ${unverified}.`,
+    logBody: [
+      `Broken references: ${broken}. Unverified claims: ${unverified}.`,
+      ...covered.flatMap((node) =>
+        node.flags
+          .filter((flag) => flag.type === "BROKEN_REF" || flag.type === "UNVERIFIED_CLAIM")
+          .map((flag) => `- ${node.coordinate} [${flag.type}] ${flag.message}`),
+      ),
+    ].join("\n"),
     affectedCoordinates: covered
       .filter((node) => node.flags.some((flag) => flag.type === "BROKEN_REF" || flag.type === "UNVERIFIED_CLAIM"))
       .map((node) => node.coordinate),

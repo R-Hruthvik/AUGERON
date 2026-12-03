@@ -6,7 +6,7 @@ export { letterSuffix, REF_PATTERN, COORDINATE_PATTERN, coordinatesMentioned } f
 export { positionAt } from "./ast/positions.js";
 export { projectTree, countProjected, flattenProjected, isVisible } from "./viewspec/projector.js";
 export { parseCommand, formatCommand, scanCommandTokens, splitPipeline, commandLineAt } from "./oberon/tokenizer.js";
-export { formatLogBody, groupFlagLines, summarizeLogEntry } from "./oberon/entryView.js";
+export { findingLines, formatLogBody, groupFlagLines, summarizeLogEntry } from "./oberon/entryView.js";
 export { reviewFingerprint, isReviewed } from "./review/marks.js";
 export {
   buildReviewExport,

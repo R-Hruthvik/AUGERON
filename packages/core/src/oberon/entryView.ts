@@ -71,6 +71,13 @@ export function formatLogBody(entry: LogEntry): string {
   return groupFlagLines(lines.join("\n")).replace(/\s+$/, "");
 }
 
+/** The finding lines of an entry as the log shows them, one per flagged node, in body order. */
+export function findingLines(entry: LogEntry): string[] {
+  return formatLogBody(entry)
+    .split("\n")
+    .filter((line) => FLAG_LINE.test(line));
+}
+
 /**
  * One line for the collapsed log entry. An error shows its message. A body with flags shows the flag
  * count and node count. Any other body shows its first line.
@@ -80,15 +87,18 @@ export function summarizeLogEntry(entry: LogEntry): string {
   // A comparison lists flags from two versions, so counting its flag lines would misreport it. Its first line
   // is already the summary ("2 new flags, 1 resolved, ...").
   if (entry.title.startsWith("Doc.Compare")) return firstLine(entry.body) || "no output";
-  const flagNodes = new Set<string>();
-  let flags = 0;
-  for (const line of entry.body.split("\n")) {
-    const match = FLAG_LINE.exec(line);
-    if (!match) continue;
-    flags += 1;
-    flagNodes.add(match[1] ?? "");
+  // Cite.Verify lists its findings under its count line, so the count line stays the summary.
+  if (entry.title !== "Cite.Verify") {
+    const flagNodes = new Set<string>();
+    let flags = 0;
+    for (const line of entry.body.split("\n")) {
+      const match = FLAG_LINE.exec(line);
+      if (!match) continue;
+      flags += 1;
+      flagNodes.add(match[1] ?? "");
+    }
+    if (flags > 0) return `${plural(flags, "flag")} on ${plural(flagNodes.size, "node")}`;
   }
-  if (flags > 0) return `${plural(flags, "flag")} on ${plural(flagNodes.size, "node")}`;
   const text = firstLine(formatLogBody(entry));
   return text.length > 0 ? text : "no output";
 }

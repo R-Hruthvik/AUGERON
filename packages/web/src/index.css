@@ -1138,6 +1138,25 @@ strong {
   overflow-wrap: anywhere;
 }
 
+/* The first findings under the summary. Shown while the entry is collapsed; the expanded body lists them all. */
+.log-entry__preview {
+  padding: 0 var(--space-4) var(--space-2);
+  cursor: pointer;
+}
+
+.log-entry__finding,
+.log-entry__more {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  line-height: var(--lh-ui);
+  overflow-wrap: anywhere;
+}
+
+.log-entry__more {
+  color: var(--lead);
+}
+
 .log-entry--error .log-entry__title,
 .log-entry--error .log-entry__summary {
   color: var(--redline);
@@ -1720,6 +1739,73 @@ strong {
 
   .status-line__group--end {
     margin-left: 0;
+  }
+}
+
+/* Phones: the top bar is two rows. Row 1 holds the wordmark, the themes, and undo. Row 2 holds the view chips.
+   The document title, the Focus and Scope labels, and the Focus and Scope values are hidden to keep two rows. */
+@media (max-width: 599.98px) {
+  .status-line {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    font-size: var(--fs-12);
+  }
+
+  .status-line__mark {
+    grid-row: 1;
+    grid-column: 1;
+    font-size: var(--fs-14);
+    min-height: 24px;
+  }
+
+  .status-line__doc,
+  .status-line__group--focus,
+  .status-line__group--scope,
+  .status-line__label {
+    display: none;
+  }
+
+  .status-line__group--theme {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+    gap: 0;
+  }
+
+  .status-line__group--end {
+    grid-row: 1;
+    grid-column: 3;
+    gap: 0;
+  }
+
+  .status-line__group--view {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+  }
+
+  .status-line button,
+  .status-line .view-chip {
+    min-height: 24px;
+    padding-block: 2px;
+  }
+
+  /* The chip words are visually hidden, so the chips show their letters and keep their accessible names. */
+  .status-line .view-chip {
+    padding-inline: var(--space-2);
+  }
+
+  .status-line .view-chip__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 

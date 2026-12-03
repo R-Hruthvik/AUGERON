@@ -95,6 +95,8 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 | `Edit.Source` | No | Web only. Opens the Markdown source for editing. The tree does not change until Done. |
 | `Edit.Done` | Yes | Web only. Re-parses the edited Markdown and replaces the document tree. |
 
+Undo history lives in memory only. A reload keeps the saved document but starts the history fresh, and System.Log says so once per page load.
+
 ## Using commands
 
 - **Middle-click** or **Ctrl/Cmd-click** a token to run it. The target is the current selection. With no selection, every command acts on the full document. `Spec.Audit`, `Cite.Verify`, `Spec.Tighten`, and `Outline.ExtractTasks` narrow to the selection when one exists.

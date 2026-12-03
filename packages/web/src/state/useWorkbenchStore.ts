@@ -443,14 +443,27 @@ function toolTextFrom(saved: Persisted | null): string {
     .replaceAll("View.Theme(paper)", "View.Theme(light)");
 }
 
+/** Undo history is kept in memory only, so a reload starts it empty. This line says so once per page load. */
+const RESTORE_BODY = "Restored your document. Undo history starts fresh after a reload.";
+
+/** True once the restore line is in the log for this page load. */
+let restoreLogged = false;
+
+function restoreEntry(): LogEntry {
+  restoreLogged = true;
+  return stamp({ title: "Augeron", body: RESTORE_BODY });
+}
+
 function initialState(): UiState {
   const saved = readPersisted();
   const tree: DocumentTree = parseDocument(saved?.markdown ?? FIXTURES.rfc.markdown);
+  const base = createWorkbenchState(tree);
   // Review marks and comments come from localStorage, not from the document, so they survive a reload and never touch rawText.
   const wb: WorkbenchState = {
-    ...createWorkbenchState(tree),
+    ...base,
     reviews: saved?.reviews ?? {},
     comments: saved?.comments ?? [],
+    log: saved === null ? base.log : [...base.log, restoreEntry()],
   };
   return {
     wb,
@@ -517,6 +530,7 @@ async function restoreFromIndexedDb(): Promise<void> {
     history: replacePresent(wb.history, parseDocument(saved.markdown)),
     reviews: saved.reviews,
     comments: saved.comments,
+    log: restoreLogged ? wb.log : [...wb.log, restoreEntry()],
   };
   setState({
     wb: revalidateSelection(wb.history.present, restored),
