@@ -85,3 +85,19 @@ Details for #22:
 | --- | --- | --- |
 | #28 | INCOSE R2 passive voice with no actor | "by default", "by design", "by convention", "by contract", "by policy" and "by hand" do not count as actors. Lowercase shall/must follow the existing modal gate. Fixtures: 4 true positives. |
 | #12 (part 2) | `.augeron.json` rule config: `disable`, `disableRules`, `glossary`, `severity`, in core, the CLI (`--config` or auto-discovery, exit 2 on a bad config) and VS Code | Without a config, output is unchanged. |
+
+## P0 hardening pass: ReDoS, OOM, and script safety
+
+Not tracked as an issue number. The scope came from the audits in `reports/` (core engine, delivery surfaces).
+
+| Area | Change | Commit |
+| --- | --- | --- |
+| Core: suppression | `DIRECTIVE` regex (cubic on runs of spaces) replaced by a linear parser with the same accepted inputs | `27b0c06` |
+| Core: code spans | Backtick and link regexes in `parser.ts`, `markdown.ts`, and `citations.ts` replaced by one linear scanner, `ast/codeSpans.ts` | `27b0c06` |
+| CLI: reads | `readRegularFile` refuses FIFOs, devices, and sockets, and streams at most limit+1 bytes. Used by `check`, `diff`, and `.augeron.json` (64 KiB cap) | `27b0c06` |
+| CLI: run behaviour | Per-file audit in try/catch. No report on stdout when no file was checked and the run exits 2. `--output` refuses input files and is not written on exit 2. `--fail-on any,bogus` is a usage error. SARIF uses `file://` for files outside the working directory. Stdout errors other than EPIPE exit 2 | `27b0c06` |
+| Scripts | `pack.mjs` refuses any output directory except `packages/mcp-server/mcpb-*`, and uses `npm.cmd`/`npx.cmd` on Windows. `augeron-gate.sh` matches `git` with global options, defaults to `$PWD/.kiro/specs`, and reports a missing `node`. `sync-skills.mjs` copies to a temp directory and swaps, and `--check` exits 2 on filesystem errors | `27b0c06` |
+
+Behaviour changes to know about:
+- **Code spans follow the CommonMark length rule.** A span closes only at a backtick run of the same length. The old regex could close on a prefix of a longer run. Output changes for some inputs, for example `` Run ``npm test` now `` no longer hides the text between the runs. See [open.md](open.md).
+- **Crew gate** now blocks a commit when the specs folder is missing (fail closed).

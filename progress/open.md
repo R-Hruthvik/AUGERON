@@ -45,3 +45,20 @@ None. #24, the roadmap, is closed as completed.
 - The quantifier-conflict check does not compare qualified objects. "All admins MAY delete accounts older than 90 days" is not flagged.
 - In BCP 14 documents, MoSCoW labels are skipped only in the "X have" form.
 - `README.md`'s test-count paragraph and `.kiro/specs/augeron-workbench/design.md` still name the v1 SDK and old counts.
+
+## Open after the P0 hardening pass (commit `27b0c06`)
+
+These came up during the pass. They are not blockers for merge, but each needs a decision.
+
+| Area | Item | Why it matters |
+| --- | --- | --- |
+| Crew gate | Payload shape is unverified. The gate reads `tool_input.command` when present and checks the whole input otherwise. | Crew's real event format is not in the repo. The field names come from the brief. |
+| Crew gate | An `fs_write` event whose text mentions `git commit` is blocked when the spec fails, because it has no `command` field. | Blocks writes, not only commits. Fix by filtering on tool name, once the payload is known. |
+| Crew gate | `git log --grep "git commit"` is blocked, because the quoted text matches. | Small false positive. |
+| Crew gate | No `.kiro/specs` folder means every `git commit` is blocked. | Intended by the fail-closed rule. Repos without specs cannot commit while the hook is on. |
+| `pack.mjs` | On Windows, `shell: true` joins arguments without quoting, so a repo path with a space fails. | Add a space to the rejected characters, or quote the arguments. Not tested on Windows. |
+| CLI SARIF | Files outside the working directory now get an absolute `file://` URI. | This puts the local path into the report. The alternative was an invalid `../` URI. Decide which to keep. |
+| CLI `--output` | The guard checks, then writes, so a race is not closed. A dangling symlink to a missing input creates that file. | Low risk. Does not overwrite an existing input. |
+| Core code spans | Output changes for inputs where the old regex closed a span on a prefix of a longer run. | Affects citation and claim checks on unusual backtick input. Review the change before the next release. |
+| Core timing | The 50,000-backtick parse is 18.6 ms, against a 20 ms target. | Little margin on a loaded machine. The tests use a 100 ms budget. |
+| Audit items outside this pass | `reports/` lists MCP M-1 to M-9, VS Code V-1 to V-7, README R-1, Kiro K-1 to K-5, and distribution D-1 to D-3. | Not in this prompt. The `reports/` folder is untracked and was not committed. |

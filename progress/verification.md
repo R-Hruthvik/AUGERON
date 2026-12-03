@@ -140,3 +140,31 @@ These stayed the same through every merge, except where noted. #38 changed the U
 ## Performance
 
 A 195 KB document parses in 31 ms and audits in 123 ms, measured on Node at the start.
+
+## P0 hardening pass (commit `27b0c06`)
+
+Final run, after the commit, on the same tree:
+
+| Check | Result |
+| --- | --- |
+| `npm run build` (all workspaces, including web) | exit 0 |
+| `npm test` (all workspaces) | core 678 in 50 files, CLI 115 in 5, mcp-server 108 in 4, VS Code 26 in 2. Total 927, 0 failed |
+| `npm --workspace=packages/core run test:pbt` | 8 of 8 |
+| `node scripts/crew/sync-skills.mjs --check` | exit 0 |
+| `augeron-gate.sh` with `git -C . commit -m test` and a failing spec | exit 2 |
+| `node scripts/mcpb/pack.mjs .` | exit 2, the message says it refused, and `git status` is unchanged |
+
+Core test counts before this change were not recorded at the start. `README.md` listed 626. CLI before was 80 in 4 files.
+
+Timings, median of 5 after a warm-up, from `parseDocument` on the built core:
+
+| Input | Before (HEAD) | After |
+| --- | --- | --- |
+| `<!-- augeron-disable` + 4,000 spaces + `x` | 9,022 ms (suppression pass alone, measured earlier) | 0.53 ms |
+| same with 10,000 spaces | more than 100 s per call (subagent run, timed out) | 0.19 ms |
+| `x` + 50,000 backticks + ` text` | 5,897 ms | 18.6 ms (target under 20 ms, small margin) |
+| 50,000 backticks, no prefix | 640 ms | 0.6 ms |
+| 50,000 `[` | 7,836 ms | 4.6 ms |
+| `[a](` x 20,000 | 1,919 ms | 6.9 ms |
+
+Not run: real Windows, a real Crew hook payload, and a real MCPB client.
