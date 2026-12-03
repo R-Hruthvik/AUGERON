@@ -1,8 +1,9 @@
-import { readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { readdir, realpath, stat, writeFile } from "node:fs/promises";
 import { extname, join, relative, resolve, sep } from "node:path";
 import { parseArgs, TextDecoder } from "node:util";
 import { computeAuditFlags, flattenNodes, parseDocument, scoreDocument, type AuditConfig, type FlagType } from "@augeron/core";
-import { loadAuditConfig } from "./config.js";
+import { readRegularFile } from "./bounded-read.js";
+import { CONFIG_FILE_NAME, loadAuditConfig } from "./config.js";
 import {
   FLAG_TYPES,
   formatJson,
@@ -105,22 +106,24 @@ function displayPath(absolute: string, cwd: string): string {
   return shown === "" ? "." : shown;
 }
 
-/** Parses a --fail-on value. Returns "any" when it names "any", otherwise the named flag types without repeats. */
+/** Parses a --fail-on value. Every entry is checked before "any" is applied, so "any,bogus" is still an error. */
 function parseFailOn(raw: string): { ok: true; value: FailOn } | { ok: false; message: string } {
   const names = raw.split(",").map((name) => name.trim());
-  if (names.some((name) => name === "")) {
-    return { ok: false, message: `--fail-on has an empty entry in "${raw}".` };
-  }
-  if (names.includes("any")) return { ok: true, value: "any" };
-  const types: FlagType[] = [];
   for (const name of names) {
-    if (!isFlagType(name)) {
+    if (name === "") {
+      return { ok: false, message: `--fail-on has an empty entry in "${raw}".` };
+    }
+    if (name !== "any" && !isFlagType(name)) {
       return {
         ok: false,
         message: `--fail-on names an unknown flag type "${name}". Use "any" or one of: ${FLAG_TYPES.join(", ")}.`,
       };
     }
-    if (!types.includes(name)) types.push(name);
+  }
+  if (names.includes("any")) return { ok: true, value: "any" };
+  const types: FlagType[] = [];
+  for (const name of names) {
+    if (isFlagType(name) && !types.includes(name)) types.push(name);
   }
   return { ok: true, value: types };
 }
@@ -220,8 +223,13 @@ async function collectMarkdown(dir: string, cwd: string, found: Set<string>, err
 }
 
 export interface Discovery {
-  /** Absolute file paths, sorted and without duplicates. */
+  /** Absolute file paths to check, sorted and without duplicates. */
   files: string[];
+  /**
+   * Every absolute path the run reads or names as an input file: `files`, plus each named input that is not a directory,
+   * including one that could not be stat'd. The --output guard compares against this list.
+   */
+  inputPaths: string[];
   errors: ToolError[];
   /** Given directories with no Markdown file, as the user typed them. */
   emptyDirs: string[];
@@ -233,6 +241,7 @@ export interface Discovery {
  */
 export async function discoverFiles(inputs: readonly string[], cwd: string): Promise<Discovery> {
   const found = new Set<string>();
+  const inputPaths = new Set<string>();
   const errors: ToolError[] = [];
   const emptyDirs: string[] = [];
   for (const input of inputs) {
@@ -242,6 +251,7 @@ export async function discoverFiles(inputs: readonly string[], cwd: string): Pro
       isDirectory = (await stat(target)).isDirectory();
     } catch (error) {
       errors.push({ path: displayPath(target, cwd), message: `cannot read: ${describeError(error)}` });
+      inputPaths.add(target);
       continue;
     }
     if (isDirectory) {
@@ -254,7 +264,13 @@ export async function discoverFiles(inputs: readonly string[], cwd: string): Pro
       found.add(target);
     }
   }
-  return { files: [...found].sort(compareText), errors, emptyDirs };
+  for (const file of found) inputPaths.add(file);
+  return {
+    files: [...found].sort(compareText),
+    inputPaths: [...inputPaths].sort(compareText),
+    errors,
+    emptyDirs,
+  };
 }
 
 /** Position used for a node that has no source span. The first line and column of the file. */
@@ -296,22 +312,22 @@ export function checkMarkdown(markdown: string, config?: AuditConfig): MarkdownC
 
 export type ReadResult = { ok: true; text: string } | { ok: false; message: string };
 
-function tooLarge(bytes: number): ReadResult {
-  return { ok: false, message: `file is ${bytes} bytes, over the ${MAX_FILE_BYTES}-byte limit` };
-}
-
-/** Reads one file as strict UTF-8. Files over the size limit and files that are not UTF-8 are refused. */
+/** Reads one file as strict UTF-8. Files over the size limit, non-regular files, and files that are not UTF-8 are refused. */
 export async function readSource(absolute: string): Promise<ReadResult> {
   let bytes: Buffer;
   try {
-    const info = await stat(absolute);
-    if (info.size > MAX_FILE_BYTES) return tooLarge(info.size);
-    bytes = await readFile(absolute);
+    const read = await readRegularFile(absolute, MAX_FILE_BYTES);
+    if (read.kind === "not-regular") return { ok: false, message: "not a regular file" };
+    if (read.kind === "too-large") {
+      if (read.size === undefined) {
+        return { ok: false, message: `file is over the ${MAX_FILE_BYTES}-byte limit` };
+      }
+      return { ok: false, message: `file is ${read.size} bytes, over the ${MAX_FILE_BYTES}-byte limit` };
+    }
+    bytes = read.bytes;
   } catch (error) {
     return { ok: false, message: `cannot read: ${describeError(error)}` };
   }
-  // The file can grow between stat and read, so the size is checked again on the bytes that were read.
-  if (bytes.byteLength > MAX_FILE_BYTES) return tooLarge(bytes.byteLength);
   try {
     return { ok: true, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
   } catch {
@@ -319,9 +335,19 @@ export async function readSource(absolute: string): Promise<ReadResult> {
   }
 }
 
-/** Discovers, reads, and audits every file. A file that fails to read goes into `errors`, and the rest still run. */
-export async function checkFiles(inputs: readonly string[], cwd: string, config?: AuditConfig): Promise<CheckRun> {
-  const discovery = await discoverFiles(inputs, cwd);
+/** The audit applied to one file's Markdown. `checkMarkdown` is the default. Tests pass a replacement. */
+export type MarkdownAudit = (markdown: string, config?: AuditConfig) => MarkdownCheck;
+
+/**
+ * Reads and audits each discovered file. A file that fails to read or to audit goes into `errors`, and the rest still
+ * run. Split from discovery so the discovery is done once per run.
+ */
+export async function auditDiscovered(
+  discovery: Discovery,
+  cwd: string,
+  config?: AuditConfig,
+  audit: MarkdownAudit = checkMarkdown,
+): Promise<CheckRun> {
   const files: FileReport[] = [];
   const errors: ToolError[] = [...discovery.errors];
   for (const absolute of discovery.files) {
@@ -331,10 +357,26 @@ export async function checkFiles(inputs: readonly string[], cwd: string, config?
       errors.push({ path: shown, message: source.message });
       continue;
     }
-    const checked = checkMarkdown(source.text, config);
-    files.push({ path: shown, score: checked.score, findings: checked.findings });
+    let checked: MarkdownCheck;
+    try {
+      checked = audit(source.text, config);
+    } catch (error) {
+      errors.push({ path: shown, message: `audit failed: ${describeError(error)}` });
+      continue;
+    }
+    files.push({ path: shown, absolutePath: absolute, score: checked.score, findings: checked.findings });
   }
   return { files, errors, emptyDirs: discovery.emptyDirs };
+}
+
+/** Discovers, reads, and audits every file. A file that fails to read goes into `errors`, and the rest still run. */
+export async function checkFiles(
+  inputs: readonly string[],
+  cwd: string,
+  config?: AuditConfig,
+  audit: MarkdownAudit = checkMarkdown,
+): Promise<CheckRun> {
+  return auditDiscovered(await discoverFiles(inputs, cwd), cwd, config, audit);
 }
 
 /** Number of findings whose type makes the run fail under `failOn`. */
@@ -364,15 +406,28 @@ export async function runCheck(argv: readonly string[], cwd: string, io: CheckIO
   }
 
   const { options } = parsed;
+  const discovery = await discoverFiles(options.inputs, cwd);
+
+  // Checked before any output or write. The report must never replace a file the run reads, and the config file
+  // is one of those, so a report written over it would break the next run.
+  if (options.output !== undefined) {
+    const configFile = resolve(cwd, options.config ?? CONFIG_FILE_NAME);
+    if (await outputCollides(resolve(cwd, options.output), [...discovery.inputPaths, configFile])) {
+      io.stderr(`augeron: --output ${options.output} would overwrite an input file. Choose another output path.\n`);
+      return EXIT_ERROR;
+    }
+  }
+
   const loaded = await loadAuditConfig(options.config, cwd);
   if (!loaded.ok) {
     for (const message of loaded.messages) {
       io.stderr(`augeron: ${message}\n`);
     }
+    if (options.output !== undefined) io.stderr(notWrittenMessage(options.output));
     return EXIT_ERROR;
   }
 
-  const run = await checkFiles(options.inputs, cwd, loaded.config);
+  const run = await auditDiscovered(discovery, cwd, loaded.config);
   for (const dir of run.emptyDirs) {
     io.stderr(`augeron: no Markdown files found under ${dir}\n`);
   }
@@ -399,14 +454,51 @@ export async function runCheck(argv: readonly string[], cwd: string, io: CheckIO
   }
 
   if (options.output !== undefined) {
-    try {
-      await writeFile(resolve(cwd, options.output), report, "utf8");
-    } catch (error) {
-      io.stderr(`augeron: cannot write ${options.output}: ${describeError(error)}\n`);
-      code = EXIT_ERROR;
+    // An exit-2 run never writes its report. The file keeps whatever it held before.
+    if (code === EXIT_ERROR) {
+      io.stderr(notWrittenMessage(options.output));
+    } else {
+      try {
+        await writeFile(resolve(cwd, options.output), report, "utf8");
+      } catch (error) {
+        io.stderr(`augeron: cannot write ${options.output}: ${describeError(error)}\n`);
+        code = EXIT_ERROR;
+      }
     }
-  } else if (report !== "") {
+  } else if (report !== "" && !(code === EXIT_ERROR && run.files.length === 0)) {
+    // A run that checked no file has no report. Its errors on stderr are the whole output.
     io.stdout(report);
   }
   return code;
+}
+
+function notWrittenMessage(output: string): string {
+  return `augeron: --output ${output} not written because the run failed.\n`;
+}
+
+/**
+ * True when `output` names one of the `inputs`, or a file that is the same file as one of them. A symlink or hard
+ * link to an input counts, because writing through it would change the input.
+ */
+async function outputCollides(output: string, inputs: readonly string[]): Promise<boolean> {
+  for (const input of inputs) {
+    if (input === output) return true;
+    if (await isSameExistingFile(output, input)) return true;
+  }
+  return false;
+}
+
+/**
+ * True when both paths name the same existing file. Compares the real path first, then the device and inode, which
+ * catches a hard link. A path that does not exist is never the same file as another.
+ */
+async function isSameExistingFile(a: string, b: string): Promise<boolean> {
+  try {
+    const [realA, realB] = await Promise.all([realpath(a), realpath(b)]);
+    if (realA === realB) return true;
+    const [infoA, infoB] = await Promise.all([stat(realA), stat(realB)]);
+    return infoA.ino !== 0 && infoA.ino === infoB.ino && infoA.dev === infoB.dev;
+  } catch {
+    return false;
+  }
 }

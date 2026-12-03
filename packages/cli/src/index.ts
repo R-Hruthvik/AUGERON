@@ -6,11 +6,16 @@
 import process from "node:process";
 import { runCheck } from "./check.js";
 import { runDiff } from "./diff.js";
+import { handleStdoutError } from "./stdout.js";
 
-// The reader can close the pipe early, as `augeron check ... | head -c 0` does. Node then emits EPIPE on stdout.
-// The report has nowhere to go, so the run ends quietly with the exit code it computed. Other errors still fail.
+// A reader that closes the pipe early (for example `augeron check ... | head -c 0`) makes stdout emit EPIPE. That ends
+// the run quietly with the exit code it computed. Any other stdout error is reported on stderr and exits with 2.
 process.stdout.on("error", (error: NodeJS.ErrnoException) => {
-  if (error.code !== "EPIPE") throw error;
+  handleStdoutError(
+    error,
+    (text) => process.stderr.write(text),
+    (code) => process.exit(code),
+  );
 });
 
 async function main(): Promise<void> {

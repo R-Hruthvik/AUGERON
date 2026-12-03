@@ -1,3 +1,5 @@
+import { isAbsolute } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { AuditConfig, AuditSeverity, FlagType } from "@augeron/core";
 
 /** The severity a config gives each flag type. */
@@ -56,10 +58,12 @@ export interface Finding {
 
 /**
  * The findings of one file, and its quality score from core's scoreDocument (0 to 100). `path` is already relative
- * to the working directory, with forward slashes.
+ * to the working directory, with forward slashes. `absolutePath` is the file's full path. SARIF uses it for a file
+ * outside the working directory, where a relative URI would not be valid.
  */
 export interface FileReport {
   path: string;
+  absolutePath?: string;
   score: number;
   findings: readonly Finding[];
 }
@@ -81,7 +85,12 @@ function sortFindings(findings: readonly Finding[]): Finding[] {
 function sortFiles(files: readonly FileReport[]): FileReport[] {
   return [...files]
     .sort((a, b) => compareText(a.path, b.path))
-    .map((file) => ({ path: file.path, score: file.score, findings: sortFindings(file.findings) }));
+    .map((file) => ({
+      path: file.path,
+      ...(file.absolutePath !== undefined ? { absolutePath: file.absolutePath } : {}),
+      score: file.score,
+      findings: sortFindings(file.findings),
+    }));
 }
 
 /**
@@ -147,8 +156,24 @@ const INFORMATION_URI = "https://github.com/R-Hruthvik/kiroween";
 const PARTIAL_FINGERPRINT_KEY = "augeron/v1";
 
 /** Encodes each path segment, so a space or "#" in a file name stays a valid URI reference. */
-function sarifUri(path: string): string {
+function encodedRelativeUri(path: string): string {
   return path.split("/").map(encodeURIComponent).join("/");
+}
+
+/** True when a display path is not inside the working directory: "..", "../x", an absolute path, or a Windows drive path. */
+function isOutsideWorkingDir(path: string): boolean {
+  return path === ".." || path.startsWith("../") || isAbsolute(path) || /^[A-Za-z]:\//.test(path);
+}
+
+/**
+ * The SARIF artifact URI. A file inside the working directory gets a relative URI. A file outside it gets a file: URL
+ * built from its absolute path, because a relative URI with ".." or a drive letter is not valid.
+ */
+function sarifUri(file: FileReport): string {
+  if (file.absolutePath !== undefined && isOutsideWorkingDir(file.path)) {
+    return pathToFileURL(file.absolutePath).href;
+  }
+  return encodedRelativeUri(file.path);
 }
 
 /**
@@ -165,7 +190,7 @@ export function formatSarif(files: readonly FileReport[], severity?: SeverityMap
       locations: [
         {
           physicalLocation: {
-            artifactLocation: { uri: sarifUri(file.path) },
+            artifactLocation: { uri: sarifUri(file) },
             region: {
               startLine: finding.startLine,
               startColumn: finding.startColumn,

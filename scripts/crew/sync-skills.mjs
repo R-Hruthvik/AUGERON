@@ -5,8 +5,11 @@
 // Usage:
 //   node scripts/crew/sync-skills.mjs          copy the skills, replacing the app copy
 //   node scripts/crew/sync-skills.mjs --check  change nothing; exit 1 when the two trees differ
+//
+// A sync copies into a temp folder first and swaps it in, so a failed copy leaves the app copy as it was.
+// Filesystem errors exit 2.
 
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -31,16 +34,52 @@ function listFiles(dir) {
   return files;
 }
 
-if (check) {
-  const want = listFiles(source);
-  const have = listFiles(target);
-  const differs = [];
-  for (const [rel, file] of want) {
-    const copy = have.get(rel);
-    if (copy === undefined || !readFileSync(file).equals(readFileSync(copy))) differs.push(rel);
+// Copies source to a temp folder next to target, then swaps it in. The old copy is removed only after the swap.
+function sync() {
+  const parent = dirname(target);
+  const temp = join(parent, `.skills-tmp-${process.pid}`);
+  const old = join(parent, `.skills-old-${process.pid}`);
+
+  rmSync(temp, { recursive: true, force: true });
+  try {
+    cpSync(source, temp, { recursive: true });
+  } catch (error) {
+    rmSync(temp, { recursive: true, force: true });
+    throw error;
   }
-  for (const rel of have.keys()) {
-    if (!want.has(rel)) differs.push(rel);
+
+  let moved = false;
+  try {
+    if (existsSync(target)) {
+      renameSync(target, old);
+      moved = true;
+    }
+    renameSync(temp, target);
+  } catch (error) {
+    if (moved) renameSync(old, target);
+    rmSync(temp, { recursive: true, force: true });
+    throw error;
+  }
+  if (moved) rmSync(old, { recursive: true, force: true });
+}
+
+const errorMessage = (error) => (error instanceof Error ? error.message : String(error));
+
+if (check) {
+  let differs = [];
+  try {
+    const want = listFiles(source);
+    const have = listFiles(target);
+    for (const [rel, file] of want) {
+      const copy = have.get(rel);
+      if (copy === undefined || !readFileSync(file).equals(readFileSync(copy))) differs.push(rel);
+    }
+    for (const rel of have.keys()) {
+      if (!want.has(rel)) differs.push(rel);
+    }
+  } catch (error) {
+    console.error(`sync-skills: cannot read ${error?.path ?? target}: ${errorMessage(error)}`);
+    process.exit(2);
   }
   if (differs.length > 0) {
     console.error(`sync-skills: crew-augeron/skills is out of date. Run: node scripts/crew/sync-skills.mjs`);
@@ -49,7 +88,11 @@ if (check) {
   }
   console.log("sync-skills: crew-augeron/skills matches power-augeron/skills");
 } else {
-  rmSync(target, { recursive: true, force: true });
-  cpSync(source, target, { recursive: true });
-  console.log(`sync-skills: copied ${[...listFiles(target).keys()].length} files to crew-augeron/skills`);
+  try {
+    sync();
+    console.log(`sync-skills: copied ${[...listFiles(target).keys()].length} files to crew-augeron/skills`);
+  } catch (error) {
+    console.error(`sync-skills: ${errorMessage(error)}`);
+    process.exit(2);
+  }
 }

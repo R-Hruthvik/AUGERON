@@ -189,7 +189,7 @@ describe("exit codes", () => {
     const result = await run(["check", "oversize/big.md"]);
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.stderr).toMatch(/^augeron: oversize\/big\.md: file is \d+ bytes, over the 204800-byte limit/);
-    expect(result.stdout).toBe("0 findings in 0 files\n");
+    expect(result.stdout).toBe("");
   });
 
   it("accepts a file of exactly the 204800-byte limit", async () => {
@@ -228,7 +228,7 @@ describe("directories with no Markdown files", () => {
     const result = await run(["check", "notes-only"]);
     expect(result.code).toBe(EXIT_ERROR);
     expect(result.stderr).toBe("augeron: no Markdown files found under notes-only\n");
-    expect(result.stdout).toBe("0 findings in 0 files\n");
+    expect(result.stdout).toBe("");
   });
 
   it("exits 2 for a good file plus an empty directory, and still reports the file", async () => {

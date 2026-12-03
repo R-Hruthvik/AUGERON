@@ -1,12 +1,75 @@
+import { codeSpanScanner, codeSpans } from "./codeSpans.js";
+
 /**
  * Text that a reference check should read. Inline code spans are removed, because they show syntax
  * examples such as `§2`. Markdown link text is removed, so "[Story 1](#story-1)" leaves only its target.
  * Lengths and positions do not matter to callers, so spans are replaced by a space.
+ * Code spans follow the CommonMark rule in codeSpans.ts. Each line is read alone, as the regex was.
  */
 export function withoutCodeAndLinkText(text: string): string {
   return text
-    .replace(/(`+)[^\n]*?\1/g, " ")
-    .replace(/\[[^\]\n]*\]\(([^)\n]*)\)/g, " $1 ");
+    .split("\n")
+    .map((line) => linkTargets(blankCodeSpans(line)))
+    .join("\n");
+}
+
+/** One line with each code span replaced by a space. */
+function blankCodeSpans(line: string): string {
+  let out = "";
+  let pos = 0;
+  for (const span of codeSpans(line)) {
+    out += `${line.slice(pos, span.start)} `;
+    pos = span.end;
+  }
+  return out + line.slice(pos);
+}
+
+/**
+ * One line with each link "[text](target)" replaced by " target ". A link is "[", then text with no "]", then "](",
+ * then a target with no ")", then ")". The leftmost link wins, and a "[" that does not complete a link is skipped.
+ * A link cannot cross a newline, so each line is read alone. The text ends at the first "]" after the "[", and the
+ * target ends at the first ")" after "](", so each search is a forward scan. Searches are cached, so the scan is linear.
+ */
+function linkTargets(line: string): string {
+  const findBracket = nextIndexOf(line, "]");
+  const findParen = nextIndexOf(line, ")");
+  let out = "";
+  let copied = 0;
+  let open = line.indexOf("[");
+  while (open !== -1) {
+    const close = findBracket(open + 1);
+    // No "]" after this "[", so no later "[" can complete a link either.
+    if (close === -1) break;
+    if (line[close + 1] === "(") {
+      const end = findParen(close + 2);
+      if (end !== -1) {
+        out += `${line.slice(copied, open)} ${line.slice(close + 2, end)} `;
+        copied = end + 1;
+        open = line.indexOf("[", copied);
+        continue;
+      }
+    }
+    open = line.indexOf("[", open + 1);
+  }
+  return out + line.slice(copied);
+}
+
+/**
+ * Returns `indexOf(ch, from)` for a fixed line. The last result is kept. A later query with `from` at or after the
+ * last search start, and at or before the last result, reuses that result, because no `ch` lies between them. So a
+ * run of queries with rising `from` scans each character once.
+ */
+function nextIndexOf(line: string, ch: string): (from: number) => number {
+  let searchedFrom = -1;
+  let found = -2;
+  return (from: number): number => {
+    const reusable = found === -1 ? from >= searchedFrom : from >= searchedFrom && from <= found;
+    if (!reusable) {
+      searchedFrom = from;
+      found = line.indexOf(ch, from);
+    }
+    return found;
+  };
 }
 
 // Fence rules match the parser: up to 3 indent characters, then a run of 3 or more ` or ~.
@@ -54,12 +117,22 @@ export function proseForAudit(text: string): string {
       inComment = false;
       pos = close + 3;
     }
-    const spans = /<!--|(`+)[^\n]*?\1|https?:\/\/\S+/g;
-    spans.lastIndex = pos;
+    // Each backtick is a candidate. The code span scanner accepts it only when a CommonMark span opens there.
+    const markup = /<!--|`|https?:\/\/\S+/g;
+    const spans = codeSpanScanner(line);
+    let consumed = pos;
+    markup.lastIndex = pos;
     let kept = "";
-    for (let match = spans.exec(line); match !== null; match = spans.exec(line)) {
+    for (let match = markup.exec(line); match !== null; match = markup.exec(line)) {
+      let end: number;
+      if (match[0] === "`") {
+        const span = spans.next(consumed);
+        if (span === null || span.start !== match.index) continue;
+        end = span.end;
+      } else {
+        end = match.index + match[0].length;
+      }
       kept += `${line.slice(pos, match.index)} `;
-      const end = match.index + match[0].length;
       if (match[0] === "<!--") {
         const close = line.indexOf("-->", end);
         if (close === -1) {
@@ -71,7 +144,8 @@ export function proseForAudit(text: string): string {
       } else {
         pos = end;
       }
-      spans.lastIndex = pos;
+      consumed = pos;
+      markup.lastIndex = pos;
     }
     out.push(kept + line.slice(pos));
   }
@@ -115,13 +189,26 @@ function withoutCommentsAndCode(text: string): string {
       pos = close + 3;
       kept = " ";
     }
-    const spans = /<!--|(`+)[^\n]*?\1|https?:\/\/\S+/g;
-    spans.lastIndex = pos;
-    for (let match = spans.exec(line); match !== null; match = spans.exec(line)) {
+    // A backtick is a candidate at every position. The code span scanner decides whether it opens a span, so a
+    // span that opens before a "<!--" or a URL wins, as it did under the regex's left-to-right match.
+    const markup = /<!--|`|https?:\/\/\S+/g;
+    const spans = codeSpanScanner(line);
+    // Every token before `consumed` is used up, so a backtick inside a URL is not a span opener.
+    let consumed = pos;
+    markup.lastIndex = pos;
+    for (let match = markup.exec(line); match !== null; match = markup.exec(line)) {
       // A URL is kept in place. Its text is copied with the next removed span or with the line tail.
-      if (match[0].startsWith("http")) continue;
-      kept += `${line.slice(pos, match.index)} `;
-      if (match[0] === "<!--") {
+      if (match[0].startsWith("http")) {
+        consumed = match.index + match[0].length;
+        continue;
+      }
+      if (match[0] === "`") {
+        const span = spans.next(consumed);
+        if (span === null || span.start !== match.index) continue;
+        kept += `${line.slice(pos, match.index)} `;
+        pos = span.end;
+      } else {
+        kept += `${line.slice(pos, match.index)} `;
         const close = line.indexOf("-->", match.index + match[0].length);
         if (close === -1) {
           inComment = true;
@@ -129,10 +216,9 @@ function withoutCommentsAndCode(text: string): string {
           break;
         }
         pos = close + 3;
-      } else {
-        pos = match.index + match[0].length;
       }
-      spans.lastIndex = pos;
+      consumed = pos;
+      markup.lastIndex = pos;
     }
     out.push(kept + line.slice(pos));
   }

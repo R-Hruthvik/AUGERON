@@ -1,9 +1,12 @@
-import { readFile } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
 import { parseAuditConfig, type AuditConfig } from "@augeron/core";
+import { readRegularFile } from "./bounded-read.js";
 
 /** The rule config that `augeron check` reads when --config is not given. It is looked up in the working directory. */
 export const CONFIG_FILE_NAME = ".augeron.json";
+
+/** A config file over this many bytes is refused before it is parsed. */
+export const MAX_CONFIG_BYTES = 64 * 1024;
 
 /** The config to apply, or the messages to print on stderr when the file cannot be read, is not JSON, or is not valid. */
 export type ConfigLoad = { ok: true; config: AuditConfig | undefined } | { ok: false; messages: string[] };
@@ -24,9 +27,17 @@ export async function loadAuditConfig(configPath: string | undefined, cwd: strin
   const absolute = resolve(cwd, configPath ?? CONFIG_FILE_NAME);
   const shown = relative(cwd, absolute).split(sep).join("/");
 
-  let text: string;
+  let bytes: Buffer;
   try {
-    text = await readFile(absolute, "utf8");
+    const read = await readRegularFile(absolute, MAX_CONFIG_BYTES);
+    if (read.kind === "not-regular") {
+      return { ok: false, messages: [`${shown}: cannot read: not a regular file`] };
+    }
+    if (read.kind === "too-large") {
+      const size = read.size === undefined ? "" : `${read.size} bytes, `;
+      return { ok: false, messages: [`${shown}: file is ${size}over the ${MAX_CONFIG_BYTES}-byte limit`] };
+    }
+    bytes = read.bytes;
   } catch (error) {
     if (configPath === undefined && describeError(error) === "ENOENT") return { ok: true, config: undefined };
     return { ok: false, messages: [`${shown}: cannot read: ${describeError(error)}`] };
@@ -34,7 +45,7 @@ export async function loadAuditConfig(configPath: string | undefined, cwd: strin
 
   let json: unknown;
   try {
-    json = JSON.parse(text.replace(/^\uFEFF/, ""));
+    json = JSON.parse(bytes.toString("utf8").replace(/^\uFEFF/, ""));
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     return { ok: false, messages: [`${shown}: not valid JSON: ${reason}`] };

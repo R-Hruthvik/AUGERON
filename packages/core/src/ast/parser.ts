@@ -1,5 +1,6 @@
 import type { DocNode, DocumentTree, NodeFlag } from "../types.js";
 import { letterSuffix } from "./coordinate.js";
+import { codeSpanScanner } from "./codeSpans.js";
 import {
   brokenRefFlags,
   classifyRole,
@@ -69,25 +70,44 @@ function closesFence(line: string, marker: string): boolean {
 
 /**
  * True when an HTML comment is still open at the end of `line`. `startsInside` says whether the line begins inside a
- * comment. Only "-->" closes a comment. A "<!--" inside an inline code span is an example, so it does not open one.
+ * comment. Only "-->" closes a comment.
+ *
+ * Backtick code spans follow the CommonMark length rule in codeSpans.ts. A "<!--" inside a code span is an example,
+ * so it does not open a comment. A span that opens before a "<!--" wins, and the scan resumes after the span.
+ *
+ * This differs from the regex this replaced, /<!--|(`+)[^\n]*?\1/g, in two ways:
+ *  1. A closer may match a prefix of a longer run. In "x `a```<!--`" the regex closed the span at the first of the
+ *     three backticks, so the "<!--" opened a comment. The new scan closes the span only at the one-backtick run,
+ *     so the "<!--" stays inside it.
+ *  2. An opener of three or more backticks may shrink to a shorter opener when no run of the same length follows.
+ *     In "x ```x <!-- y `" the regex paired the backticks into spans, and the second span ran to the last backtick
+ *     and hid the "<!--". The new scan treats the run of three as literal text, so the "<!--" opens a comment.
+ *
+ * The scan is linear in the line length. Each run is visited once, the next "<!--" is searched for only after the
+ * position passes it, and each "-->" is searched for from the position after the previous one.
  */
 function endsInsideComment(line: string, startsInside: boolean): boolean {
+  const spans = codeSpanScanner(line);
   let inside = startsInside;
   let pos = 0;
+  let open = line.indexOf("<!--"); // the first "<!--" at or after pos, or -1
   for (;;) {
     if (inside) {
       const close = line.indexOf("-->", pos);
       if (close === -1) return true;
       inside = false;
       pos = close + 3;
-    } else {
-      const span = /<!--|(`+)[^\n]*?\1/g;
-      span.lastIndex = pos;
-      const match = span.exec(line);
-      if (match === null) return false;
-      inside = match[0] === "<!--";
-      pos = match.index + match[0].length;
+      continue;
     }
+    if (open !== -1 && open < pos) open = line.indexOf("<!--", pos);
+    const span = spans.next(pos);
+    if (open !== -1 && (span === null || open < span.start)) {
+      inside = true;
+      pos = open + 4;
+      continue;
+    }
+    if (span === null) return false;
+    pos = span.end;
   }
 }
 

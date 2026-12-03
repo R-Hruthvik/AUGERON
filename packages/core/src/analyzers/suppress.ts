@@ -36,8 +36,40 @@ const ALL_TYPES: Scope = { all: true, types: new Set<FlagType>() };
 
 type Directive = { kind: "next" | "disable"; scope: Scope } | { kind: "enable" };
 
-/** One line: "<!--", the keyword, an optional list, and "-->". Spaces and tabs only, so a newline never joins a directive. */
-const DIRECTIVE = /^<!--[ \t]*augeron-(disable-next|disable|enable)(?:[ \t]+(.*?))?[ \t]*-->$/;
+type Keyword = "disable-next" | "disable" | "enable";
+
+/** Longest first, so "disable-next" is read before "disable". */
+const KEYWORDS: readonly Keyword[] = ["disable-next", "disable", "enable"];
+
+const LINE_BREAK = /[\n\r\u2028\u2029]/;
+
+/**
+ * Reads one line directive: "<!--", spaces or tabs, "augeron-", the keyword, an optional list, and "-->". Returns
+ * null for anything else. It accepts the same inputs as the pattern
+ * /^<!--[ \t]*augeron-(disable-next|disable|enable)(?:[ \t]+(.*?))?[ \t]*-->$/ applied to the trimmed text. That
+ * pattern backtracked cubically on a long run of spaces (its "[ \t]+" and the lazy "(.*?)" each retry over the run,
+ * and "[ \t]*" retries inside that), so this scan is linear and uses no regex quantifiers.
+ */
+function parseDirective(text: string): { keyword: Keyword; list: string } | null {
+  const trimmed = text.trim();
+  // Require 7 characters so the "<!--" and the "-->" never share a character, as in "<!---->".
+  if (trimmed.length < 7 || !trimmed.startsWith("<!--") || !trimmed.endsWith("-->")) return null;
+  const inner = trimmed.slice(4, -3);
+  let at = 0;
+  while (inner[at] === " " || inner[at] === "\t") at += 1;
+  if (!inner.startsWith("augeron-", at)) return null;
+  at += "augeron-".length;
+  const keyword = KEYWORDS.find((word) => inner.startsWith(word, at));
+  if (keyword === undefined) return null;
+  at += keyword.length;
+  // The keyword must end the inner text or be followed by a space or tab, so "disablefoo" is not a directive.
+  if (at < inner.length && inner[at] !== " " && inner[at] !== "\t") return null;
+  // The old "." could not match a line break. Check before trimming, because trim() would remove a leading or
+  // trailing break and hide it.
+  const rest = inner.slice(at);
+  if (LINE_BREAK.test(rest)) return null;
+  return { keyword, list: rest.trim() };
+}
 
 /** True when the block is an HTML comment and nothing else: it starts with "<!--" and its first "-->" ends the block. */
 export function isCommentBlock(text: string): boolean {
@@ -49,10 +81,9 @@ export function isCommentBlock(text: string): boolean {
 
 /** The directive a comment block holds, or null for an ordinary comment. "augeron-enable" takes no list. */
 function directiveOf(text: string): Directive | null {
-  const match = DIRECTIVE.exec(text.trim());
-  if (match === null) return null;
-  const keyword = match[1] ?? "";
-  const list = (match[2] ?? "").trim();
+  const parsed = parseDirective(text);
+  if (parsed === null) return null;
+  const { keyword, list } = parsed;
   if (keyword === "enable") return list === "" ? { kind: "enable" } : null;
   const kind = keyword === "disable-next" ? "next" : "disable";
   if (list === "") return { kind, scope: ALL_TYPES };
