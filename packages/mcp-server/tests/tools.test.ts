@@ -136,10 +136,10 @@ describe("augeron_run_pipeline payload shape", () => {
     expect(compact.length).toBeLessThan(full.length / 2);
   });
 
-  it("keeps error alongside the lean fields when a stage fails", async () => {
+  it("returns only the error when a stage fails, with no flags or text", async () => {
     const { payload, isError } = await pipeline("Spec.Tighten -> View.Spec(z)");
     expect(isError).toBe(true);
-    expect(Object.keys(payload).sort()).toEqual([...LEAN_KEYS, "error", "updatedMarkdown"].sort());
+    expect(payload).toEqual({ error: 'View.Spec expects one of a, h, f, u, r. Got "z".' });
   });
 
   it("accepts includeTree only as a boolean", () => {
@@ -194,8 +194,13 @@ describe("augeron_run_pipeline matches core runLine", () => {
     it(`agrees with runLine on "${line}"`, async () => {
       const ours = await pipeline(line, { includeTree: true });
       const reference = await referenceRun(SPEC_FIXTURE, line);
+      if (reference.error !== undefined) {
+        expect(ours.payload).toEqual({ error: reference.error });
+        expect(ours.isError).toBe(true);
+        return;
+      }
       expect(ours.payload.logBody).toBe(reference.body);
-      expect(ours.payload.error).toBe(reference.error);
+      expect(ours.payload.error).toBeUndefined();
       expect(ours.payload.updatedTree).toEqual(reference.tree);
     });
   }
@@ -301,10 +306,7 @@ describe("augeron_run_pipeline invalid input", () => {
   it("validates every stage before running any of them", async () => {
     const { payload, isError } = await pipeline("Spec.Tighten -> Bogus.Thing", { includeTree: true });
     expect(isError).toBe(true);
-    expect(payload.error).toBe("Unknown command: Bogus.Thing");
-    expect(payload.mutated).toBe(false);
-    expect(payload.logBody).toBe("");
-    expect("updatedMarkdown" in payload).toBe(false);
+    expect(payload).toEqual({ error: "Unknown command: Bogus.Thing" });
   });
 
   it("rejects browser history commands", async () => {
@@ -313,12 +315,10 @@ describe("augeron_run_pipeline invalid input", () => {
     expect(payload.error).toContain("System.Undo is not available in augeron_run_pipeline");
   });
 
-  it("returns the error from a failing stage and keeps earlier stage changes", async () => {
+  it("returns the error from a failing stage and no payload", async () => {
     const { payload, isError } = await pipeline("Spec.Tighten -> View.Spec(z)");
     expect(isError).toBe(true);
-    expect(payload.error).toBe('View.Spec expects one of a, h, f, u, r. Got "z".');
-    expect(payload.mutated).toBe(true);
-    expect(payload.updatedMarkdown).toBe(serializeTree((await referenceRun(SPEC_FIXTURE, "Spec.Tighten")).tree));
+    expect(payload).toEqual({ error: 'View.Spec expects one of a, h, f, u, r. Got "z".' });
   });
 });
 

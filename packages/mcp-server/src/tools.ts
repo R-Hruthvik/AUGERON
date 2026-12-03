@@ -456,7 +456,7 @@ export const RUN_PIPELINE_DESCRIPTION =
   "All stages are validated first. Stages run left to right, and the first error stops the chain. " +
   "A call takes at most 10 stages and a document at most 200 KB (204800 UTF-8 bytes). " +
   "The payload is lean by default. It holds logTitle and logBody (the log text), affectedCoordinates (the coordinates each handler reported, deduplicated across stages in first-seen order), mutated (true when the Markdown text changed), and flags (every flag on every node of the resulting tree, in document order, each with coordinate, type, message, and relatedCoordinate when the flag has one). " +
-  "updatedMarkdown is added only when mutated is true. updatedTree, the full DocumentTree, is added only with includeTree: true. error is set when a stage fails. " +
+  "updatedMarkdown is added only when mutated is true. updatedTree, the full DocumentTree, is added only with includeTree: true. When a stage fails, isError is true and the result is only { error }, with no flags and no updated text. " +
   "response_format is 'concise' (the default) or 'detailed'. Both return the same payload today, because logBody already holds the full log text. " +
   "A response over 1 MiB (1048576 bytes) is replaced by an error. The size counts both the text block and the structured copy of the payload. " +
   "targetCoord selects one § node before the chain runs. A selected heading covers its whole subtree. " +
@@ -654,6 +654,10 @@ export async function runPipelineTool(input: RunPipelineInput, options: ToolOpti
 
   const before = serializeTree(tree);
   const run = await executePipeline(tree, input.pipeline, selection, BUILTIN_REGISTRY);
+  // A failed stage is an execution error. Its result is the message alone, so the flags of the document, which
+  // the caller did not ask for on a failed run, are not sent.
+  if (run.error !== undefined) return failure(run.error);
+
   const after = serializeTree(run.updatedTree);
   const mutated = after !== before;
   const payload = {
@@ -664,13 +668,8 @@ export async function runPipelineTool(input: RunPipelineInput, options: ToolOpti
     flags: listFlags(run.updatedTree),
     ...(mutated ? { updatedMarkdown: after } : {}),
     ...(input.includeTree === true ? { updatedTree: run.updatedTree } : {}),
-    ...(run.error !== undefined ? { error: run.error } : {}),
   };
-  return limitResponse(
-    { payload, isError: run.error !== undefined },
-    PIPELINE_RESPONSE_ADVICE,
-    options.maxResponseBytes,
-  );
+  return limitResponse({ payload, isError: false }, PIPELINE_RESPONSE_ADVICE, options.maxResponseBytes);
 }
 
 export function patchNodeTool(input: PatchNodeInput, options: ToolOptions = {}): ToolResult {

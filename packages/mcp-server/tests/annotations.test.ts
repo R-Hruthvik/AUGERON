@@ -124,11 +124,18 @@ describe("errors", () => {
     expect(textOf(result)).toContain("Input validation error");
   });
 
-  it("a stage error from run_pipeline is isError with no structuredContent, and keeps the text", async () => {
-    const result = await call("augeron_run_pipeline", { markdown: SPEC_FIXTURE, pipeline: "Bogus.Thing" });
+  it("a stage error from run_pipeline is isError with no structuredContent, and sends only the error", async () => {
+    const result = await call("augeron_run_pipeline", { markdown: SPEC_FIXTURE, pipeline: "Spec.Audit -> Bogus.Thing" });
     expect(result.isError).toBe(true);
     expect(result).not.toHaveProperty("structuredContent");
-    expect(JSON.parse(textOf(result))).toMatchObject({ error: "Unknown command: Bogus.Thing" });
+    expect(JSON.parse(textOf(result))).toEqual({ error: "Unknown command: Bogus.Thing" });
+  });
+
+  it("a flagged audit from verify_audit is a normal result, not isError", async () => {
+    const markdown = "# Spec\n\nSee §9.9z for the rule.\n";
+    const result = await call("augeron_verify_audit", { markdown });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({ ok: false, brokenReferences: [expect.anything()] });
   });
 
   it("a failing stage after a change still sends no structuredContent", async () => {
