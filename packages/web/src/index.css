@@ -76,15 +76,15 @@ svg {
   --bg: #07080d;
   --paper: #0b0d12;
   --desk: #0c0e14;
-  --ink: #ded9ce;
-  --prose: #ccc9c1;
-  --muted: #8c8c96;
-  --faint: #777782;
+  --ink: #ebe6dc;
+  --prose: #ded9cf;
+  --muted: #b0afb9;
+  --faint: #9b9aa6;
   --line: #c2bfce13;
   --line-strong: #c2bfce24;
-  --ember: #d99a74;
-  --ember-bright: #efb18b;
-  --teal: #90b2aa;
+  --ember: #e3a57f;
+  --ember-bright: #f3bb96;
+  --teal: #9cbfb6;
   --serif: 'Cormorant Garamond', Georgia, serif;
   --mono: 'IBM Plex Mono', monospace;
   position: relative;
@@ -103,15 +103,15 @@ svg {
   --bg: #e9e3d6;
   --paper: #f1ebdf;
   --desk: #e9e3d8;
-  --ink: #352e29;
-  --prose: #494139;
-  --muted: #766d64;
-  --faint: #92877b;
+  --ink: #2b2520;
+  --prose: #3d362f;
+  --muted: #5f564d;
+  --faint: #6c6257;
   --line: #5142321b;
   --line-strong: #51423233;
-  --ember: #a65c37;
-  --ember-bright: #913f1b;
-  --teal: #527b71;
+  --ember: #8f4a28;
+  --ember-bright: #7a3816;
+  --teal: #3f675d;
 }
 
 /* Atmosphere stays outside the text flow and never intercepts the reader. */
@@ -238,7 +238,7 @@ svg {
 }
 .gate-corner-mark span {
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: 10px;
   letter-spacing: 1.7px;
   color: var(--faint);
 }
@@ -296,8 +296,8 @@ svg {
   align-items: center;
   gap: 18px;
   font-family: var(--mono);
-  color: #93909d;
-  font-size: 8px;
+  color: #b0adb9;
+  font-size: 10px;
   letter-spacing: 2.5px;
   line-height: 12px;
 }
@@ -390,7 +390,7 @@ svg {
   font-size: 22px;
   font-weight: 400;
   letter-spacing: 0.2px;
-  color: #9995a0;
+  color: #b4b0bb;
   line-height: 26px;
 }
 .open-archive-button {
@@ -451,7 +451,7 @@ svg {
   margin-top: 41px;
 }
 .sample-label {
-  font: 8px/12px var(--mono);
+  font: 10px/12px var(--mono);
   color: var(--faint);
   letter-spacing: 1.7px;
   display: flex;
@@ -490,8 +490,8 @@ svg {
 }
 .sample-number {
   font-family: var(--mono);
-  font-size: 9px;
-  color: #766957;
+  font-size: 10px;
+  color: #a8977c;
   align-self: center;
   transition: color 0.3s;
 }
@@ -557,13 +557,17 @@ svg {
   text-shadow: 0 5px 1px #463d3010;
 }
 [data-theme='light'] .gate-subtitle {
-  color: #7e746b;
+  color: #5f564d;
 }
 [data-theme='light'] .sample-document {
   color: #655a50;
 }
 [data-theme='light'] .gate-eyebrow {
-  color: #85796b;
+  color: #6c6257;
+}
+[data-theme='light'] .gate-corner-mark,
+[data-theme='light'] .sample-number {
+  color: #6c6257;
 }
 [data-theme='light'] .celestial-dial {
   color: #887354;
@@ -655,7 +659,7 @@ svg {
   gap: 7px;
   margin-left: auto;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 10px;
   white-space: nowrap;
 }
 .health-dot {
@@ -671,9 +675,8 @@ svg {
   margin-left: 4px;
 }
 .health-indicator small {
-  font-size: 8px;
+  font-size: 10px;
   margin-left: 2px;
-  opacity: 0.7;
 }
 .health-indicator.is-scanning {
   color: var(--ember);
@@ -715,7 +718,7 @@ svg {
 }
 .filter-count {
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: 10px;
   background: #bf855316;
   color: var(--ember);
   width: 14px;
@@ -749,7 +752,7 @@ svg {
   justify-content: space-between;
   align-items: center;
   color: var(--faint);
-  font: 8px var(--mono);
+  font: 10px var(--mono);
   letter-spacing: 2px;
 }
 .document-eyebrow svg {
@@ -785,7 +788,7 @@ svg {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  font: 8px/1.4 var(--mono);
+  font: 10px/1.4 var(--mono);
   color: var(--faint);
   text-transform: uppercase;
   letter-spacing: 1px;
@@ -826,8 +829,8 @@ svg {
   gap: 3px;
   align-items: center;
   font-family: var(--mono);
-  font-size: 9px;
-  color: #716858;
+  font-size: 10px;
+  color: #aa9d85;
   border-top: 1px solid #a18b6b24;
   border-bottom: 1px solid #a18b6b16;
   transition:
@@ -866,17 +869,16 @@ svg {
   gap: 8px;
   margin: 0 0 11px;
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: 10px;
   line-height: 16px;
   text-transform: uppercase;
   letter-spacing: 1.5px;
   font-weight: 400;
-  color: #a29b8c;
+  color: #bfb7a6;
 }
 .section-heading-number {
   color: var(--faint);
-  opacity: 0.65;
-  font-size: 7px;
+  font-size: 10px;
   margin-right: 2px;
 }
 .key-mark {
@@ -928,14 +930,14 @@ svg {
 }
 .structure-view .passage-content > h2 {
   color: var(--ink);
-  font-size: 9px;
+  font-size: 10px;
 }
 .inline-reference {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   color: var(--ember);
-  font: 9px var(--mono);
+  font: 10px var(--mono);
   padding: 4px 0;
   margin-top: 6px;
   border-bottom: 1px solid #a3724338;
@@ -952,7 +954,7 @@ svg {
   align-items: center;
   gap: 6px;
   color: var(--ember);
-  font: 9px var(--mono);
+  font: 10px var(--mono);
   margin-top: 9px;
   text-shadow: 0 0 13px #e99e6a55;
   padding: 3px 0;
@@ -998,11 +1000,10 @@ svg {
   margin-bottom: 2px;
 }
 .alert-section {
-  font: 9px var(--mono);
+  font: 10px var(--mono);
   white-space: nowrap;
   align-self: flex-start;
   padding-top: 2px;
-  opacity: 0.8;
 }
 .inline-alert--injected {
   border-color: #c860602c;
@@ -1085,7 +1086,7 @@ svg {
   align-items: center;
   gap: 9px;
   color: var(--ember);
-  font: 8px var(--mono);
+  font: 10px var(--mono);
   letter-spacing: 1.1px;
 }
 .split-subtitle {
@@ -1136,7 +1137,7 @@ svg {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font: 9px var(--mono);
+  font: 10px var(--mono);
   padding: 3px 0;
 }
 .reveal-passage:hover {
@@ -1214,7 +1215,7 @@ svg {
   box-shadow: 0 16px 40px #0006;
 }
 .suggestions-label {
-  font: 7px var(--mono);
+  font: 10px var(--mono);
   color: var(--faint);
   letter-spacing: 1px;
   display: flex;
@@ -1223,7 +1224,7 @@ svg {
 }
 .suggestions-label > span {
   letter-spacing: 0;
-  font-size: 6px;
+  font-size: 10px;
 }
 .command-suggestions [role='option'] {
   display: flex;
@@ -1242,7 +1243,7 @@ svg {
   gap: 8px;
 }
 .command-suggestions [role='option'] small {
-  font-size: 9px;
+  font-size: 10px;
   color: var(--faint);
   margin-left: auto;
   white-space: nowrap;
@@ -1259,14 +1260,14 @@ svg {
   opacity: 1;
 }
 .suggestions-help {
-  font-size: 8px;
+  font-size: 10px;
   padding: 12px 9px 5px;
   border-top: 1px solid var(--line);
   color: var(--faint);
   margin-top: 6px;
 }
 .suggestions-help code {
-  font: 8px var(--mono);
+  font: 10px var(--mono);
   color: var(--muted);
 }
 .no-suggestions {
@@ -1296,7 +1297,7 @@ svg {
   color: var(--faint);
 }
 .desk-pane-heading h2 {
-  font: 9px var(--mono);
+  font: 10px var(--mono);
   color: var(--muted);
   letter-spacing: 1.7px;
   margin: 0;
@@ -1305,7 +1306,7 @@ svg {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 8px;
+  font-size: 10px;
   color: var(--faint);
 }
 .save-state i {
@@ -1343,9 +1344,8 @@ svg {
 }
 .note-line-numbers > span,
 .line-number {
-  font: 8px/25px var(--mono);
+  font: 10px/25px var(--mono);
   color: var(--faint);
-  opacity: 0.43;
   width: 29px;
   flex-shrink: 0;
   user-select: none;
@@ -1361,7 +1361,7 @@ svg {
   margin: 0;
   background: transparent;
   font: 11px/25px var(--mono);
-  color: #a6a5af;
+  color: var(--prose);
   overflow: hidden;
   border-radius: 0;
   white-space: pre;
@@ -1371,7 +1371,7 @@ svg {
   box-shadow: -7px 0 0 -6px #ae825e55;
 }
 .field-notes::first-line {
-  color: #8c958e;
+  color: #b3bcb5;
 }
 .pad-spacer {
   height: 15px;
@@ -1379,22 +1379,20 @@ svg {
   align-items: center;
 }
 .pad-spacer > span {
-  font: 8px var(--mono);
+  font: 10px var(--mono);
   color: var(--faint);
-  opacity: 0.3;
 }
 .pad-section-label {
   display: flex;
   align-items: center;
   height: 27px;
-  color: #929a94;
+  color: #b8c0ba;
   font: 11px var(--mono);
 }
 .pad-section-hint {
   color: var(--faint);
-  font-size: 7px;
+  font-size: 10px;
   margin-left: auto;
-  opacity: 0.6;
   font-family: 'DM Sans', sans-serif;
   font-style: italic;
 }
@@ -1444,14 +1442,13 @@ svg {
 .command-comment {
   color: var(--faint);
   font-family: var(--mono);
-  font-size: 9px;
-  opacity: 0.9;
+  font-size: 10px;
   margin-left: 14px;
   white-space: nowrap;
 }
 .command-comment::before {
   content: '// ';
-  opacity: 0.55;
+  opacity: 0.8;
 }
 .pad-end-mark {
   display: flex;
@@ -1471,7 +1468,7 @@ svg {
   gap: 7px;
   padding: 0 26px;
   border-top: 1px solid var(--line);
-  font-size: 8px;
+  font-size: 10px;
   color: var(--faint);
   flex-shrink: 0;
 }
@@ -1480,9 +1477,8 @@ svg {
 }
 .pad-filetype {
   font-family: var(--mono);
-  font-size: 7px;
+  font-size: 10px;
   margin-left: auto;
-  opacity: 0.7;
 }
 .event-pane {
   flex: 1;
@@ -1497,7 +1493,7 @@ svg {
 }
 .event-count {
   color: var(--faint);
-  font: 7px var(--mono);
+  font: 10px var(--mono);
   margin-left: 2px;
   border: 1px solid var(--line-strong);
   padding: 2px 4px;
@@ -1526,7 +1522,7 @@ svg {
 .event-entry > time {
   width: 49px;
   flex-shrink: 0;
-  font: 9px/19px var(--mono);
+  font: 10px/19px var(--mono);
   color: var(--faint);
 }
 .event-message {
@@ -1571,7 +1567,7 @@ svg {
   display: flex;
   align-items: center;
   gap: 8px;
-  font: 8px var(--mono);
+  font: 10px var(--mono);
   color: #b79873;
   padding: 3px 6px;
   border: 1px solid #ad86542b;
@@ -1631,41 +1627,49 @@ svg {
   display: none;
 }
 [data-theme='light'] .field-notes {
-  color: #73695d;
+  color: var(--prose);
+}
+[data-theme='light'] .field-notes::first-line {
+  color: #4f5a48;
+}
+[data-theme='light'] .section-gutter {
+  color: #6e6250;
 }
 [data-theme='light'] .pad-section-label {
-  color: #6a7362;
+  color: #4f5a48;
 }
 [data-theme='light'] .passage-content > h2 {
-  color: #8b7150;
+  color: #6e5634;
 }
 [data-theme='light'] .passage--first .first-line::first-letter {
-  color: #8d603e;
+  color: #7a4d2c;
 }
 [data-theme='light'] .inline-alert {
   background: #b5894610;
-  color: #8d6a38;
+  color: #6f5124;
   border-left-color: #b48b50;
 }
 [data-theme='light'] .inline-alert strong {
-  color: #8b5e25;
+  color: #74491a;
 }
 [data-theme='light'] .inline-alert--injected {
   background: #c74d4d0c;
-  color: #99504d;
+  color: #8a3f3c;
   border-left-color: #aa5555;
 }
 [data-theme='light'] .inline-alert--injected strong {
-  color: #994944;
+  color: #843a35;
 }
-[data-theme='light'] .ember-command:hover {
+[data-theme='light'] .ember-command:hover,
+[data-theme='light'] .ember-command:focus-visible {
   color: #9b3e20;
+  text-shadow: none;
 }
 [data-theme='light'] .event-entry--warning .event-message > p {
-  color: #8f6b3b;
+  color: #6f5124;
 }
 [data-theme='light'] .event-references > button {
-  color: #976b3a;
+  color: #745022;
 }
 
 @keyframes raven-breathe {
@@ -1699,7 +1703,7 @@ svg {
 @keyframes scan-pulse {
   0%,
   100% {
-    opacity: 0.45;
+    opacity: 0.75;
   }
   50% {
     opacity: 1;
@@ -1784,7 +1788,7 @@ svg {
     min-height: 30px;
   }
   .command-comment {
-    font-size: 9px;
+    font-size: 10px;
     margin-left: 19px;
   }
   .event-message > p {
@@ -1808,7 +1812,7 @@ svg {
   .section-gutter {
     right: calc(100% + 15px);
     min-width: 40px;
-    font-size: 8px;
+    font-size: 10px;
   }
   .passage-prose {
     font-size: 19px;
@@ -1830,20 +1834,20 @@ svg {
   }
   .command-comment {
     margin-left: 0;
-    font-size: 7px;
+    font-size: 10px;
   }
   .ember-command {
-    font-size: 9px;
+    font-size: 10px;
     gap: 3px;
   }
   .field-notes {
-    font-size: 9px;
+    font-size: 10px;
   }
   .pad-caption {
     padding: 0 20px;
   }
   .pad-filetype {
-    font-size: 6px;
+    font-size: 10px;
   }
   .event-stream {
     padding-left: 21px;
@@ -1853,16 +1857,16 @@ svg {
     gap: 14px;
   }
   .event-message > p {
-    font-size: 9px;
+    font-size: 10px;
   }
   .suggestions-label > span {
     display: none;
   }
   .command-suggestions [role='option'] small {
-    font-size: 8px;
+    font-size: 10px;
   }
   .command-suggestions [role='option'] > span {
-    font-size: 9px;
+    font-size: 10px;
   }
 }
 @media (max-width: 900px) {
@@ -1870,7 +1874,7 @@ svg {
     grid-template-columns: minmax(0, 59fr) minmax(0, 41fr);
   }
   .gate-corner-mark span {
-    font-size: 7px;
+    font-size: 10px;
     letter-spacing: 1px;
   }
   .sample-document-list {
@@ -1881,13 +1885,13 @@ svg {
     gap: 8px;
   }
   .sample-number {
-    font-size: 8px;
+    font-size: 10px;
   }
   .sample-document > svg {
     width: 12px;
   }
   .ribbon-document-name {
-    font-size: 8px;
+    font-size: 10px;
   }
   .manuscript-ribbon-top {
     gap: 13px;
@@ -1912,7 +1916,7 @@ svg {
     padding: 0 23px;
   }
   .filter-button {
-    font-size: 9px;
+    font-size: 10px;
   }
   .filter-book {
     display: none;
@@ -1924,7 +1928,7 @@ svg {
     font-size: 40px;
   }
   .document-byline {
-    font-size: 7px;
+    font-size: 10px;
     letter-spacing: 0.3px;
     gap: 10px;
   }
@@ -1933,7 +1937,7 @@ svg {
   }
   .passage-content > h2 {
     letter-spacing: 1px;
-    font-size: 7px;
+    font-size: 10px;
     gap: 5px;
   }
   .command-comment {
@@ -1943,17 +1947,17 @@ svg {
     font-size: 10px;
   }
   .field-notes {
-    font-size: 8px;
+    font-size: 10px;
   }
   .pad-section-hint {
-    font-size: 6px;
+    font-size: 10px;
   }
   .desk-pane-heading h2 {
-    font-size: 7px;
+    font-size: 10px;
     letter-spacing: 1.3px;
   }
   .save-state {
-    font-size: 7px;
+    font-size: 10px;
   }
   .pad-filetype {
     display: none;
@@ -1964,17 +1968,17 @@ svg {
   }
   .inline-alert > span:nth-child(2),
   .inline-alert strong {
-    font-size: 9px;
+    font-size: 10px;
   }
   .alert-section {
-    font-size: 8px;
+    font-size: 10px;
   }
   .event-entry {
     gap: 10px;
   }
   .event-entry > time {
     width: 43px;
-    font-size: 7px;
+    font-size: 10px;
   }
   .event-dot {
     left: -7px;
@@ -2008,14 +2012,14 @@ svg {
     gap: 12px;
   }
   .gate-settings .sound-control {
-    font-size: 9px;
+    font-size: 10px;
   }
   .gate-composition {
     width: calc(100% - 48px);
     padding: 65px 0 30px;
   }
   .gate-eyebrow {
-    font-size: 6px;
+    font-size: 10px;
     letter-spacing: 1.6px;
     gap: 12px;
   }
@@ -2052,7 +2056,7 @@ svg {
     max-width: 360px;
   }
   .sample-label {
-    font-size: 7px;
+    font-size: 10px;
     letter-spacing: 1.4px;
   }
   .sample-document-list {
@@ -2072,7 +2076,7 @@ svg {
     width: 14px;
   }
   .sample-number {
-    font-size: 8px;
+    font-size: 10px;
   }
   .gate-frame {
     inset: 13px;
@@ -2107,10 +2111,10 @@ svg {
     gap: 15px;
   }
   .filter-button {
-    font-size: 8px;
+    font-size: 10px;
   }
   .filter-count {
-    font-size: 7px;
+    font-size: 10px;
     width: 11px;
     height: 12px;
   }
@@ -2118,7 +2122,7 @@ svg {
     padding: 28px 23px 40px 55px;
   }
   .document-eyebrow {
-    font-size: 6px;
+    font-size: 10px;
     letter-spacing: 1px;
   }
   .document-eyebrow svg {
@@ -2132,7 +2136,7 @@ svg {
     font-size: 17px;
   }
   .document-byline {
-    font-size: 6px;
+    font-size: 10px;
     gap: 8px;
     flex-wrap: wrap;
     margin-top: 22px;
@@ -2147,7 +2151,7 @@ svg {
   .section-gutter {
     min-width: 34px;
     right: calc(100% + 10px);
-    font-size: 7px;
+    font-size: 10px;
   }
   .section-gutter > span {
     font-size: 13px;
@@ -2156,7 +2160,7 @@ svg {
     display: none;
   }
   .passage-content > h2 {
-    font-size: 7px;
+    font-size: 10px;
     letter-spacing: 0.7px;
   }
   .inline-alert {
@@ -2171,7 +2175,7 @@ svg {
     padding: 0 17px;
   }
   .split-reader-header > div {
-    font-size: 7px;
+    font-size: 10px;
   }
   .split-subtitle {
     font-size: 12px;
@@ -2193,29 +2197,29 @@ svg {
     gap: 0;
   }
   .desk-pane-heading h2 {
-    font-size: 8px;
+    font-size: 10px;
   }
   .save-state {
-    font-size: 7px;
+    font-size: 10px;
   }
   .field-notes {
-    font-size: 9px;
+    font-size: 10px;
   }
   .ember-command {
     font-size: 10px;
   }
   .command-comment {
     display: inline;
-    font-size: 7px;
+    font-size: 10px;
   }
   .pad-section-label {
-    font-size: 9px;
+    font-size: 10px;
   }
   .event-message > p {
     font-size: 10px;
   }
   .event-entry > time {
-    font-size: 8px;
+    font-size: 10px;
     width: 47px;
   }
   .event-entry {
@@ -2240,7 +2244,7 @@ svg {
     background: var(--desk);
     box-shadow: 0 3px 20px #0004;
     padding: 9px 12px;
-    font: 9px var(--mono);
+    font: 10px var(--mono);
   }
 }
 @media (max-height: 740px) and (min-width: 701px) {
@@ -2416,7 +2420,7 @@ svg {
   border-bottom: 1px solid var(--line-strong);
 }
 .pin-rail-label {
-  font: 9px/1 var(--mono);
+  font: 10px/1 var(--mono);
   letter-spacing: 1.6px;
   color: var(--faint);
 }
@@ -2436,7 +2440,7 @@ svg {
   box-shadow: inset 0 -1px 0 var(--ember);
 }
 .pin-token.is-scanning {
-  opacity: 0.55;
+  opacity: 0.75;
 }
 
 /* Cursor-adjustable panes. */
