@@ -101,3 +101,5 @@ This section replaces the following earlier text.
 ### 5.7 Known exceptions
 
 A lantern for a section that the current view or Brief mode does not draw runs `View.Spec(a)` on a plain click, then selects that section. The Jump to control in the split pane behaves the same way.
+
+The contradiction lantern in the Lantern Ridge draws a crimson ring that scales out and fades in a loop (`lantern-ring` in `index.css`). It is a non-glow indicator for a CONTRADICTION flag. It adds no blur, no shadow, and no strobe, so it is not the glow or flicker that section 2 forbids in `light` and `dark`. It runs in every theme, so light and dark look as they did before the halloween work. It is off under `prefers-reduced-motion: reduce`.
