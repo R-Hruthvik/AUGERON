@@ -1,8 +1,9 @@
-import type { JSX } from "react";
+import { useEffect, useRef, type JSX } from "react";
+import { prefersReducedMotion } from "./motion";
 
 /*
  * Halloween-only art for the entry veil. Stateless and presentational. Every mark is an inline SVG built from path,
- * circle, ellipse, and line elements, with no external file. Strokes and fills use currentColor or a CSS class, and
+ * circle, ellipse, and line elements. Strokes and fills use currentColor or a CSS class, and
  * index.css (halloween scope) sets the colour. The orrery rings follow the engraved celestial dial of the umbra
  * reference: a hairline ring, a dotted ring, a tilted orbit, cardinal ticks, and a compass star.
  */
@@ -51,45 +52,161 @@ function Orrery(): JSX.Element {
 }
 
 /**
- * A raven in woodcut silhouette, perched on the top of the orrery ring. The body is one filled shape with a rim stroke,
- * an eye, a few engraved feather hatches on the wing and tail, and two feet gripping the ring.
- */
-function Raven(): JSX.Element {
-  return (
-    <g className="raven-orrery__bird" transform="translate(240 90) scale(1.12)">
-      <path
-        className="raven-orrery__body"
-        d="M 56 -70 C 46 -73 40 -77 34 -79 C 22 -86 6 -80 -2 -66 C -26 -60 -42 -38 -38 -12 L -74 14 L -62 16 L -68 26 L -30 6 C -18 8 0 4 10 -4 C 20 -16 22 -32 26 -44 C 32 -52 38 -60 40 -64 C 46 -64 52 -66 56 -70 Z"
-      />
-      <g className="raven-orrery__hatch" fill="none" strokeLinecap="round">
-        <path d="M -30 -40 C -22 -34 -16 -24 -14 -10" />
-        <path d="M -22 -48 C -12 -40 -6 -28 -4 -12" />
-        <path d="M -12 -54 C -2 -46 4 -34 5 -16" />
-        <path d="M -34 -24 L -52 2" />
-        <path d="M -30 -16 L -62 12" />
-        <path d="M 4 -64 C 12 -58 16 -50 16 -42" />
-      </g>
-      <circle className="raven-orrery__eye" cx={30} cy={-69} r={2.1} />
-      <path className="raven-orrery__beak" d="M 44 -70 C 50 -70 54 -70 56 -70 C 52 -67 48 -66 42 -65 Z" />
-      <path className="raven-orrery__foot" d="M -6 0 L -6 12 M 4 -2 L 4 12 M -12 12 H 2 M -2 12 H 10" fill="none" strokeLinecap="round" />
-    </g>
-  );
-}
-
-/**
- * The raven on the orrery. It sits at the head of the entry hero. It is decorative, so it is hidden from assistive
- * technology, and the wordmark under it carries the name.
+ * The raven woodcut (public/art/raven-woodcut.svg) centred on the engraved orrery rings. It is decorative, so it is hidden
+ * from assistive technology, and the wordmark under it carries the name. The image is a same-origin file, so the CSP
+ * (img-src 'self') allows it.
  */
 export function RavenOrrery(): JSX.Element {
   return (
-    <svg
-      className="raven-orrery"
-      viewBox="0 0 460 460"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <Orrery />
-      <Raven />
+    <div className="raven-stage" aria-hidden="true">
+      <svg className="raven-orrery" viewBox="0 0 460 460" focusable="false">
+        <Orrery />
+      </svg>
+      <img className="raven-woodcut" src="/art/raven-woodcut.svg" alt="" width={90} height={135} decoding="async" />
+    </div>
+  );
+}
+
+/** A corner scroll with a briar curl and two thorns, drawn in the top-left and mirrored into the other three corners. */
+const FILIGREE =
+  "M 4 150 C 4 70 30 30 90 8 M 14 150 C 14 84 38 44 92 22 M 90 8 C 70 14 62 28 66 40 C 70 50 82 50 86 42 M 4 100 L 18 94 L 6 88 Z M 30 52 L 44 52 L 36 40 Z M 60 22 L 70 32 L 74 18 Z";
+
+const FILIGREE_CORNERS = [
+  { key: "tl", transform: undefined },
+  { key: "tr", transform: "translate(1000 0) scale(-1 1)" },
+  { key: "bl", transform: "translate(0 1000) scale(1 -1)" },
+  { key: "br", transform: "translate(1000 1000) scale(-1 -1)" },
+] as const;
+
+/** Gothic corner filigree for the entry veil. Four brass hairline scrolls, one per corner. Decorative. */
+export function VeilFiligree(): JSX.Element {
+  return (
+    <svg className="veil__filigree" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+      {FILIGREE_CORNERS.map((corner) => (
+        <g key={corner.key} transform={corner.transform}>
+          <path d={FILIGREE} />
+        </g>
+      ))}
     </svg>
   );
+}
+
+const DUST_COUNT = 46;
+
+interface Mote {
+  x: number;
+  y: number;
+  r: number;
+  vy: number;
+  vx: number;
+  phase: number;
+  warm: boolean;
+}
+
+/** A tiny seeded generator, so the motes lay out the same on every load. */
+function seeded(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Drifting dust and embers for the entry veil. One canvas fills the viewport. Motes rise slowly through the lamp's pool.
+ * The loop stops while the tab is hidden, and under reduced motion it draws one still frame. No network, no external file.
+ */
+export function VeilDust(): JSX.Element {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context) return;
+    const ctx = context;
+    const css = getComputedStyle(document.documentElement);
+    const brass = css.getPropertyValue("--brass").trim() || "gold";
+    const ink = css.getPropertyValue("--ink").trim() || "orange";
+    const random = seeded(1987);
+    let width = 0;
+    let height = 0;
+    let raf = 0;
+    let last = 0;
+    const motes: Mote[] = Array.from({ length: DUST_COUNT }, () => ({
+      x: random(),
+      y: random(),
+      r: 0.6 + random() * 1.6,
+      vy: 0.012 + random() * 0.03,
+      vx: (random() - 0.5) * 0.006,
+      phase: random() * Math.PI * 2,
+      warm: random() < 0.35,
+    }));
+
+    const resize = (): void => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    const draw = (time: number): void => {
+      ctx.clearRect(0, 0, width, height);
+      for (const mote of motes) {
+        // Motes brighten near the lamp's pool: the horizontal centre, upper half.
+        const pool = Math.max(0, 1 - Math.hypot(mote.x - 0.5, (mote.y - 0.3) * 0.8) * 1.6);
+        const twinkle = 0.6 + 0.4 * Math.sin(time * 1.6 + mote.phase);
+        ctx.globalAlpha = Math.min(1, (0.12 + pool * 0.7) * twinkle);
+        ctx.fillStyle = mote.warm ? ink : brass;
+        ctx.beginPath();
+        ctx.arc(mote.x * width, mote.y * height, mote.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    };
+
+    const frame = (now: number): void => {
+      raf = 0;
+      const dt = last === 0 ? 0 : Math.min((now - last) / 1000, 0.1);
+      last = now;
+      for (const mote of motes) {
+        mote.y -= mote.vy * dt;
+        mote.x += mote.vx * dt;
+        if (mote.y < -0.02) {
+          mote.y = 1.02;
+          mote.x = random();
+        }
+      }
+      draw(now / 1000);
+      if (!document.hidden) raf = window.requestAnimationFrame(frame);
+    };
+
+    const refresh = (): void => {
+      if (raf !== 0) {
+        window.cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      last = 0;
+      if (prefersReducedMotion()) draw(0);
+      else if (!document.hidden) raf = window.requestAnimationFrame(frame);
+    };
+
+    resize();
+    refresh();
+    const onResize = (): void => {
+      resize();
+      refresh();
+    };
+    window.addEventListener("resize", onResize);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      if (raf !== 0) window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onResize);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+  return <canvas ref={ref} className="veil__dust" aria-hidden="true" />;
 }

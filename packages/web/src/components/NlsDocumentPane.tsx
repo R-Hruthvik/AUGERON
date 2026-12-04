@@ -29,6 +29,7 @@ import { FOLD_MS, prefersReducedMotion } from "./motion";
 import { MarkdownBlock } from "./MarkdownBlock";
 import { OberonTextRenderer } from "./OberonTextRenderer";
 import { RedlineCallout } from "./RedlineCallout";
+import { XRayRibbon } from "./XRayRibbon";
 import { SutureOverlay, drawnThreads, useSutureEnds } from "./SutureOverlay";
 import { sutureThreads, threadsVisible } from "./sutureModel";
 
@@ -489,9 +490,7 @@ export function NlsDocumentPane(): JSX.Element {
       {halloween && drawn.length > 0 ? <SutureOverlay height={ends.height} threads={drawn} /> : null}
       <CryptSweep auditNonce={auditNonce} flawNonce={flawNonce} />
 
-      <header className="sheet-head">
-        <span className="sheet-head__meta">{countNodes(tree)} nodes</span>
-      </header>
+      <XRayRibbon sourceEdit={sourceEdit} />
 
       {sourceEdit ? (
         <div className="doc-source">
@@ -505,12 +504,6 @@ export function NlsDocumentPane(): JSX.Element {
             }}
             aria-label="Document source (Markdown)"
           />
-          <div className="doc-source__bar">
-            <OberonTextRenderer text="Edit.Done" idPrefix="doc-done" plainClickRuns={true} />
-            <button type="button" className="plain-button" onClick={cancelSourceEdit}>
-              cancel (Esc)
-            </button>
-          </div>
         </div>
       ) : (
         <div

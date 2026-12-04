@@ -1,11 +1,8 @@
 import { useMemo, type JSX } from "react";
 import { scoreDocument } from "@augeron/core";
 import { useWorkbench } from "../state/useWorkbenchStore";
-import { useShell } from "../state/shellStore";
 import { ViewChip } from "./ViewChip";
 import { conflictParagraphCount, flagsById } from "./lanternModel";
-import { isRepeatClick } from "./clickGuard";
-import { toggleDrawerFromHeader } from "./RightDrawer";
 import { runOnClick } from "./runClick";
 import type { ThemeName } from "../theme";
 
@@ -25,16 +22,14 @@ const SPECIMENS: readonly { label: string; command: string }[] = [
 ];
 
 /**
- * The slim top bar of the workbench. Left: the Augeron sigil, the document title, and the specimen switcher. Right: the health pill, the Grimoire and Chronicle drawer toggles, Audio, and the theme chips. Each
+ * The slim top bar of the workbench. Left: the Augeron sigil, the document title, and the specimen switcher. Right: the health pill, Audio, the theme chips, and the Focus toggle. Each
  * control is a text command, so the header has no icon toolbar.
  */
-export function CryptHeader(): JSX.Element {
+export function CryptHeader({ focus, onToggleFocus }: { focus: boolean; onToggleFocus: () => void }): JSX.Element {
   const tree = useWorkbench((s) => s.wb.history.present);
   const audioOn = useWorkbench((s) => s.audioOn);
   const theme = useWorkbench((s) => s.theme);
   const auditActive = useWorkbench((s) => s.auditActive);
-  const drawer = useShell((s) => s.drawer);
-  const unread = useShell((s) => s.unread);
 
   // Before Spec.Audit runs, the flags on the tree are only the parse flags, so the pill shows a placeholder, not a score.
   const audit = useMemo(
@@ -45,7 +40,6 @@ export function CryptHeader(): JSX.Element {
     [auditActive, tree],
   );
   const conflictWord = audit?.conflicts === 1 ? "CONFLICT" : "CONFLICTS";
-  const chronicleLabel = unread > 0 ? `Chronicle, ${unread} unread` : undefined;
 
   return (
     <header className="crypt-header" aria-label="Crypt header">
@@ -95,38 +89,6 @@ export function CryptHeader(): JSX.Element {
         <button
           type="button"
           className="crypt-header__tool"
-          aria-expanded={drawer === "grimoire"}
-          aria-controls="right-drawer"
-          data-drawer-tab="grimoire"
-          data-tip="Grimoire · System.Tool, the command pad"
-          onClick={(event) => {
-            if (!isRepeatClick(event.detail)) toggleDrawerFromHeader("grimoire");
-          }}
-        >
-          Grimoire
-        </button>
-        <button
-          type="button"
-          className="crypt-header__tool"
-          aria-expanded={drawer === "chronicle"}
-          aria-controls="right-drawer"
-          aria-label={chronicleLabel}
-          data-drawer-tab="chronicle"
-          data-tip="Chronicle · System.Log, one line per run"
-          onClick={(event) => {
-            if (!isRepeatClick(event.detail)) toggleDrawerFromHeader("chronicle");
-          }}
-        >
-          Chronicle
-          {unread > 0 ? (
-            <span className="crypt-header__badge" aria-hidden="true">
-              {unread}
-            </span>
-          ) : null}
-        </button>
-        <button
-          type="button"
-          className="crypt-header__tool"
           aria-pressed={audioOn}
           data-tip={audioOn ? "Audio.Off · silence the cues" : "Audio.On · soft procedural cues"}
           onClick={runOnClick(audioOn ? "Audio.Off" : "Audio.On")}
@@ -138,6 +100,16 @@ export function CryptHeader(): JSX.Element {
             <ViewChip key={name} label={name} command={`View.Theme(${name})`} active={theme === name} tip={tip} />
           ))}
         </span>
+        <button
+          type="button"
+          className="crypt-header__tool"
+          aria-pressed={focus}
+          aria-controls="workbench-rail"
+          data-tip={focus ? "Focus off · bring back System.Tool and System.Log" : "Focus · hide the right rail for full reading width"}
+          onClick={onToggleFocus}
+        >
+          Focus
+        </button>
       </div>
     </header>
   );

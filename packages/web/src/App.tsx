@@ -1,15 +1,13 @@
-import { useEffect, useRef, type JSX } from "react";
+import { useEffect, useRef, useState, type JSX } from "react";
 import { CoordinateSplitPane } from "./components/CoordinateSplitPane";
 import { CryptHeader } from "./components/CryptHeader";
 import { HalloweenAtmosphere } from "./components/HalloweenAtmosphere";
 import { NlsDocumentPane } from "./components/NlsDocumentPane";
 import { ObsidianTooltip } from "./components/ObsidianTooltip";
-import { RightDrawer, closeDrawerKeepingFocus } from "./components/RightDrawer";
-import { RitualDock } from "./components/RitualDock";
+import { WorkbenchRail } from "./components/WorkbenchRail";
 import { ThresholdVeil } from "./components/ThresholdVeil";
 import { isRepeatActivation } from "./components/clickGuard";
 import { clearSelection, dispatchLine, getState, useWorkbench } from "./state/useWorkbenchStore";
-import { advanceUnread, getShell, shellAction, useShell } from "./state/shellStore";
 
 const VIEW_KEYS = new Set(["a", "h", "f", "u", "r"]);
 /** Physical keys for the view letters. A non-Latin layout reports other characters, so the key position decides instead. */
@@ -49,16 +47,9 @@ export function App(): JSX.Element {
   const splitCoord = useWorkbench((s) => s.splitCoord);
   const veilOpen = useWorkbench((s) => s.veilOpen);
   const theme = useWorkbench((s) => s.theme);
-  const log = useWorkbench((s) => s.wb.log);
-  const drawer = useShell((s) => s.drawer);
-  const pinned = useShell((s) => s.pinned);
   const benchRef = useRef<HTMLDivElement | null>(null);
-  // On screens 1024px and wider the drawer is a flex sibling of .stage__main, so it never covers the manuscript. Below
-  // that it overlays the stage under a dark scrim (see .stage--drawer-open in index.css).
-  const drawerOpen = drawer !== "closed";
-  const stageClass = ["stage", pinned && drawerOpen ? "stage--pinned" : "", drawerOpen ? "stage--drawer-open" : ""]
-    .filter((part) => part.length > 0)
-    .join(" ");
+  // Focus collapses the right rail, so the document gets the full width. It is presentation only and lives for this page.
+  const [focus, setFocus] = useState(false);
 
   // While the veil is down the workbench is inert: no focus, no clicks, hidden from assistive tech.
   useEffect(() => {
@@ -66,16 +57,6 @@ export function App(): JSX.Element {
     if (!bench) return;
     bench.inert = veilOpen;
   }, [veilOpen]);
-
-  // The Chronicle badge counts new System.Log lines in this one place, so it updates while the drawer is closed.
-  // The baseline is the log at mount: the welcome entry is read from the start.
-  const seenLog = useRef(log);
-  useEffect(() => {
-    const previous = seenLog.current;
-    seenLog.current = log;
-    if (previous === log) return;
-    shellAction({ type: "setUnread", unread: advanceUnread(previous, log, getShell().unread) });
-  }, [log]);
 
   // A focused button turns each held Enter repeat into a click. This capture listener stops those repeats before any
   // button sees them, so every command button is covered, including ones added later. Only the repeats are stopped.
@@ -95,11 +76,6 @@ export function App(): JSX.Element {
       if (getState().veilOpen) return;
       if (isTyping(event.target) || isTyping(document.activeElement)) return;
       if (event.key === "Escape") {
-        // Escape shuts an open drawer first. Only with the drawer closed does it clear the selection.
-        if (getShell().drawer !== "closed") {
-          closeDrawerKeepingFocus();
-          return;
-        }
         clearSelection();
         return;
       }
@@ -120,11 +96,11 @@ export function App(): JSX.Element {
 
   return (
     <>
-      <main ref={benchRef} className="bench">
+      <main ref={benchRef} className={focus ? "bench bench--focus" : "bench"}>
         {theme === "halloween" ? <HalloweenAtmosphere /> : null}
         <h1 className="visually-hidden">Augeron workbench</h1>
-        <CryptHeader />
-        <div className={stageClass}>
+        <CryptHeader focus={focus} onToggleFocus={() => setFocus((on) => !on)} />
+        <div className="stage">
           <div className="stage__main">
             <div className={splitCoord ? "stage__body stage__body--split" : "stage__body"}>
               <div className="stage__manuscript">
@@ -132,9 +108,8 @@ export function App(): JSX.Element {
               </div>
               {splitCoord ? <CoordinateSplitPane key={splitCoord} coord={splitCoord} /> : null}
             </div>
-            <RitualDock />
           </div>
-          <RightDrawer />
+          {focus ? null : <WorkbenchRail />}
         </div>
         <ObsidianTooltip />
       </main>

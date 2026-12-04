@@ -1,17 +1,14 @@
 import { useEffect, useRef, type JSX } from "react";
-import { useShell } from "../state/shellStore";
 import { useWorkbench } from "../state/useWorkbenchStore";
 import {
   ATMOSPHERE_SEED,
   EMBER_COUNT,
-  MIN_MARGIN_PX,
   bandFor,
   batProgress,
   batX,
   createEmbers,
   emberX,
   loopMode,
-  marginBands,
   mulberry32,
   nextPointerEase,
   stepEmber,
@@ -30,8 +27,6 @@ const MAX_STEP_S = 0.1;
 const POINTER_EASE = 0.12;
 /** The sheet and drawer rectangles are measured at most this often, in ms, while the loop runs. */
 const MEASURE_MS = 500;
-/** The drawer's slide. Matches --dur-slow in styles/tokens.css, so the margins are measured once it has settled. */
-const DRAWER_SLIDE_MS = 280;
 /** Opacity of the bat and moth silhouettes. They are faint so they never compete with the sheet. */
 const BAT_ALPHA = 0.35;
 const EMBER_ALPHA = 1;
@@ -102,24 +97,15 @@ function buildHalo(color: string, dpr: number): HTMLCanvasElement {
   return sprite;
 }
 
-/** The open horizontal run beside the sheet: the sheet's own columns, widened to every visible element. */
-function sheetSpan(): { left: number; right: number } | null {
-  const sheet = document.querySelector(".stage__manuscript")?.getBoundingClientRect();
-  if (!sheet) return null;
-  let left = sheet.left;
-  let right = sheet.right;
-  const split = document.querySelector(".split-pane")?.getBoundingClientRect();
-  if (split) {
-    left = Math.min(left, split.left);
-    right = Math.max(right, split.right);
-  }
-  return { left, right };
-}
+/** Width of the strip along each screen edge where sparks rise, in px. */
+const EDGE_BAND_PX = 28;
 
-/** The usable width. An open drawer ends the right-hand margin at its left edge, so sparks never draw under it. */
-function usableWidth(viewportWidth: number): number {
-  const drawer = document.querySelector(".right-drawer--open")?.getBoundingClientRect();
-  return drawer ? Math.min(viewportWidth, drawer.left) : viewportWidth;
+/** The two dark edge strips of the screen: the sparks' lanes. */
+function edgeBands(viewportWidth: number): MarginBand[] {
+  return [
+    { side: "left", start: 0, end: EDGE_BAND_PX },
+    { side: "right", start: Math.max(EDGE_BAND_PX, viewportWidth - EDGE_BAND_PX), end: viewportWidth },
+  ];
 }
 
 /** A bat silhouette: two scalloped wings and a body. `flap` raises and lowers the wing tips. */
@@ -140,23 +126,6 @@ function traceBat(ctx: CanvasRenderingContext2D, x: number, y: number, size: num
   ctx.fill();
 }
 
-/** The gothic corner: a pointed arch with an inner arch and two thorns. Drawn twice, once mirrored by CSS. */
-function Flourish({ side }: { side: "left" | "right" }): JSX.Element {
-  return (
-    <svg
-      className={`crypt-atmosphere__flourish crypt-atmosphere__flourish--${side}`}
-      viewBox="0 0 120 240"
-      aria-hidden="true"
-    >
-      <path d="M6 236 V104 C6 52 36 22 62 8 C88 22 114 52 114 104 V124" />
-      <path d="M16 236 V108 C16 60 40 34 62 22 C84 34 104 60 104 108 V124" />
-      <path d="M118 150 C124 140 108 136 104 146" />
-      <path className="crypt-atmosphere__thorn" d="M6 176 L-1 166 L11 172 Z" />
-      <path className="crypt-atmosphere__thorn" d="M6 196 L-2 206 L12 200 Z" />
-    </svg>
-  );
-}
-
 /**
  * The Halloween ambient layer behind the manuscript. It is mounted only in the halloween theme, so light and dark have
  * no atmosphere markup and no loop. It is inert to the pointer and hidden from assistive technology. The canvas draws
@@ -166,18 +135,20 @@ function Flourish({ side }: { side: "left" | "right" }): JSX.Element {
 export function HalloweenAtmosphere(): JSX.Element {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const emberCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const resyncRef = useRef<(() => void) | null>(null);
-  const drawer = useShell((s) => s.drawer);
-  const pinned = useShell((s) => s.pinned);
   const splitCoord = useWorkbench((s) => s.splitCoord);
 
   useEffect(() => {
     const root = rootRef.current;
     const canvas = canvasRef.current;
-    if (!root || !canvas) return;
+    const emberCanvas = emberCanvasRef.current;
+    if (!root || !canvas || !emberCanvas) return;
     const context = canvas.getContext("2d");
-    if (!context) return;
+    const emberContext = emberCanvas.getContext("2d");
+    if (!context || !emberContext) return;
     const ctx = context;
+    const ectx = emberContext;
     const colors = readColors();
     const halo = buildHalo(colors.ink, Math.min(window.devicePixelRatio || 1, MAX_DPR));
     const random = mulberry32(ATMOSPHERE_SEED);
@@ -211,11 +182,14 @@ export function HalloweenAtmosphere(): JSX.Element {
       canvas.width = Math.max(1, Math.round(width * dpr));
       canvas.height = Math.max(1, Math.round(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      emberCanvas.width = canvas.width;
+      emberCanvas.height = canvas.height;
+      ectx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
     const measureBands = (): void => {
-      const span = sheetSpan();
-      const next = span ? marginBands(usableWidth(width), span.left, span.right, MIN_MARGIN_PX) : [];
+      // The workbench is full-bleed, so there is no open margin. The sparks rise along the two dark screen edges instead.
+      const next = edgeBands(width);
       const key = next.map((band) => `${band.side}:${band.start}:${band.end}`).join("|");
       if (key === bandsKey) return;
       bandsKey = key;
@@ -300,14 +274,14 @@ export function HalloweenAtmosphere(): JSX.Element {
         // Fade in near the bottom and out near the top, so a wrapping spark never pops into view.
         const fade = Math.min(1, ember.y / 0.15, (1 - ember.y) / 0.15);
         const flicker = 0.65 + 0.35 * Math.sin(time * 2.3 + ember.phase * 1.7);
-        ctx.globalAlpha = Math.max(0, fade) * flicker * EMBER_ALPHA;
-        ctx.drawImage(halo, x - HALO_PX / 2, y - HALO_PX / 2, HALO_PX, HALO_PX);
-        ctx.fillStyle = ember.color === 0 ? colors.ink : colors.brass;
-        ctx.beginPath();
-        ctx.arc(x, y, ember.radius, 0, TAU);
-        ctx.fill();
+        ectx.globalAlpha = Math.max(0, fade) * flicker * EMBER_ALPHA;
+        ectx.drawImage(halo, x - HALO_PX / 2, y - HALO_PX / 2, HALO_PX, HALO_PX);
+        ectx.fillStyle = ember.color === 0 ? colors.ink : colors.brass;
+        ectx.beginPath();
+        ectx.arc(x, y, ember.radius, 0, TAU);
+        ectx.fill();
       }
-      ctx.globalAlpha = 1;
+      ectx.globalAlpha = 1;
     };
 
     const drawBat = (): void => {
@@ -329,6 +303,7 @@ export function HalloweenAtmosphere(): JSX.Element {
 
     const draw = (): void => {
       ctx.clearRect(0, 0, width, height);
+      ectx.clearRect(0, 0, width, height);
       drawMist();
       drawEmbers();
       drawBat();
@@ -416,23 +391,18 @@ export function HalloweenAtmosphere(): JSX.Element {
     };
   }, []);
 
-  // A drawer or a split opened or closed changes the margins. The effect re-measures them now, and again once the drawer's
-  // slide has settled, because the drawer's rectangle is still moving during the slide. The cleanup clears the timer.
+  // A split opened or closed can change the layout. The effect re-measures the edge bands now.
   useEffect(() => {
     resyncRef.current?.();
-    const settled = window.setTimeout(() => resyncRef.current?.(), DRAWER_SLIDE_MS);
-    return () => window.clearTimeout(settled);
-  }, [drawer, pinned, splitCoord]);
+  }, [splitCoord]);
 
   return (
-    <div ref={rootRef} className="crypt-atmosphere" aria-hidden="true">
-      <canvas ref={canvasRef} className="crypt-atmosphere__canvas" />
-      <Flourish side="left" />
-      <Flourish side="right" />
-      <span className="crypt-atmosphere__rune crypt-atmosphere__rune--nls">1968 NLS §</span>
-      <span className="crypt-atmosphere__rune crypt-atmosphere__rune--oberon">1987 OBERON</span>
-      <div className="crypt-atmosphere__spot" />
-      <div className="crypt-atmosphere__vignette" />
-    </div>
+    <>
+      <div ref={rootRef} className="crypt-atmosphere" aria-hidden="true">
+        <canvas ref={canvasRef} className="crypt-atmosphere__canvas" />
+        <div className="crypt-atmosphere__vignette" />
+      </div>
+      <canvas ref={emberCanvasRef} className="crypt-embers" aria-hidden="true" />
+    </>
   );
 }

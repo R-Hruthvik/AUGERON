@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 import { closeVeil, dispatchLine, useWorkbench } from "../state/useWorkbenchStore";
 import { isRepeatClick } from "./clickGuard";
 import { prefersReducedMotion } from "./motion";
-import { RavenOrrery } from "./veilArt";
+import { RavenOrrery, VeilDust, VeilFiligree } from "./veilArt";
 
 /**
  * Veil-parting duration in milliseconds, by theme. Each value must match the .veil transition, which reads --dur-veil:
@@ -190,8 +190,9 @@ export function ThresholdVeil(): JSX.Element | null {
         aria-labelledby="veil-title"
         aria-describedby="veil-thesis"
       >
-        <span className="crypt-veil__cone" aria-hidden="true" />
-        <span className="crypt-veil__pool" aria-hidden="true" />
+        <span className="crypt-veil__lamp" aria-hidden="true" />
+        <VeilFiligree />
+        <VeilDust />
         <span className="crypt-veil__mist crypt-veil__mist--far" aria-hidden="true" />
         <span className="crypt-veil__mist crypt-veil__mist--near" aria-hidden="true" />
         <span className="crypt-veil__vignette" aria-hidden="true" />
