@@ -579,7 +579,13 @@ export function CommandDesk({
                   </>
                 ) : (
                   <p>
-                    {echo.title} · {echo.summary}
+                    {echo.title}
+                    {echo.status !== 'note' && (
+                      <span className={`echo-status echo-status--${echo.status}`}>
+                        {STATUS_LABELS[echo.status]}
+                      </span>
+                    )}{' '}
+                    · {echo.summary}
                   </p>
                 )}
                 {echo.tally.length > 0 && (

@@ -1708,7 +1708,6 @@ svg {
 }
 /* Halloween only: the newest echo's dot and an error badge carry a soft ember glow. */
 .umbra-app[data-mood='halloween'] .event-entry--latest .event-dot {
-  background: var(--ember-bright);
   box-shadow: 0 0 8px #f3bb9688;
 }
 .umbra-app[data-mood='halloween'] .echo-status--error,
@@ -1828,13 +1827,13 @@ svg {
   color: #4f463e;
 }
 [data-theme='light'] .echo-status--ok {
-  color: #2c4d44;
+  color: #243f38;
   border-color: #3f675d66;
   background: #3f675d0d;
 }
 [data-theme='light'] .echo-status--error,
 [data-theme='light'] .echo-status--rolledBack {
-  color: #713619;
+  color: #5e2c14;
   border-color: #8f4a2866;
   background: #8f4a280d;
 }

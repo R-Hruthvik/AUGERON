@@ -126,7 +126,7 @@ export function totalFlags(tree: DocumentTree): number {
 
 export type EchoKind = "system" | "warning" | "success" | "ritual";
 
-/** How a run ended, for the echo's badge and rail. 'note' is a log entry that is not a command (the welcome entry). */
+/** How a run ended, for the echo's badge and rail. 'note' is a log entry that is not a command and has no error (the welcome entry). */
 export type EchoStatus = "ok" | "error" | "rolledBack" | "note";
 
 /** One preview line. A finding line splits into its § coordinate, its [TYPE] tags, and the message. */
@@ -150,7 +150,7 @@ export interface Echo {
   /** The command stages of the title, split on "->". Empty when the title is not a command line. */
   stages: readonly string[];
   summary: string;
-  /** Flag types counted over the finding lines, most frequent first. */
+  /** Flags per type over the raw log body, most frequent first. Empty for Doc.Compare. */
   tally: readonly EchoTally[];
   /** Up to PREVIEW_LINES finding or output lines. */
   lines: readonly EchoLine[];
@@ -181,9 +181,8 @@ function stagesOf(title: string): string[] {
 }
 
 function statusOf(entry: LogEntry, stages: readonly string[]): EchoStatus {
-  if (stages.length === 0) return "note";
-  if (entry.error === undefined) return "ok";
-  return entry.body.includes(ROLLED_BACK) ? "rolledBack" : "error";
+  if (entry.error !== undefined) return entry.body.includes(ROLLED_BACK) ? "rolledBack" : "error";
+  return stages.length === 0 ? "note" : "ok";
 }
 
 function tagsOf(raw: string): string[] {
@@ -199,12 +198,17 @@ function lineOf(line: string): EchoLine {
   return { coord: match[1], tags: tagsOf(match[2] ?? ""), text: clip(match[3] ?? "") };
 }
 
-function tallyOf(bodyLines: readonly string[]): EchoTally[] {
+/** Core's ungrouped flag line, one type per line. The same pattern summarizeLogEntry counts. */
+const RAW_FLAG_LINE = /^- (§\S+) \[([A-Z_]+)\] /;
+
+/** Flags per type over the raw body, so the tally agrees with the summary's flag count. */
+function tallyOf(entry: LogEntry): EchoTally[] {
+  // Doc.Compare lists new and resolved flags in the same format, so a tally would add them together.
+  if (entry.title.startsWith("Doc.Compare")) return [];
   const counts = new Map<string, number>();
-  for (const line of bodyLines) {
-    const match = FINDING_LINE.exec(line);
-    if (!match) continue;
-    for (const tag of tagsOf(match[2] ?? "")) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  for (const line of entry.body.split("\n")) {
+    const type = RAW_FLAG_LINE.exec(line)?.[2];
+    if (type !== undefined) counts.set(type, (counts.get(type) ?? 0) + 1);
   }
   return [...counts]
     .map(([type, count]) => ({ type, count }))
@@ -227,8 +231,7 @@ export function echoOf(entry: LogEntry, key: number, at: number | undefined, tre
     title: entry.title,
     stages,
     summary: summarizeLogEntry(entry),
-    // Core's findingLines skips grouped lines with several types, so the tally reads every body line.
-    tally: tallyOf(body.split("\n")),
+    tally: tallyOf(entry),
     lines,
     refs: coordinatesMentioned(`${entry.error ?? ""}\n${body}`, tree.indexByCoord),
   };
