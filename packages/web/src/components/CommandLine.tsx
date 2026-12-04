@@ -1,4 +1,4 @@
-import { useMemo, useState, type JSX, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type JSX, type KeyboardEvent } from "react";
 import { dispatchLine, rejectLine } from "../state/useWorkbenchStore";
 import { parseCommandLine } from "../state/slashCommands";
 
@@ -12,7 +12,14 @@ const HINT_ID = "command-line-hint";
 export function CommandLine(): JSX.Element {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  // The newest text, read when a command finishes. The closure can hold an older value by then.
+  const latest = useRef("");
   const parsed = useMemo(() => parseCommandLine(text), [text]);
+
+  const update = (value: string): void => {
+    latest.current = value;
+    setText(value);
+  };
 
   const submit = (): void => {
     if (busy || parsed.kind === "empty") return;
@@ -22,11 +29,13 @@ export function CommandLine(): JSX.Element {
       return;
     }
     const line = parsed.line;
+    const submitted = text;
     setBusy(true);
     dispatchLine(line).then(
       () => {
         setBusy(false);
-        setText("");
+        // Clear only when the field still holds what was submitted. Text typed while the command ran stays.
+        if (latest.current === submitted) update("");
       },
       () => setBusy(false),
     );
@@ -37,11 +46,11 @@ export function CommandLine(): JSX.Element {
       event.preventDefault();
       submit();
     } else if (event.key === "Escape") {
-      setText("");
+      update("");
     }
   };
 
-  const onChange = (value: string): void => setText(value);
+  const onChange = (value: string): void => update(value);
 
   return (
     <section className="command-line" aria-label="Command line">

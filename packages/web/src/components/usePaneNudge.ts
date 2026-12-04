@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MOD_KEY } from "../platform";
+import { MOD_KEY, isCoarsePointer } from "../platform";
 
 const NUDGE_MS = 2600;
 
@@ -23,8 +23,9 @@ export function usePaneNudge(): {
     timer.current = setTimeout(() => setNudge(null), NUDGE_MS);
   };
 
+  // A coarse pointer taps to run, so its hint says so. A fine pointer keeps the middle-click or Ctrl-click wording.
   const showNudge = (command: string): void => {
-    flash(`To run ${command}, middle-click it or ${MOD_KEY}-click it`);
+    flash(isCoarsePointer() ? `Tap to run ${command}` : `To run ${command}, middle-click it or ${MOD_KEY}-click it`);
   };
 
   return { nudge, showNudge, flash };

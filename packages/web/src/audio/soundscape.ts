@@ -10,11 +10,31 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let noise: AudioBuffer | null = null;
 
+type AudioContextCtor = new () => AudioContext;
+
+function isAudioContextCtor(value: unknown): value is AudioContextCtor {
+  return typeof value === "function";
+}
+
+/** The WebAudio constructor: the standard one, then the prefixed one older Safari builds ship. Null when neither exists. */
+function audioContextCtor(): AudioContextCtor | null {
+  if (typeof window === "undefined") return null;
+  const host: { AudioContext?: unknown; webkitAudioContext?: unknown } = window;
+  if (isAudioContextCtor(host.AudioContext)) return host.AudioContext;
+  if (isAudioContextCtor(host.webkitAudioContext)) return host.webkitAudioContext;
+  return null;
+}
+
 function context(): AudioContext | null {
   if (ctx) return ctx;
-  const Ctor = window.AudioContext;
-  if (typeof Ctor !== "function") return null;
-  ctx = new Ctor();
+  const Ctor = audioContextCtor();
+  if (Ctor === null) return null;
+  try {
+    ctx = new Ctor();
+  } catch {
+    // The browser refused to create a context. Sound stays off, and the caller is told so.
+    return null;
+  }
   master = ctx.createGain();
   master.gain.value = 0.55;
   master.connect(ctx.destination);
@@ -29,16 +49,21 @@ function context(): AudioContext | null {
   return ctx;
 }
 
-export function setAudioEnabled(on: boolean): void {
-  enabled = on;
-  const audio = on ? context() : ctx;
-  if (!audio) return;
-  if (on) void audio.resume();
-  else void audio.suspend();
-}
-
-export function isAudioEnabled(): boolean {
-  return enabled;
+/**
+ * Turns sound on or off. Returns false when sound was asked for and no AudioContext could be created. In that case
+ * `enabled` stays false, so no cue plays and the caller must not report sound as on. Otherwise returns true.
+ */
+export function setAudioEnabled(on: boolean): boolean {
+  if (!on) {
+    enabled = false;
+    if (ctx) void ctx.suspend().catch(() => {});
+    return true;
+  }
+  const audio = context();
+  if (audio === null) return false;
+  enabled = true;
+  void audio.resume().catch(() => {});
+  return true;
 }
 
 /** Envelope: silence, a short attack to `peak`, then an exponential fall to near silence. */

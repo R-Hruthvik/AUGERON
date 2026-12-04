@@ -11,3 +11,8 @@ function isApple(): boolean {
 
 /** "Cmd" on Apple systems, "Ctrl" elsewhere. */
 export const MOD_KEY: "Cmd" | "Ctrl" = isApple() ? "Cmd" : "Ctrl";
+
+/** True when the primary pointer cannot hover, as on phones and most tablets. Desktop mice and trackpads return false. */
+export function isCoarsePointer(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(hover: none)").matches;
+}

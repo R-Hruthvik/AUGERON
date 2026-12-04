@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 import { closeVeil, dispatchLine, useWorkbench } from "../state/useWorkbenchStore";
 import { prefersReducedMotion } from "./motion";
 
@@ -40,6 +40,25 @@ const SPECIMENS = [
 /** Sequence state: how far the sequence has run. 0 is before the first frame, DONE is the final frame. */
 const DONE = 100;
 
+/** Keys that keep their browser or OS meaning during the intro: reload, devtools, and focus movement. */
+const INTRO_PASS_KEYS: ReadonlySet<string> = new Set(["F5", "F12", "Tab"]);
+/** Modifier keys pressed on their own. They never skip the intro. */
+const LONE_MODIFIER_KEYS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
+
+/**
+ * True when a key press during the intro must be left alone: a modified shortcut (Ctrl+R, Cmd+L, Alt+F4), a function
+ * key that the browser owns, Tab, or a lone modifier. Such a press neither prevents its default nor skips the intro.
+ */
+function passesThroughIntro(event: KeyboardEvent): boolean {
+  return (
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    INTRO_PASS_KEYS.has(event.key) ||
+    LONE_MODIFIER_KEYS.has(event.key)
+  );
+}
+
 /** The grid has twelve columns, the same as the workbench sheet. */
 const COLUMNS = Array.from({ length: 12 }, (_, i) => i);
 
@@ -60,14 +79,17 @@ export function ThresholdVeil(): JSX.Element | null {
   const partTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const finished = useRef(reduced);
+  // The parting flag lives in a ref too, so the key listener below never needs to be re-registered.
+  const partingRef = useRef(false);
 
-  const skip = (): void => {
+  // skip and exhume read only refs and stable setters, so they never change and the key listener is registered once.
+  const skip = useCallback((): void => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
     finished.current = true;
     setPhase(DONE);
     setTyped(COMMAND.length);
-  };
+  }, []);
 
   useEffect(() => {
     primaryRef.current?.focus({ preventScroll: true });
@@ -92,22 +114,24 @@ export function ThresholdVeil(): JSX.Element | null {
     };
   }, [reduced]);
 
-  const exhume = (): void => {
-    if (parting) return;
+  const exhume = useCallback((): void => {
+    if (partingRef.current) return;
     if (prefersReducedMotion()) {
       closeVeil();
       return;
     }
+    partingRef.current = true;
     setParting(true);
     partTimer.current = setTimeout(closeVeil, PART_MS);
-  };
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       // A specimen loader keeps its own Enter. It loads the sample and opens the workbench.
       if (event.key === "Enter" && event.target instanceof HTMLElement && event.target.dataset.specimen) return;
-      // While the sequence runs, any key skips it and does nothing else.
+      // While the sequence runs, a plain key skips it. Shortcuts and browser keys pass through untouched.
       if (!finished.current) {
+        if (passesThroughIntro(event)) return;
         event.preventDefault();
         skip();
         return;
@@ -118,7 +142,7 @@ export function ThresholdVeil(): JSX.Element | null {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [exhume, skip]);
 
   const loadSpecimen = (arg: string): void => {
     void dispatchLine(`Doc.Load(${arg})`);

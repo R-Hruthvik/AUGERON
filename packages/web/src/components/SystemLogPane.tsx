@@ -1,5 +1,5 @@
 import { useEffect, useRef, type JSX } from "react";
-import { useWorkbench } from "../state/useWorkbenchStore";
+import { logKey, useWorkbench } from "../state/useWorkbenchStore";
 import { LogEntry } from "./LogEntry";
 import { OberonTextRenderer } from "./OberonTextRenderer";
 import { usePaneNudge } from "./usePaneNudge";
@@ -32,7 +32,7 @@ export function SystemLogPane(): JSX.Element {
           </p>
         ) : (
           log.map((entry, index) => (
-            <LogEntry key={`${index}-${entry.title}`} entry={entry} index={index} onPlainClick={showNudge} />
+            <LogEntry key={logKey(entry)} entry={entry} index={index} onPlainClick={showNudge} />
           ))
         )}
         <div ref={endRef} />

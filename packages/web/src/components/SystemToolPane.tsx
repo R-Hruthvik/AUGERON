@@ -3,7 +3,7 @@ import { BUILTIN_REGISTRY, commandLineAt, pipelineError } from "@augeron/core";
 import { dispatchLine, setToolText, useWorkbench } from "../state/useWorkbenchStore";
 import { OberonTextRenderer } from "./OberonTextRenderer";
 import { usePaneNudge } from "./usePaneNudge";
-import { MOD_KEY } from "../platform";
+import { MOD_KEY, isCoarsePointer } from "../platform";
 
 /** A pad line that is one command followed by a description: "Spec.Audit  flags contradictions". */
 const COMMAND_WITH_NOTE = /^(\S+)\s{2,}(\S.*)$/;
@@ -35,6 +35,7 @@ function PadLine({ line, index, onPlainClick }: { line: string; index: number; o
           text={note[1] ?? ""}
           idPrefix={`tool-${index}`}
           plainClickRuns={false}
+          tapRuns={true}
           pipelines={true}
           onPlainClick={onPlainClick}
         />
@@ -48,6 +49,7 @@ function PadLine({ line, index, onPlainClick }: { line: string; index: number; o
         text={line}
         idPrefix={`tool-${index}`}
         plainClickRuns={false}
+        tapRuns={true}
         pipelines={true}
         onPlainClick={onPlainClick}
         className={blank ? "tool-pane__line tool-pane__line--blank" : "tool-pane__line"}
@@ -55,6 +57,12 @@ function PadLine({ line, index, onPlainClick }: { line: string; index: number; o
       {chainProblem(line)}
     </div>
   );
+}
+
+/** The default hint in the pad header. A coarse pointer is told to tap, since a tap runs a pad command there. */
+function paneHint(): string {
+  if (isCoarsePointer()) return "Tap a command to run it. Tap blank space to edit the pad.";
+  return `Middle-click or ${MOD_KEY}-click a command. ${MOD_KEY}+Enter runs the line at the cursor.`;
 }
 
 /**
@@ -84,7 +92,7 @@ export function SystemToolPane(): JSX.Element {
         <span className="pane-title">System.Tool</span>
         <span className="pane-header__actions">
           <span className={nudge ? "pane-hint pane-hint--nudge" : "pane-hint"} role="status" aria-live="polite">
-            {nudge ?? `Middle-click or ${MOD_KEY}-click a command. ${MOD_KEY}+Enter runs the line at the cursor.`}
+            {nudge ?? paneHint()}
           </span>
           {editing ? null : (
             <button type="button" className="plain-button" onClick={() => setEditing(true)}>

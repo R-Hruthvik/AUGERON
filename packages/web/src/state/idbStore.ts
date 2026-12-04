@@ -8,27 +8,50 @@ const STORE_NAME = "state";
 let dbPromise: Promise<IDBDatabase> | undefined;
 let persistRequested = false;
 
+/** Clears the cached connection, but only when it is still `pending`. A newer connection is left alone. */
+function forgetDatabase(pending: Promise<IDBDatabase>): void {
+  if (dbPromise === pending) dbPromise = undefined;
+}
+
 function openDatabase(): Promise<IDBDatabase> {
-  if (dbPromise === undefined) {
-    dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-      if (typeof indexedDB === "undefined") {
-        reject(new Error("IndexedDB is not available."));
+  if (dbPromise !== undefined) return dbPromise;
+  const pending: Promise<IDBDatabase> = new Promise<IDBDatabase>((resolve, reject) => {
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("IndexedDB is not available."));
+      return;
+    }
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    // Set when the open was blocked and rejected. A connection that opens later is closed, because nobody holds it.
+    let abandoned = false;
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+    };
+    request.onblocked = () => {
+      abandoned = true;
+      forgetDatabase(pending);
+      reject(new Error("IndexedDB is blocked by another open copy of Augeron. Close the other tabs and reload."));
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      if (abandoned) {
+        db.close();
         return;
       }
-      const request = indexedDB.open(DB_NAME, DB_VERSION);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+      // Another tab wants to upgrade or delete the database. Close this connection, so that tab is not blocked.
+      db.onversionchange = () => {
+        db.close();
+        forgetDatabase(pending);
       };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error ?? new Error("IndexedDB could not open."));
-    });
-    // A failed open is not cached, so the next call tries again.
-    dbPromise.catch(() => {
-      dbPromise = undefined;
-    });
-  }
-  return dbPromise;
+      db.onclose = () => forgetDatabase(pending);
+      resolve(db);
+    };
+    request.onerror = () => reject(request.error ?? new Error("IndexedDB could not open."));
+  });
+  dbPromise = pending;
+  // A failed open is not cached, so the next call tries again.
+  pending.catch(() => forgetDatabase(pending));
+  return pending;
 }
 
 /** Asks the browser to exempt this origin from eviction. Called once, after the first successful write. The answer is ignored. */

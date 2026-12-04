@@ -9,6 +9,8 @@ interface Props {
   idPrefix: string;
   /** When true, a plain click dispatches the token. Used in System.Log. Other panes need Ctrl/Cmd or middle-click. */
   plainClickRuns: boolean;
+  /** When true, a plain tap on a touch or coarse pointer runs the token. Used in System.Tool. Desktop clicks are unchanged. */
+  tapRuns?: boolean;
   /**
    * When true, a token on a line made only of core commands joined by "->" runs the whole chain.
    * Used in System.Tool only. Everywhere else a token runs alone. Web-only commands (Doc.Load,
@@ -25,6 +27,11 @@ interface Props {
    * Code spans turn markup off for their contents, but commands and § addresses stay live.
    */
   markup?: boolean;
+  /**
+   * When false, Module.Action text renders as plain text and never becomes a CommandToken. Model output
+   * (AI.Review) uses this, so it cannot create a runnable button. Default true.
+   */
+  commands?: boolean;
 }
 
 /**
@@ -64,8 +71,8 @@ const CODE_SPAN = /(`+)([^\n]*?)\1/g;
 const STRONG = /\*\*(?=\S)([^\n]*?\S)\*\*/g;
 /** Emphasis: *text* with no space just inside the stars and no word character touching them. */
 const EMPHASIS = /(?<![*\w])\*(?=\S)([^*\n]*?\S)\*(?![*\w])/g;
-/** Markdown inline link "[label](target)". */
-const MD_LINK = /\[([^\]\n]*)\]\(([^)\n]*)\)/g;
+/** Markdown inline link "[label](target)". The target may hold one level of balanced parentheses, as in [a](https://a.com/(x)). */
+const MD_LINK = /\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))*)\)/g;
 
 function inRanges(index: number, ranges: readonly { start: number; end: number }[]): boolean {
   return ranges.some((range) => index >= range.start && index < range.end);
@@ -102,10 +109,12 @@ function markupSegments(text: string): Segment[] {
   return out;
 }
 
-function findSegments(text: string, markup: boolean): Segment[] {
-  const segments: Segment[] = scanCommandTokens(text)
-    .filter((token) => isRunnableToken(`${token.command.module}.${token.command.action}`))
-    .map((token) => ({ kind: "cmd" as const, start: token.start, raw: token.raw }));
+function findSegments(text: string, markup: boolean, commands: boolean): Segment[] {
+  const segments: Segment[] = commands
+    ? scanCommandTokens(text)
+        .filter((token) => isRunnableToken(`${token.command.module}.${token.command.action}`))
+        .map((token) => ({ kind: "cmd" as const, start: token.start, raw: token.raw }))
+    : [];
   for (const match of text.matchAll(REF_PATTERN)) {
     if (match.index === undefined) continue;
     segments.push({ kind: "coord", start: match.index, raw: match[0] });
@@ -129,13 +138,15 @@ export function OberonTextRenderer({
   text,
   idPrefix,
   plainClickRuns,
+  tapRuns = false,
   pipelines = false,
   onPlainClick,
   sourceCoord,
   className,
   markup = true,
+  commands = true,
 }: Props): JSX.Element {
-  const segments = findSegments(text, markup);
+  const segments = findSegments(text, markup, commands);
   const nodes: ReactNode[] = [];
   let cursor = 0;
 
@@ -157,6 +168,7 @@ export function OberonTextRenderer({
             commandId={childPrefix}
             chain={command !== segment.raw}
             plainClickRuns={plainClickRuns}
+            tapRuns={tapRuns}
             sourceCoord={sourceCoord}
             onPlainClick={onPlainClick}
           />,
@@ -186,7 +198,7 @@ export function OberonTextRenderer({
         const href = safeHref(segment.target ?? "");
         nodes.push(
           href ? (
-            <a key={key} className="md-link" href={href} target="_blank" rel="noopener noreferrer">
+            <a key={key} className="md-link" href={href} title={href} target="_blank" rel="noopener noreferrer">
               {segment.label}
             </a>
           ) : (
@@ -204,10 +216,9 @@ export function OberonTextRenderer({
               text={segment.inner ?? ""}
               idPrefix={childPrefix}
               plainClickRuns={plainClickRuns}
+              tapRuns={tapRuns}
               pipelines={false}
-              onPlainClick={onPlainClick}
-              sourceCoord={sourceCoord}
-              markup={false}
+              commands={commands}
             />
           </code>,
         );
@@ -219,10 +230,12 @@ export function OberonTextRenderer({
             text={segment.inner ?? ""}
             idPrefix={childPrefix}
             plainClickRuns={plainClickRuns}
+            tapRuns={tapRuns}
             pipelines={false}
             onPlainClick={onPlainClick}
             sourceCoord={sourceCoord}
             markup={true}
+            commands={commands}
           />
         );
         nodes.push(segment.kind === "strong" ? <strong key={key}>{inner}</strong> : <em key={key}>{inner}</em>);

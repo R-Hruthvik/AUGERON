@@ -1,5 +1,5 @@
 import { BUILTIN_REGISTRY, pipelineError } from "@augeron/core";
-import { isRunnableToken } from "./useWorkbenchStore";
+import { AI_CONFIG_REFUSAL, isAiConfigForm, isRunnableToken, mentionsAiConfig } from "./useWorkbenchStore";
 
 /**
  * Turns what the command line holds into one Oberon line that the store already runs. Slash forms are
@@ -18,7 +18,6 @@ export const SLASH_NAMES = [
   "undo",
   "redo",
   "help",
-  "explain",
 ] as const;
 
 /** Address validity from the Oberon NLS grammar, section 1.1: §0a, §1, §1.2, §1.2a, §1.1aa. */
@@ -108,17 +107,12 @@ function fromSlash(name: string, rest: string): ParseResult {
       if (rest === "") return fail("/find needs the text to look for, for example /find legal hold.");
       if (rest.includes(")")) return fail("/find text cannot contain a closing parenthesis.");
       return run(`Find.Look(${rest})`);
-    case "backlinks":
-    case "explain": {
-      // No core command explains one paragraph yet. /explain runs Link.Back, which lists what refers to the address.
+    case "backlinks": {
+      // Lists the paragraphs that refer to one address, through Link.Back.
+      if (rest === "") return fail("/backlinks needs an address, for example /backlinks §4.3a.");
       const address = rest.startsWith("§") ? rest : `§${rest}`;
-      if (rest === "") return fail(`/${name} needs an address, for example /${name} §4.3a.`);
       if (!ADDRESS.test(address)) return fail(`"${rest}" is not a § address. Use a form such as §4.3a.`);
-      return {
-        kind: "run",
-        line: `Link.Back(${address})`,
-        expansion: name === "explain" ? `runs Link.Back(${address}), the paragraphs that refer to ${address}` : `runs Link.Back(${address})`,
-      };
+      return run(`Link.Back(${address})`);
     }
     case "help":
       return rest === "" ? run("Help.Show") : run(`Help.Show(${rest})`);
@@ -131,6 +125,13 @@ function fromSlash(name: string, rest: string): ParseResult {
 export function parseCommandLine(input: string): ParseResult {
   const text = input.trim();
   if (text === "") return { kind: "empty" };
+
+  // AI.Config lines are checked first. The hint never shows the line, because it may carry a key.
+  if (mentionsAiConfig(text)) {
+    return isAiConfigForm(text)
+      ? { kind: "run", line: text, expansion: "runs AI.Config(key hidden), the key stays in memory only" }
+      : fail(AI_CONFIG_REFUSAL);
+  }
 
   if (text.startsWith("/")) {
     const space = text.search(/\s/);

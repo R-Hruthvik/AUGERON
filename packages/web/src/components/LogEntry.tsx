@@ -37,6 +37,8 @@ export function LogEntry({
   const summary = summarizeLogEntry(entry);
   const findings = findingLines(entry);
   const bodyId = `${prefix}-body`;
+  // Model output (AI.Review) is shown as plain text, so it cannot create a runnable command token.
+  const commands = entry.title !== "AI.Review";
   const toggle = (): void => setOpen((value) => !value);
   // The head is a plain container, so the command token in the title is not nested inside another control
   // (WAI-ARIA APG disclosure pattern). The toggle button carries the keyboard path and aria-expanded. A mouse
@@ -69,7 +71,13 @@ export function LogEntry({
         <div className="log-entry__preview" data-tip="Expand this entry" onClick={onHeadClick}>
           {findings.slice(0, PREVIEW_FINDINGS).map((line, lineIndex) => (
             <p key={lineIndex} className="log-entry__finding">
-              <OberonTextRenderer text={clip(line)} idPrefix={`${prefix}-preview-${lineIndex}`} plainClickRuns={false} onPlainClick={onPlainClick} />
+              <OberonTextRenderer
+                text={clip(line)}
+                idPrefix={`${prefix}-preview-${lineIndex}`}
+                plainClickRuns={false}
+                onPlainClick={onPlainClick}
+                commands={commands}
+              />
             </p>
           ))}
           {findings.length > PREVIEW_FINDINGS ? (
@@ -79,7 +87,13 @@ export function LogEntry({
       ) : null}
       {open && body.length > 0 ? (
         <pre className="log-entry__body" id={bodyId}>
-          <OberonTextRenderer text={body} idPrefix={`${prefix}-body`} plainClickRuns={false} onPlainClick={onPlainClick} />
+          <OberonTextRenderer
+            text={body}
+            idPrefix={`${prefix}-body`}
+            plainClickRuns={false}
+            onPlainClick={onPlainClick}
+            commands={commands}
+          />
         </pre>
       ) : null}
     </article>

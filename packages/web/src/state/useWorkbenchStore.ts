@@ -12,6 +12,7 @@ import {
   createWorkbenchState,
   flattenNodes,
   nliCandidatePairs,
+  parseCommand,
   parseDocument,
   renderNliReport,
   buildAuditedExport,
@@ -43,11 +44,37 @@ import { playCue, setAudioEnabled, type Cue } from "../audio/soundscape";
 import { idbGet, idbSet } from "./idbStore";
 
 /** The localStorage key of the workbench payload, the fallback copy. */
-const STORAGE_KEY = "augeron.workbench.v1";
+export const STORAGE_KEY = "augeron.workbench.v1";
 /** The IndexedDB key of the workbench payload, in the "state" store of the "augeron" database. */
-const IDB_KEY = "workbench.v1";
+export const IDB_KEY = "workbench.v1";
 /** localStorage keeps a fallback copy only while the payload is smaller than this many bytes (1 MiB). */
 const LOCAL_FALLBACK_LIMIT = 1024 * 1024;
+/** The payload version this build writes. A stored payload with another version is backed up, not overwritten. */
+const PAYLOAD_VERSION = 1 as const;
+/** Where an unreadable localStorage payload is kept. Later backups use .2, .3 and so on, so none is overwritten. */
+export const STORAGE_BACKUP_KEY = "augeron.workbench.v1.backup";
+/** Where an unreadable IndexedDB record is kept, under the same numbering as STORAGE_BACKUP_KEY. */
+export const IDB_BACKUP_KEY = "workbench.v1.backup";
+/** How many backup keys are tried before a backup is given up. */
+const MAX_BACKUPS = 50;
+/** The sessionStorage key of an unsaved source draft. The draft never goes into the persisted payload. */
+export const SOURCE_DRAFT_KEY = "augeron.sourceDraft.v1";
+/** A change is written to storage this many milliseconds after the last change, so a burst becomes one write. */
+export const PERSIST_DEBOUNCE_MS = 400;
+/** The most entries System.Log keeps. The first entry, the welcome block, always stays. */
+export const LOG_LIMIT = 200;
+/** The text of the refusal when a line would change the document while the source editor is open. */
+export const SOURCE_EDIT_REFUSAL = "Finish the source edit first. Edit.Done applies your draft. Escape keeps it for this tab.";
+const STORAGE_FAILURE_NOTICE =
+  "Your work is not saved. IndexedDB and localStorage both refused the write. Copy your text before you close this tab.";
+/** Core commands that rebuild the tree through rebuildKeepingAudit. Core re-audits those when the tree carried flags. */
+const REBUILD_AUDIT_TOKENS: ReadonlySet<string> = new Set([
+  "Spec.Tighten",
+  "Outline.Promote",
+  "Outline.Demote",
+  "Outline.Move",
+  "Doc.InjectFlaw",
+]);
 const HIGHLIGHT_MS = 1200;
 const UI_ONLY_ACTIONS = new Set(["Edit.Source", "Edit.Done"]);
 /** Commands the web layer handles itself, outside the core registry. */
@@ -73,8 +100,16 @@ export function isRunnableToken(moduleAction: string): boolean {
   return RUNNABLE_TOKENS.has(moduleAction);
 }
 const LOAD_TOKEN = /^Doc\.Load\(([^)]*)\)$/;
-const CONFIG_TOKEN = /^AI\.Config\(([^)]*)\)$/;
-const CONFIG_ARG = /AI\.Config\([^)]*\)/g;
+/** AI.Config(key). The key may contain ")", so the argument runs to the last ")" on the line. */
+const CONFIG_TOKEN = /^AI\.Config\((.*)\)$/s;
+/** A line that starts with AI.Config, in any letter case and spacing. Such a line never reaches the command runner. */
+const AI_CONFIG_START = /^\s*AI\.Config\b/i;
+/** Any mention of AI.Config, for pipelines and other forms that carry a key. */
+const AI_CONFIG_MENTION = /\bAI\.Config\b/i;
+/** Whole lines that mention AI.Config. Persisted pad text keeps only the redacted form of these lines. */
+const CONFIG_LINE = /^.*AI\.Config.*$/gim;
+/** The one refusal text for a malformed AI.Config line. It never repeats the line, so the key stays out of the log and the pad. */
+export const AI_CONFIG_REFUSAL = "AI.Config expects one line in the form AI.Config(key). Nothing ran, and the line was not logged.";
 const THEME_TOKEN = /^View\.Theme\(([^)]*)\)$/;
 export const EXPORT_FILENAME = "augeron-audited-spec.md";
 export const REVIEW_EXPORT_FILENAME = "augeron-review.md";
@@ -131,6 +166,37 @@ const EMPTY_HIGHLIGHT: ReadonlySet<string> = new Set<string>();
 
 /** Time each log entry was added, keyed by the entry object. Not persisted. */
 export const loggedAt = new WeakMap<LogEntry, number>();
+
+const logKeys = new WeakMap<LogEntry, number>();
+let logKeySeq = 0;
+
+/**
+ * A React key for a log entry. An entry gets the next number from a counter the first time it is seen, and keeps that
+ * number. Core's LogEntry has no id field, so the number lives in this WeakMap.
+ */
+export function logKey(entry: LogEntry): number {
+  const known = logKeys.get(entry);
+  if (known !== undefined) return known;
+  logKeySeq += 1;
+  logKeys.set(entry, logKeySeq);
+  return logKeySeq;
+}
+
+/** Set once AI.Config's refusal or a storage notice has been logged, so the storage notice appears once per page load. */
+let backupNoticed = false;
+let storageFailureNoticed = false;
+/** A backup notice waiting for the initial log, written while the payload was read. */
+let pendingBackupText: string | null = null;
+/** False once a backup could not be made. Writes to that store are then skipped, so the unreadable data survives. */
+let localWriteAllowed = true;
+let idbWriteAllowed = true;
+/** True when localStorage held a readable payload at startup. It is written in the same flush as IndexedDB, so it is the newer copy. */
+let localCopyAtStart = false;
+/** Resolves once the IndexedDB record has been read, and any backup of it is made. Every IndexedDB write waits for it. */
+let idbReady: Promise<void> = Promise.resolve();
+let persistTimer: ReturnType<typeof setTimeout> | undefined;
+/** True while AI.Nli runs. A second AI.Nli is refused until the first one finishes. */
+let nliRunning = false;
 
 /**
  * Every pad text shipped before the grouped layout. A saved pad equal to one of them was never
@@ -208,6 +274,9 @@ const REVIEW_COMMENT_LINES = [
   "Review.Export  download the review summary",
 ];
 
+/** The Spec.Tighten line of the default pad. Its note matches the core catalog: filler goes, and "in order to" becomes "to". */
+const TIGHTEN_LINE = "Spec.Tighten  strip filler phrases and turn 'in order to' into 'to'";
+
 /**
  * The default pad. Lines starting with "#" are group headings, named by what the command does. A line of
  * one command followed by two spaces and a note shows the note in lead colour. Neither headings nor notes hold live tokens.
@@ -238,7 +307,7 @@ const DEFAULT_TOOL_LINES = [
   "Tool.Check  check every line of this pad",
   "",
   "# Change text, undoable",
-  "Spec.Tighten  strip filler and rewrite passive phrasing as EARS",
+  TIGHTEN_LINE,
   "Doc.InjectFlaw  demo: add a conflict and a broken reference",
   "System.Undo  restore the previous text",
   "System.Redo  reapply the text you undid",
@@ -257,10 +326,19 @@ const DEFAULT_TOOL_LINES = [
 
 export const DEFAULT_TOOL_TEXT = DEFAULT_TOOL_LINES.join("\n");
 /**
+ * The Spec.Tighten line before it was corrected. Its note claimed a passive-to-EARS rewrite that the command never did.
+ * It is kept only to recognise saved pads that still hold it, so they upgrade to the current default.
+ */
+const RETIRED_TIGHTEN_LINE = "Spec.Tighten  strip filler and rewrite passive phrasing as EARS";
+/** The default pad before the Spec.Tighten note was corrected. Every older default below is built from it. */
+const PRE_TIGHTEN_TOOL_LINES = DEFAULT_TOOL_LINES.map((line) => (line === TIGHTEN_LINE ? RETIRED_TIGHTEN_LINE : line));
+/** The default pad before the Spec.Tighten note was corrected. A saved pad equal to it is upgraded to the new default. */
+const PRE_TIGHTEN_TOOL_TEXT = PRE_TIGHTEN_TOOL_LINES.join("\n");
+/**
  * The default pad before the review comment lines were listed. The older defaults below are built from it, so none of
  * them ever carries the review comment lines.
  */
-const PRE_REVIEW_COMMENT_LINES = DEFAULT_TOOL_LINES.filter((line) => !REVIEW_COMMENT_LINES.includes(line));
+const PRE_REVIEW_COMMENT_LINES = PRE_TIGHTEN_TOOL_LINES.filter((line) => !REVIEW_COMMENT_LINES.includes(line));
 /** The default pad before the review comment lines. A saved pad equal to it is upgraded to the new default. */
 const BEFORE_REVIEW_COMMENT_TOOL_TEXT = PRE_REVIEW_COMMENT_LINES.join("\n");
 /**
@@ -290,10 +368,13 @@ const LEGACY_TOOL_TEXTS: ReadonlySet<string> = new Set([
   BEFORE_HALLOWEEN_TOOL_TEXT,
   BEFORE_DOC_COMPARE_TOOL_TEXT,
   BEFORE_REVIEW_COMMENT_TOOL_TEXT,
+  PRE_TIGHTEN_TOOL_TEXT,
 ]);
 
 
 interface Persisted {
+  /** The payload version. Only PAYLOAD_VERSION is read, and a payload saved before versioning is read as version 1. */
+  v: typeof PAYLOAD_VERSION;
   markdown: string;
   toolText: string;
   /** Review marks by § address. Missing in state saved before Review.Mark existed. */
@@ -347,7 +428,7 @@ function readComments(value: unknown): ReviewComment[] {
   return comments;
 }
 
-/** Checks a stored payload string. Returns null for anything that is not a well-formed payload. */
+/** Checks a stored payload string. Returns null for anything that is not a payload this version can read. */
 function parsePersisted(raw: string): Persisted | null {
   let parsed: unknown;
   try {
@@ -355,37 +436,77 @@ function parsePersisted(raw: string): Persisted | null {
   } catch {
     return null;
   }
-  if (
-    typeof parsed === "object" &&
-    parsed !== null &&
-    "markdown" in parsed &&
-    "toolText" in parsed &&
-    typeof parsed.markdown === "string" &&
-    typeof parsed.toolText === "string"
-  ) {
-    const reviews = "reviews" in parsed ? readReviews(parsed.reviews) : {};
-    const comments = "comments" in parsed ? readComments(parsed.comments) : [];
-    return { markdown: parsed.markdown, toolText: parsed.toolText, reviews, comments };
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+  // A payload saved before versioning has no v field. Its shape is the same as version 1.
+  const version: unknown = "v" in parsed ? parsed.v : PAYLOAD_VERSION;
+  if (version !== PAYLOAD_VERSION) return null;
+  if (!("markdown" in parsed) || !("toolText" in parsed)) return null;
+  if (typeof parsed.markdown !== "string" || typeof parsed.toolText !== "string") return null;
+  if ("reviews" in parsed && (typeof parsed.reviews !== "object" || parsed.reviews === null || Array.isArray(parsed.reviews))) {
+    return null;
   }
-  return null;
+  if ("comments" in parsed && !Array.isArray(parsed.comments)) return null;
+  const reviews = "reviews" in parsed ? readReviews(parsed.reviews) : {};
+  const comments = "comments" in parsed ? readComments(parsed.comments) : [];
+  return { v: PAYLOAD_VERSION, markdown: parsed.markdown, toolText: parsed.toolText, reviews, comments };
 }
 
-/** The synchronous localStorage copy, read on the first render. */
-function readPersisted(): Persisted | null {
+/** Backup key number n: the base key for the first backup, then base.2, base.3, and so on. */
+function backupKeyAt(base: string, n: number): string {
+  return n === 0 ? base : `${base}.${n + 1}`;
+}
+
+/** The notice text for a backup. A null key means the backup could not be written. */
+function backupNoticeText(key: string | null): string {
+  return key === null
+    ? "Saved workbench data could not be read, and it could not be copied to a backup key. This session will not overwrite it."
+    : `Saved workbench data could not be read. The original is kept under the key ${key}.`;
+}
+
+/** A log entry for the backup notice. It marks the notice as shown, so it appears once per page load. */
+function backupEntry(text: string): LogEntry {
+  backupNoticed = true;
+  return stamp({ title: "Augeron", body: text });
+}
+
+/** Keeps an unreadable localStorage payload under the first free backup key, before the first write can replace it. */
+function backupLocal(raw: string): void {
+  let key: string | null = null;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? parsePersisted(raw) : null;
+    for (let n = 0; n < MAX_BACKUPS && key === null; n += 1) {
+      const candidate = backupKeyAt(STORAGE_BACKUP_KEY, n);
+      const held = window.localStorage.getItem(candidate);
+      if (held === null || held === raw) key = candidate;
+    }
+    if (key !== null) window.localStorage.setItem(key, raw);
+  } catch {
+    key = null;
+  }
+  if (key === null) localWriteAllowed = false;
+  pendingBackupText = backupNoticeText(key);
+}
+
+/** The synchronous localStorage copy, read on the first render. An unreadable copy is backed up first. */
+function readPersisted(): Persisted | null {
+  let raw: string | null;
+  try {
+    raw = window.localStorage.getItem(STORAGE_KEY);
   } catch {
     return null;
   }
+  if (raw === null || raw === "") return null;
+  const saved = parsePersisted(raw);
+  if (saved === null) backupLocal(raw);
+  return saved;
 }
 
 /** The workbench payload as the store writes it. */
 function payloadOf(state: UiState): Persisted {
   return {
+    v: PAYLOAD_VERSION,
     markdown: serializeTree(state.wb.history.present),
-    // A key typed into AI.Config must not be written to storage.
-    toolText: state.toolText.replace(CONFIG_ARG, "AI.Config()"),
+    // A key typed into AI.Config must not be written to storage. Any line that mentions AI.Config is stored redacted.
+    toolText: state.toolText.replace(CONFIG_LINE, "AI.Config()"),
     reviews: state.wb.reviews,
     comments: state.wb.comments,
   };
@@ -394,37 +515,79 @@ function payloadOf(state: UiState): Persisted {
 /**
  * Keeps the localStorage copy in step with the payload. While IndexedDB works, the copy is written under 1 MiB and
  * removed above it, so a reload never restores an older document than IndexedDB holds. When IndexedDB failed,
- * localStorage is the only store, so the copy is written at any size the browser accepts.
+ * localStorage is the only store, so the copy is written at any size the browser accepts. Returns false when the
+ * copy was not written.
  */
-function writeFallback(json: string, idbOk: boolean): void {
+function writeFallback(json: string, idbOk: boolean): boolean {
+  if (!localWriteAllowed) return false;
   try {
     if (!idbOk || new TextEncoder().encode(json).length < LOCAL_FALLBACK_LIMIT) {
       window.localStorage.setItem(STORAGE_KEY, json);
     } else {
       window.localStorage.removeItem(STORAGE_KEY);
     }
+    return true;
   } catch {
-    // Storage can be full or blocked. The session keeps working without this copy.
+    // Storage can be full or blocked. Remove the older copy, so a reload cannot read a payload behind the newest one.
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Nothing more can be done when storage refuses every call.
+    }
+    return false;
   }
 }
 
 /** The last payload string sent to storage. An unchanged payload is not written again. */
 let lastPersisted: string | null = null;
 
-/** Writes the payload to IndexedDB, and to localStorage as a fallback. A failed IndexedDB write is silent. */
-function persist(state: UiState): void {
+/** Logs the storage failure notice once per page load. Called after both stores refused a write. */
+function noteStorageFailure(): void {
+  if (storageFailureNoticed) return;
+  storageFailureNoticed = true;
+  appendLog(stamp({ title: "Storage", body: "", error: STORAGE_FAILURE_NOTICE }));
+}
+
+/**
+ * Writes the payload now. localStorage is written first, synchronously, so a page that unloads before IndexedDB
+ * commits still keeps this payload. IndexedDB follows once the startup read has finished. If IndexedDB then fails,
+ * localStorage takes the payload at any size, and when that also fails the user sees a notice.
+ */
+export function flushPersist(): void {
+  if (persistTimer !== undefined) {
+    clearTimeout(persistTimer);
+    persistTimer = undefined;
+  }
   const json = JSON.stringify(payloadOf(state));
   if (json === lastPersisted) return;
   lastPersisted = json;
-  // Write localStorage after IndexedDB settles, and only if no newer payload was sent meanwhile.
-  idbSet(IDB_KEY, json).then(
-    () => {
-      if (lastPersisted === json) writeFallback(json, true);
-    },
-    () => {
-      if (lastPersisted === json) writeFallback(json, false);
-    },
-  );
+  if (localWriteAllowed) writeFallback(json, true);
+  void idbReady
+    .then(() => (idbWriteAllowed ? idbSet(IDB_KEY, json) : undefined))
+    .then(
+      () => undefined,
+      () => {
+        // A newer payload was sent meanwhile, and its own write will decide what is stored.
+        if (lastPersisted !== json) return;
+        if (!writeFallback(json, false)) noteStorageFailure();
+      },
+    );
+}
+
+/** Starts or restarts the debounce timer. The next flush writes the newest state, however many changes came before it. */
+function schedulePersist(): void {
+  if (persistTimer !== undefined) clearTimeout(persistTimer);
+  persistTimer = setTimeout(flushPersist, PERSIST_DEBOUNCE_MS);
+}
+
+/** Flushes at once when the page is hidden or unloads, so the last edits are not left in the debounce timer. */
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushPersist();
+  });
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => flushPersist());
 }
 
 function veilSeen(): boolean {
@@ -456,14 +619,17 @@ function restoreEntry(): LogEntry {
 
 function initialState(): UiState {
   const saved = readPersisted();
+  localCopyAtStart = saved !== null;
   const tree: DocumentTree = parseDocument(saved?.markdown ?? FIXTURES.rfc.markdown);
   const base = createWorkbenchState(tree);
+  // A backup of an unreadable localStorage payload is announced here, once, with the other startup entries.
+  const notices: LogEntry[] = pendingBackupText === null ? [] : [backupEntry(pendingBackupText)];
   // Review marks and comments come from localStorage, not from the document, so they survive a reload and never touch rawText.
   const wb: WorkbenchState = {
     ...base,
     reviews: saved?.reviews ?? {},
     comments: saved?.comments ?? [],
-    log: saved === null ? base.log : [...base.log, restoreEntry()],
+    log: [...base.log, ...(saved === null ? [] : [restoreEntry()]), ...notices],
   };
   return {
     wb,
@@ -489,9 +655,18 @@ export function getState(): UiState {
 }
 
 function setState(patch: Partial<UiState>): void {
-  state = { ...state, ...patch };
-  persist(state);
+  let next: UiState = { ...state, ...patch };
+  if (next.wb.log.length > LOG_LIMIT) next = { ...next, wb: capLog(next.wb) };
+  state = next;
+  schedulePersist();
   for (const listener of listeners) listener();
+}
+
+/** Keeps the newest LOG_LIMIT - 1 entries after the first one. The first entry is the welcome block, so it stays. */
+function capLog(wb: WorkbenchState): WorkbenchState {
+  const first = wb.log[0];
+  if (first === undefined) return wb;
+  return { ...wb, log: [first, ...wb.log.slice(-(LOG_LIMIT - 1))] };
 }
 
 function subscribe(listener: () => void): () => void {
@@ -499,6 +674,26 @@ function subscribe(listener: () => void): () => void {
   return () => {
     listeners.delete(listener);
   };
+}
+
+/**
+ * Copies an unreadable IndexedDB record under the first free backup key, before any write can replace it. When the copy
+ * fails, IndexedDB writes stay off for this page load, so the record is not lost.
+ */
+async function backupIdbRecord(raw: string): Promise<void> {
+  let key: string | null = null;
+  try {
+    for (let n = 0; n < MAX_BACKUPS && key === null; n += 1) {
+      const candidate = backupKeyAt(IDB_BACKUP_KEY, n);
+      const held = await idbGet(candidate);
+      if (held === null || held === raw) key = candidate;
+    }
+    if (key !== null) await idbSet(key, raw);
+  } catch {
+    key = null;
+  }
+  if (key === null) idbWriteAllowed = false;
+  if (!backupNoticed) appendLog(backupEntry(backupNoticeText(key)));
 }
 
 /**
@@ -516,7 +711,12 @@ async function restoreFromIndexedDb(): Promise<void> {
   }
   if (raw === null) return;
   const saved = parsePersisted(raw);
-  if (saved === null || raw === JSON.stringify(payloadOf(state))) return;
+  if (saved === null) {
+    await backupIdbRecord(raw);
+    return;
+  }
+  // A readable localStorage copy was written in the same flush as IndexedDB, so it is at least as new. It is not replaced.
+  if (localCopyAtStart || raw === JSON.stringify(payloadOf(state))) return;
   const untouched =
     state.wb.history.present === start.wb.history.present &&
     state.wb.reviews === start.wb.reviews &&
@@ -545,7 +745,8 @@ export function useWorkbench<T>(selector: (s: UiState) => T): T {
   return useSyncExternalStore(subscribe, () => selector(state));
 }
 
-void restoreFromIndexedDb();
+// Every IndexedDB write waits for this read, so an early write cannot replace an unreadable record before it is backed up.
+idbReady = restoreFromIndexedDb().catch(() => undefined);
 
 export function coordOfNodeId(tree: DocumentTree, nodeId: string): string | null {
   return flattenNodes(tree).find((node) => node.id === nodeId)?.coordinate ?? null;
@@ -561,8 +762,26 @@ export function appendLog(entry: LogEntry): void {
   setState({ wb: { ...state.wb, log: [...state.wb.log, entry] } });
 }
 
-/** Logs one command-line line that cannot run: the input as the title, and an error that points to /help. */
+/** True when the line is a well-formed AI.Config(key) line. The argument may hold ")", and a "->" makes it a pipeline, so it is refused. */
+export function isAiConfigForm(line: string): boolean {
+  const match = CONFIG_TOKEN.exec(line.trim());
+  return match !== null && !(match[1] ?? "").includes("->");
+}
+
+/** True when the text mentions AI.Config anywhere, so it can carry a key and must take the fixed refusal path. */
+export function mentionsAiConfig(text: string): boolean {
+  return AI_CONFIG_MENTION.test(text);
+}
+
+/**
+ * Logs one command-line line that cannot run: the input as the title, and an error that points to /help.
+ * A line that mentions AI.Config is never echoed, because it may carry a key. It gets the fixed refusal instead.
+ */
 export function rejectLine(line: string, message: string, suggestions: readonly string[]): void {
+  if (mentionsAiConfig(line)) {
+    appendLog({ title: "AI.Config", body: "", error: AI_CONFIG_REFUSAL });
+    return;
+  }
   const closest = suggestions.length > 0 ? ` Closest: ${suggestions.join(", ")}.` : "";
   appendLog({ title: line, body: "", error: `${message}${closest} Type /help for the full list.` });
 }
@@ -617,6 +836,20 @@ function reaudit(history: WorkbenchState["history"]): WorkbenchState["history"] 
   return replacePresent(history, applyFlags(tree, computeAuditFlags(tree)));
 }
 
+/**
+ * True when core already re-audited the tree that this line produced. That is a single command that rebuilds the tree
+ * through rebuildKeepingAudit, run on a tree that carried audit flags. Core applies the same computeAuditFlags that
+ * reaudit applies, and computeAuditFlags reads only the text, so the second audit would give the same flags.
+ * Pipelines are not covered, because a later stage can change which flags the tree carries.
+ */
+function coreReaudits(line: string, tree: DocumentTree): boolean {
+  const stages = splitPipeline(line);
+  const only = stages[0];
+  if (stages.length !== 1 || only === undefined) return false;
+  const command = parseCommand(only);
+  return command !== null && REBUILD_AUDIT_TOKENS.has(`${command.module}.${command.action}`) && hasAuditFlags(tree);
+}
+
 export function setToolText(text: string): void {
   setState({ toolText: text });
 }
@@ -637,36 +870,84 @@ export function closeSplit(): void {
   setState({ splitCoord: null });
 }
 
-export function startSourceEdit(): void {
-  setState({
-    sourceEdit: true,
-    sourceDraft: serializeTree(state.wb.history.present),
-  });
+/** The draft kept for this tab, or null when none is stored. It lives in sessionStorage and never in the payload. */
+export function readStoredSourceDraft(): string | null {
+  try {
+    return window.sessionStorage.getItem(SOURCE_DRAFT_KEY);
+  } catch {
+    return null;
+  }
 }
 
+function writeStoredSourceDraft(text: string): void {
+  try {
+    window.sessionStorage.setItem(SOURCE_DRAFT_KEY, text);
+  } catch {
+    // Blocked storage only means the draft is lost on reload. The draft still lives in memory.
+  }
+}
+
+/** Removes the stored draft. Used after Edit.Done, and when Escape closes an editor with no changes. */
+export function clearStoredSourceDraft(): void {
+  try {
+    window.sessionStorage.removeItem(SOURCE_DRAFT_KEY);
+  } catch {
+    // Nothing is stored when storage is blocked, so there is nothing to remove.
+  }
+}
+
+/**
+ * Opens the source editor. A draft kept in sessionStorage from an earlier edit that differs from the document is
+ * restored, with one log note. Otherwise the editor starts from the document text. A call while the editor is open
+ * does nothing, so it never replaces the draft in progress.
+ */
+export function startSourceEdit(): void {
+  if (state.sourceEdit) {
+    appendLog(stamp({ title: "Edit.Source", body: "Already in the source editor. Edit.Done applies your draft." }));
+    return;
+  }
+  const current = serializeTree(state.wb.history.present);
+  const stored = readStoredSourceDraft();
+  const draft = stored !== null && stored !== current ? stored : current;
+  setState({ sourceEdit: true, sourceDraft: draft });
+  if (draft !== current) appendLog(stamp({ title: "Edit.Source", body: "Restored your unsaved source draft." }));
+}
+
+/** Records the draft as the reader types. While the editor is open, the draft is also kept in sessionStorage. */
 export function setSourceDraft(text: string): void {
+  if (!state.sourceEdit) return;
   setState({ sourceDraft: text });
+  writeStoredSourceDraft(text);
 }
 
 /**
  * Re-parses the edited Markdown through core and records one history snapshot.
- * The selection is cleared because re-parsing reassigns positional node ids.
+ * The selection is cleared because re-parsing reassigns positional node ids. When the text is unchanged, no snapshot is added.
  */
 export function finishSourceEdit(): void {
   if (!state.sourceEdit) return;
-  const next = rebuildDocument(state.wb.history.present, state.sourceDraft);
+  const tree = state.wb.history.present;
+  const next = rebuildDocument(tree, state.sourceDraft);
+  clearStoredSourceDraft();
+  if (serializeTree(next) === serializeTree(tree)) {
+    setState({
+      wb: { ...state.wb, log: [...state.wb.log, stamp({ title: "Edit.Done", body: "Edit.Done: no changes." })] },
+      sourceEdit: false,
+      sourceDraft: "",
+    });
+    return;
+  }
   const committed = commit(state.wb.history, next);
   const wb: WorkbenchState = {
     ...state.wb,
-    history: state.auditActive || hasAuditFlags(state.wb.history.present) ? reaudit(committed) : committed,
+    history: state.auditActive || hasAuditFlags(tree) ? reaudit(committed) : committed,
     selectedNodeIds: [],
     selectedText: "",
   };
-  const entry: LogEntry = {
+  const entry = stamp({
     title: "Edit.Done",
     body: `Re-parsed ${flattenNodes(next).length} node(s).`,
-  };
-  loggedAt.set(entry, Date.now());
+  });
   setState({
     wb: { ...wb, log: [...wb.log, entry] },
     sourceEdit: false,
@@ -675,8 +956,34 @@ export function finishSourceEdit(): void {
   });
 }
 
+/**
+ * Closes the source editor without applying the draft. A draft that differs from the document is kept in sessionStorage,
+ * so Edit.Source restores it, and one note says so. An unchanged draft is simply dropped.
+ */
 export function cancelSourceEdit(): void {
+  if (!state.sourceEdit) return;
+  const dirty = state.sourceDraft !== serializeTree(state.wb.history.present);
+  if (dirty) writeStoredSourceDraft(state.sourceDraft);
+  else clearStoredSourceDraft();
   setState({ sourceEdit: false, sourceDraft: "" });
+  if (dirty) {
+    appendLog(stamp({ title: "Edit.Source", body: "Source edit closed. Your draft is kept for this tab. Edit.Source restores it." }));
+  }
+}
+
+/** True when a line would change the document or replace the draft. Doc.Load and Doc.Open count too. Edit.Done does not. */
+function sourceEditBlocks(line: string): boolean {
+  return splitPipeline(line).some((stage) => {
+    const command = parseCommand(stage);
+    if (!command) return false;
+    const token = `${command.module}.${command.action}`;
+    return token === "Doc.Load" || token === "Doc.Open" || BUILTIN_REGISTRY.get(token)?.mutatesTree === true;
+  });
+}
+
+/** Logs the refusal for a line the source editor blocks. The line runs nothing, and the draft and document stay as they are. */
+function refuseDuringSourceEdit(title: string): void {
+  appendLog(stamp({ title, body: "", error: SOURCE_EDIT_REFUSAL }));
 }
 
 /** Lowers the Threshold Veil over the workbench. */
@@ -695,7 +1002,13 @@ export function closeVeil(): void {
 }
 
 function setAudioCommand(on: boolean): void {
-  setAudioEnabled(on);
+  const available = setAudioEnabled(on);
+  if (on && !available) {
+    // No AudioContext could be created here. Sound is not on, so the store does not say it is.
+    setState({ audioOn: false });
+    appendLog(stamp({ title: "Audio.On", body: "", error: "Audio is not available in this browser." }));
+    return;
+  }
   setState({ audioOn: on });
   appendLog(
     stamp({
@@ -758,9 +1071,17 @@ function loadFixture(arg: string): void {
     appendLog({ title, body: "", error: `Doc.Load expects rfc, brief, or prd. Got "${arg}".` });
     return;
   }
+  if (state.sourceEdit) {
+    refuseDuringSourceEdit(title);
+    return;
+  }
   const fixture = FIXTURES[arg];
   const tree = parseDocument(fixture.markdown);
   const wb = state.wb;
+  if (serializeTree(tree) === serializeTree(wb.history.present)) {
+    appendLog(stamp({ title, body: `${fixture.title} is already loaded. Nothing changed.` }));
+    return;
+  }
   const entry = stamp({
     title,
     body: `${fixture.title}. ${flattenNodes(tree).length} node(s) loaded. System.Undo restores the previous document.`,
@@ -804,14 +1125,27 @@ async function readOpenableFile(file: File): Promise<{ ok: true; markdown: strin
  */
 export async function openMarkdownFile(file: File): Promise<void> {
   const title = "Doc.Open";
+  if (state.sourceEdit) {
+    refuseDuringSourceEdit(title);
+    return;
+  }
   const read = await readOpenableFile(file);
   if (!read.ok) {
     appendLog(stamp({ title, body: "", error: read.error }));
     return;
   }
+  // The editor may have opened while the file was read, so the check runs again before anything changes.
+  if (state.sourceEdit) {
+    refuseDuringSourceEdit(title);
+    return;
+  }
   const { markdown } = read;
   const tree = parseDocument(markdown);
   const wb = state.wb;
+  if (serializeTree(tree) === serializeTree(wb.history.present)) {
+    appendLog(stamp({ title, body: `${file.name} is already the loaded document. Nothing changed.` }));
+    return;
+  }
   const entry = stamp({
     title,
     body: `${file.name}. ${flattenNodes(tree).length} node(s) loaded. System.Undo restores the previous document.`,
@@ -877,6 +1211,36 @@ function configureAi(arg: string): void {
   appendLog(stamp({ title: "AI.Config", body }));
 }
 
+/**
+ * Replaces each pad line that equals `submitted` (both trimmed) with AI.Config(), so a typed key no longer sits in the textarea.
+ * A pad that holds no such line is left alone.
+ */
+function scrubPadLine(submitted: string): void {
+  const target = submitted.trim();
+  const lines = state.toolText.split("\n");
+  if (!lines.some((line) => line.trim() === target)) return;
+  setState({ toolText: lines.map((line) => (line.trim() === target ? "AI.Config()" : line)).join("\n") });
+}
+
+/**
+ * Runs a line that starts with AI.Config. Nothing from the line reaches runLine, the log title, or the error text.
+ * A well-formed line sets or clears the key. Any other line gets AI_CONFIG_REFUSAL. Either way the pad line is scrubbed.
+ */
+function handleAiConfigLine(line: string): void {
+  const trimmed = line.trim();
+  if (isAiConfigForm(trimmed)) {
+    const arg = (CONFIG_TOKEN.exec(trimmed)?.[1] ?? "").trim();
+    try {
+      configureAi(arg);
+    } catch {
+      appendLog({ title: "AI.Config", body: "", error: "AI.Config could not save the key for this session." });
+    }
+  } else {
+    appendLog({ title: "AI.Config", body: "", error: AI_CONFIG_REFUSAL });
+  }
+  scrubPadLine(trimmed);
+}
+
 function formatBytes(bytes: number): string {
   return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
 }
@@ -897,18 +1261,40 @@ function saveMarkdown(markdown: string, filename: string): number {
   return new TextEncoder().encode(markdown).length;
 }
 
+/** Counts the flag rows under the Audit Summary heading of an audited export. Each row starts with a § address. */
+function auditFlagRows(markdown: string): number {
+  const at = markdown.lastIndexOf("## Audit Summary");
+  if (at < 0) return 0;
+  return markdown
+    .slice(at)
+    .split("\n")
+    .filter((line) => line.startsWith("| §")).length;
+}
+
 /**
- * Downloads the audited Markdown and returns a short receipt for System.Log. Core's System.Export
- * puts the whole document into the log body; the web log shows this receipt in its place.
+ * The audited Markdown that core's System.Export wrote into the log body, or null when that section is not there.
+ * The section starts the body, or follows a blank line when earlier stages of the pipeline came before it.
  */
-function downloadAuditedSpec(tree: DocumentTree): { markdown: string; receipt: string } {
-  const exported = buildAuditedExport(tree);
-  const bytes = saveMarkdown(exported.markdown, EXPORT_FILENAME);
+function exportSectionMarkdown(body: string, token: string): string | null {
+  const marker = `### ${token}\n`;
+  const at = body.indexOf(marker);
+  if (at < 0) return null;
+  if (at > 0 && !body.slice(0, at).endsWith("\n\n")) return null;
+  return body.slice(at + marker.length);
+}
+
+/**
+ * Downloads the audited Markdown and returns it with a short receipt for System.Log. The text core already wrote into
+ * the log body is reused when given. Otherwise the export is built here, once.
+ */
+function downloadAuditedSpec(tree: DocumentTree, reused: string | null): { markdown: string; receipt: string } {
+  const markdown = reused ?? buildAuditedExport(tree).markdown;
+  const bytes = saveMarkdown(markdown, EXPORT_FILENAME);
   return {
-    markdown: exported.markdown,
+    markdown,
     receipt: [
       `Downloaded ${EXPORT_FILENAME}`,
-      `${exported.nodeCount} nodes · ${exported.flagCount} flag rows · ${formatBytes(bytes)}`,
+      `${flattenNodes(tree).length} nodes · ${auditFlagRows(markdown)} flag rows · ${formatBytes(bytes)}`,
     ].join("\n"),
   };
 }
@@ -966,12 +1352,38 @@ async function runNliCommand(): Promise<void> {
   appendLog(stamp({ title: "AI.Nli", body: renderNliReport(pairs, result.scores) }));
 }
 
-/** Adds the advisory review after a Spec.Audit run. The deterministic flags are already in the log. */
-async function appendAiReview(markdown: string, report: string): Promise<void> {
+/**
+ * Starts AI.Nli outside the command queue, so a slow model run does not hold back System.Undo or other commands.
+ * A second request while one run is in flight gets a log note and does not start another run.
+ */
+function runNliInBackground(): void {
+  if (nliRunning) {
+    appendLog(stamp({ title: "AI.Nli", body: "", error: "AI.Nli is already running. Wait for the current run." }));
+    return;
+  }
+  nliRunning = true;
+  void runNliCommand()
+    .catch((error: unknown) => {
+      appendLog(stamp({ title: "AI.Nli", body: "", error: error instanceof Error ? error.message : "AI.Nli failed." }));
+    })
+    .finally(() => {
+      nliRunning = false;
+    });
+}
+
+/**
+ * Adds the advisory review after a Spec.Audit run. The deterministic flags are already in the log. The review is
+ * dropped when the document text or the undo depth changed while the model was answering, because the review
+ * would then describe a document the reader no longer has.
+ */
+async function appendAiReview(markdown: string, report: string, pastLength: number): Promise<void> {
   const result = await reviewAudit(markdown, report);
+  const now = state.wb.history;
+  if (now.past.length !== pastLength || serializeTree(now.present) !== markdown) return;
+  const note = result.sent === null ? "" : `${result.sent}\n`;
   const body = result.ok
-    ? `Advisory only. The flags above are unchanged.\n\n${result.text}`
-    : result.reason;
+    ? `${note}Advisory only. The flags above are unchanged.\n\n${result.text}`
+    : `${note}${result.reason}`;
   appendLog(stamp({ title: "AI.Review", body }));
 }
 
@@ -988,7 +1400,21 @@ function appendHistoryBlock(pad: string, commands: readonly string[]): string {
  * sourceCoord is the coordinate that was clicked, and commandId is the DOM id of the token.
  */
 export function dispatchLine(line: string, options: { commandId?: string; sourceCoord?: string } = {}): Promise<void> {
+  // AI.Config lines are intercepted first. They never reach the registry, the reject path, or the log title.
+  if (AI_CONFIG_START.test(line)) return enqueue("AI.Config", () => handleAiConfigLine(line));
   const trimmed = line.trim();
+  if (mentionsAiConfig(trimmed)) {
+    // A pipeline that mentions AI.Config may carry a key, so it gets the fixed refusal and the pad line is scrubbed.
+    return enqueue("AI.Config", () => {
+      appendLog({ title: "AI.Config", body: "", error: AI_CONFIG_REFUSAL });
+      scrubPadLine(trimmed);
+    });
+  }
+  // While the source editor is open, a line that changes the document is refused here and again when it runs.
+  if (state.sourceEdit && sourceEditBlocks(trimmed)) {
+    refuseDuringSourceEdit(trimmed);
+    return Promise.resolve();
+  }
   if (UI_ONLY_ACTIONS.has(trimmed)) {
     if (trimmed === "Edit.Source") startSourceEdit();
     if (trimmed === "Edit.Done") finishSourceEdit();
@@ -1010,13 +1436,11 @@ export function dispatchLine(line: string, options: { commandId?: string; source
     openFilePicker((file) => void enqueue("Doc.Compare", () => compareMarkdownFile(file)));
     return Promise.resolve();
   }
-  if (trimmed.includes("AI.Config") && trimmed.includes("->")) {
-    // The key sits in the argument, so the line is refused without echoing it. The regex redaction only matches the
-    // parenthesised form, so it cannot be the guard here.
-    appendLog({ title: "AI.Config", body: "", error: "AI.Config cannot run in a pipeline. Put it on its own line." });
+  if (trimmed === "AI.Nli") {
+    // Not queued, so a slow model run does not hold back other commands. Returns at once; the run logs its own result.
+    runNliInBackground();
     return Promise.resolve();
   }
-  if (trimmed === "AI.Nli") return enqueue("AI.Nli", () => runNliCommand());
   if (trimmed === "Audio.On" || trimmed === "Audio.Off") {
     const on = trimmed === "Audio.On";
     return enqueue(trimmed, () => setAudioCommand(on));
@@ -1031,54 +1455,60 @@ export function dispatchLine(line: string, options: { commandId?: string; source
     const arg = (theme[1] ?? "").trim();
     return enqueue(trimmed, () => setThemeCommand(arg));
   }
-  const config = CONFIG_TOKEN.exec(trimmed);
-  if (config) {
-    const arg = (config[1] ?? "").trim();
-    // The title is fixed and the error is fixed, so neither can carry the key.
-    return enqueue("AI.Config", () => {
-      try {
-        configureAi(arg);
-      } catch {
-        appendLog({ title: "AI.Config", body: "", error: "AI.Config could not save the key for this session." });
-      }
-    });
-  }
   return enqueue(trimmed, async () => {
+    // A command can be queued before the editor opens, so the draft check runs again here, when the command runs.
+    if (state.sourceEdit && sourceEditBlocks(trimmed)) {
+      refuseDuringSourceEdit(trimmed);
+      return;
+    }
     const before = state.wb;
+    const stages = splitPipeline(trimmed);
     let next = await runLine(before, trimmed, BUILTIN_REGISTRY, { padText: state.toolText });
     const entry = next.log.at(-1);
     if (entry) loggedAt.set(entry, Date.now());
-    const auditRan = splitPipeline(trimmed).includes("Spec.Audit");
-    // A later stage can fail after Spec.Audit already applied its flags, so look for its section.
-    const auditApplied = entry !== undefined && entry.body.includes("### Spec.Audit\n");
+    const auditRan = stages.includes("Spec.Audit");
+    // Core rolls a failed pipeline back, so Spec.Audit's flags are only kept when the whole line succeeded.
+    const auditApplied = entry !== undefined && !entry.error && entry.body.includes("### Spec.Audit\n");
     const auditActive = state.auditActive || auditApplied || hasAuditFlags(before.history.present);
     const textChanged =
       next.history.present !== before.history.present &&
       serializeTree(next.history.present) !== serializeTree(before.history.present);
-    if (auditActive && textChanged) {
+    // Core already re-audits a single rebuilt command when the tree carried flags, so the web pass is skipped for it.
+    const webReaudited = auditActive && textChanged && !coreReaudits(trimmed, before.history.present);
+    if (webReaudited) {
       next = { ...next, history: reaudit(next.history) };
     }
     next = revalidateSelection(before.history.present, next);
-    if (auditRan && entry && !entry.error && isLlmConfigured()) {
-      void appendAiReview(serializeTree(next.history.present), entry.body);
-    }
-    const stages = splitPipeline(trimmed);
+    // The review is started after the commit below. It carries the document text and undo depth it was built from.
+    const review =
+      auditRan && entry && !entry.error && isLlmConfigured()
+        ? { markdown: serializeTree(next.history.present), report: entry.body, pastLength: next.history.past.length }
+        : null;
     const exportAt = stages.findIndex((stage) => stage === "System.Export" || stage === "Review.Export");
     const exportToken = stages[exportAt];
     if (exportAt >= 0 && exportToken !== undefined && entry) {
       // Export the state as it was at the export stage, not after later stages. Core is pure
       // and deterministic, so re-running the stages up to the export reproduces that state exactly.
-      const upTo =
-        exportAt === stages.length - 1
-          ? next
-          : await runLine(before, stages.slice(0, exportAt + 1).join(" -> "), BUILTIN_REGISTRY, { padText: state.toolText });
+      const last = exportAt === stages.length - 1;
+      const upTo = last
+        ? next
+        : await runLine(before, stages.slice(0, exportAt + 1).join(" -> "), BUILTIN_REGISTRY, { padText: state.toolText });
       const exportEntry = upTo.log.at(-1);
       if (exportEntry && !exportEntry.error) {
+        // When System.Export is the last stage, core has already written the audited Markdown into the log body. That text
+        // is reused, so it is built once. A web reaudit after the export changes the tree, so the body is not reused then.
+        const reused =
+          last && exportToken === "System.Export" && !webReaudited ? exportSectionMarkdown(entry.body, exportToken) : null;
         const { markdown, receipt } =
-          exportToken === "Review.Export" ? downloadReviewSummary(upTo) : downloadAuditedSpec(upTo.history.present);
+          exportToken === "Review.Export"
+            ? downloadReviewSummary(upTo)
+            : downloadAuditedSpec(upTo.history.present, reused);
         const full = `### ${exportToken}\n${markdown}`;
         if (entry.body.includes(full)) {
-          const compact = stamp({ ...entry, body: entry.body.replace(full, `### ${exportToken}\n${receipt}`) });
+          const compact = stamp({
+            ...entry,
+            body: entry.body.replace(full, () => `### ${exportToken}\n${receipt}`),
+          });
           next = { ...next, log: [...next.log.slice(0, -1), compact] };
         }
       }
@@ -1106,6 +1536,7 @@ export function dispatchLine(line: string, options: { commandId?: string; source
       highlight: affected.length > 0 ? new Set(affected) : state.highlight,
       auditNonce: auditRan && entry && !entry.error ? nonce : state.auditNonce,
     });
+    if (review) void appendAiReview(review.markdown, review.report, review.pastLength);
     if (affected.length > 0) {
       clearTimeout(highlightTimer);
       highlightTimer = setTimeout(() => setState({ highlight: EMPTY_HIGHLIGHT }), HIGHLIGHT_MS);

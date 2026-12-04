@@ -209,10 +209,11 @@ export function pipelineError(line: string, registry: CommandRegistry): string |
 
 /** What running a pipeline produced, before it is written to the log. */
 export interface PipelineResult {
+  /** The state after every stage, or the unchanged input state when a stage failed. */
   readonly state: WorkbenchState;
   /** One "### title" section per stage that ran, in order. */
   readonly sections: readonly string[];
-  /** Union of the coordinates each successful stage reported, first-seen order, without duplicates. */
+  /** Union of the coordinates each successful stage reported, first-seen order, without duplicates. Empty on error. */
   readonly affectedCoordinates: readonly string[];
   /** The first stage error. Later stages do not run after it. */
   readonly error?: string;
@@ -222,6 +223,8 @@ export interface PipelineResult {
  * Runs the stages of a pipeline line left to right, with the first error stopping the chain.
  * Every stage is validated before any stage runs. This is the single place that runs Oberon stages, so the
  * web store and the MCP server both call it. The result has no log entry; runLine adds that.
+ * A pipeline is all or nothing: when a stage fails, the earlier stages are rolled back, so the returned state
+ * is the input state. No mutation, snapshot, command history entry, view change, or clip from them survives.
  */
 export async function runPipeline(
   state: WorkbenchState,
@@ -257,7 +260,7 @@ export async function runPipeline(
   }
   return error === undefined
     ? { state: current, sections, affectedCoordinates: affected }
-    : { state: current, sections, affectedCoordinates: affected, error };
+    : { state, sections, affectedCoordinates: [], error };
 }
 
 /**
