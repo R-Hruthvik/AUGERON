@@ -4,6 +4,9 @@
   "private": true,
   "description": "Augeron: an NLS View-Spec and Oberon text-as-command workbench for reviewing AI-generated specs.",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "workspaces": [
     "packages/core",
     "packages/cli",
@@ -15,6 +18,7 @@
     "build": "npm --workspace=packages/core run build && npm --workspace=packages/cli run build && npm --workspace=packages/web run build && npm --workspace=packages/mcp-server run build && npm --workspace=packages/vscode run build",
     "dev": "npm --workspace=packages/core run build && npm --workspace=packages/web run dev",
     "start:mcp": "npm --workspace=packages/mcp-server run start",
+    "pretest": "npm --workspace=packages/core run build",
     "test": "npm run test --workspaces --if-present",
     "test:pbt": "npm --workspace=packages/core run test:pbt"
   }

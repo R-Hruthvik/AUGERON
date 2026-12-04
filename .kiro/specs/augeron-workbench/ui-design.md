@@ -208,6 +208,5 @@ Checked in the code, not in a test run:
 
 ## 7. Known Gaps
 
-- `packages/web` has no test script, so no automated UI tests run in CI.
+- `packages/web/tests` runs in CI through `npm test`. It covers the store, slash commands, persistence, and the Oberon renderer. No test renders the layout or checks it in a browser.
 - No automated test checks colour contrast.
-- `tokens.css` cites `docs/frontend/brief.md` and `docs/frontend/report.md`. Those files are in the gitignored `docs/` folder and are not in the repository.

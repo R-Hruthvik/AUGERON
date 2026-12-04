@@ -60,15 +60,16 @@ Example: `View.Spec(u)` gives `module = "View"`, `action = "Spec"`, `arg = "u"`.
 - Example: `Spec.Audit -> Cite.Verify -> View.Spec(u)`.
 - Split the line on `->`. Trim each stage. Validate every stage against the registry before running any of them.
 - Run stages left to right. Each stage gets the `CommandContext` returned by the previous stage.
-- If a stage returns `error`, stop. Do not run later stages. Log the failed stage and its error.
+- If a stage returns `error`, stop. Do not run later stages. Roll back the earlier stages, so the line changes nothing. Log the failed stage and its error. The log entry keeps the sections of the stages that ran, marked as rolled back.
 - Each stage's output appends to one combined `System.Log` entry.
 
 ### 2.3 Click behavior (web)
 
 - Middle-click (`e.button === 1`): run the command. Call `preventDefault()` on `mousedown` so the browser does not start auto-scroll.
 - Ctrl or Cmd with click (`e.ctrlKey || e.metaKey`): run the command.
-- Target: the current selection, or the focused `§` node if nothing is selected.
-- Selection is captured on `mouseup` and `selectionchange` in the Document Track, so clicking into `System.Tool` or `System.Log` does not clear it.
+- Target: the current selection. With no selection, the command acts on the whole document. A `§` coordinate is not a command target. A click on it opens the split pane.
+- A plain click runs a command only on the surfaces listed in `product.md` section 1a. Anywhere else it shows a hint.
+- Selection is captured on `mouseup` and on `keyup` (Shift+arrow text selection) in the Document Track, so clicking into `System.Tool` or `System.Log` does not clear it. A plain click on a paragraph selects it. A click on the only selected paragraph clears the selection.
 
 ### 2.4 Round-trip requirement (INV-4)
 
@@ -79,6 +80,6 @@ Example: `View.Spec(u)` gives `module = "View"`, `action = "Spec"`, `arg = "u"`.
 ## 3. Mutation and history
 
 - A command's catalog entry states whether it mutates the tree.
-- Mutating commands (`Spec.Tighten`, `Doc.InjectFlaw`, `System.Undo`, `System.Redo`) must push an immutable snapshot before the change (REQ-5.3).
+- Mutating commands (`Spec.Tighten`, `Outline.Promote`, `Outline.Demote`, `Outline.Move`, `Doc.InjectFlaw`, `System.Undo`, `System.Redo`, and the browser-only `Doc.Load`, `Doc.Open`, and `Edit.Done`) must push an immutable snapshot before the change (REQ-5.3).
 - `System.Undo` after any mutation restores the tree exactly (INV-3).
-- Non-mutating commands (`View.Spec`, `Spec.Audit`, `Cite.Verify`, `Outline.ExtractTasks`, `System.ClearLog`, `System.Export`) never change `rawText`.
+- Non-mutating commands (`View.Spec`, `View.Level`, `View.Brief`, `Spec.Audit`, `Spec.Ledger`, `Cite.Verify`, `Outline.ExtractTasks`, `Find.Look`, `Link.Back`, `Help.Show`, `System.ClearLog`, `System.Export`) never change `rawText`.

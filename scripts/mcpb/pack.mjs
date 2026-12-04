@@ -15,6 +15,7 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -98,11 +99,45 @@ const version = serverPkg.version;
 const manifest = readJson(join(serverDir, "mcpb", "manifest.json"));
 const serverJson = readJson(join(repoRoot, "server.json"));
 
-if (manifest.version !== version) fail(`manifest.json version ${manifest.version} != package version ${version}`);
-if (serverJson.version !== version) fail(`server.json version ${serverJson.version} != package version ${version}`);
+// Every versioned manifest ships with the MCP server release, so each one must carry the package version.
+const versioned = [
+  ["packages/mcp-server/mcpb/manifest.json", manifest.version],
+  ["server.json (version)", serverJson.version],
+  ["server.json (packages[0].version)", serverJson.packages?.[0]?.version],
+  ["power-augeron/plugin.json", readJson(join(repoRoot, "power-augeron", "plugin.json")).version],
+  ["crew-augeron/app.json", readJson(join(repoRoot, "crew-augeron", "app.json")).version],
+  ["packages/vscode/package.json", readJson(join(repoRoot, "packages", "vscode", "package.json")).version],
+];
+const drift = versioned.filter(([, found]) => found !== version);
+if (drift.length > 0) {
+  fail(
+    `packages/mcp-server/package.json has version ${version}, but ${drift
+      .map(([file, found]) => `${file} has ${JSON.stringify(found)}`)
+      .join("; ")}`,
+  );
+}
 
-for (const path of [join(serverDir, "dist", "index.js"), join(coreDir, "dist", "index.js")]) {
-  if (!existsSync(path)) fail(`${path} is missing. Run npm run build first.`);
+/** The most recently modified file under dir, or null when dir holds no file. */
+function newestFileIn(dir) {
+  let newest = null;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    const candidate = entry.isDirectory() ? newestFileIn(path) : { path, mtimeMs: statSync(path).mtimeMs };
+    if (candidate !== null && (newest === null || candidate.mtimeMs > newest.mtimeMs)) newest = candidate;
+  }
+  return newest;
+}
+
+// A build older than its sources would ship code that no longer matches src. Stop and ask for a fresh build.
+for (const [dist, src] of [
+  [join(serverDir, "dist", "index.js"), join(serverDir, "src")],
+  [join(coreDir, "dist", "index.js"), join(coreDir, "src")],
+]) {
+  if (!existsSync(dist)) fail(`${dist} is missing. Run npm run build first.`);
+  const newer = newestFileIn(src);
+  if (newer !== null && newer.mtimeMs > statSync(dist).mtimeMs) {
+    fail(`${dist} is older than ${newer.path}. Run npm run build first.`);
+  }
 }
 
 // External runtime dependencies only. Workspace packages (@augeron/*) are copied from the repo instead.

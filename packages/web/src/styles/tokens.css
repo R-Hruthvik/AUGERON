@@ -1,5 +1,5 @@
 /*
- * Design tokens for Augeron, "drafting sheet and redline" (docs/frontend/brief.md, section 3).
+ * Design tokens for Augeron, "drafting sheet and redline".
  * Light is the default theme. `View.Theme(dark)` and `View.Theme(halloween)` set data-theme on <html>.
  * Every other stylesheet reads these names. Raw values live in this file only.
  */
@@ -36,7 +36,7 @@
 
 /*
  * Halloween: the same drafting sheet at night. Aubergine and ink surfaces, bone-white text, moonlit ink for
- * commands and pumpkin for redline. Contrast (WCAG AA, 4.5:1 for text): docs/frontend/report.md, section 9.
+ * commands and pumpkin for redline. The contrast target for text is WCAG AA, 4.5:1.
  */
 :root[data-theme="halloween"] {
   --sheet: #14101d; /* night sheet: deep aubergine ink */

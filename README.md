@@ -10,28 +10,39 @@ It borrows two interaction ideas from computing history:
 Every core command runs offline with deterministic analyzers. An optional OpenAI-compatible key, entered with `AI.Config(key)`, adds an advisory review after `Spec.Audit`. The review never changes the flags.
 An optional in-browser NLI pass, `AI.Nli`, is opt-in: the first run downloads the `Xenova/nli-deberta-v3-xsmall` model from Hugging Face, then it runs locally in the browser and is advisory only.
 
+- **Live demo:** TBD. Add the deployed URL here before submission.
+- **Demo video:** TBD. Add the public link (under 3 minutes) here before submission.
+
 ## Quickstart
+
+Augeron needs Node.js 22.12.0 or later (see `.nvmrc`). On a fresh clone, this is the full sequence:
+
+```bash
+npm ci && npm run build && npm test
+```
+
+Other commands:
 
 ```bash
 npm ci
-npm run dev        # builds core, then starts the workbench at http://127.0.0.1:5173
-npm test           # core unit and property tests, then mcp-server tool tests
-npm run test:pbt   # the fast-check property suite in core (INV-1 to INV-5, plus two more)
 npm run build      # core, cli, web, mcp-server, and the VS Code extension bundle, in that order
+npm test           # builds core first (pretest), then runs every workspace's tests
+npm run test:pbt   # the 8 fast-check properties in core (INV-1 to INV-5, plus View.Brief and Spec.Ledger)
+npm run dev        # builds core, then starts the workbench at http://127.0.0.1:5173. It fails if that port is busy.
 npm run start:mcp  # stdio MCP server (run npm run build first)
 ```
 
 Use `npm ci` on a clone. It installs the exact versions in the tracked `package-lock.json`. Run `npm install` only after you add or change a dependency in a `package.json`.
 
-`npm test` runs the `test` script of each workspace that has one: `packages/core` (vitest unit tests and fast-check property tests), `packages/cli` (vitest tests for `augeron check`), `packages/mcp-server` (vitest tests for the MCP tool logic), and `packages/vscode` (vitest tests for the diagnostic mapping, with no VS Code runtime). `packages/web` has no test script. The repository declares no `engines` field. CI runs on Node.js 22.
+`npm test` runs `pretest` first, which builds `packages/core` so the other workspaces can resolve `@augeron/core`. Then it runs the `test` script of each workspace: `packages/core` (vitest unit tests and fast-check property tests), `packages/cli` (vitest tests for `check` and `diff`), `packages/mcp-server` (vitest tests for the MCP tool logic), `packages/vscode` (vitest tests for the diagnostic mapping, with no VS Code runtime), and `packages/web` (tests for the store, slash commands, persistence, and the Oberon renderer). Node.js 22 is the CI version.
 
-At commit `e269780`, `npm test` runs 626 core tests in 45 files, 77 cli tests in 4 files, 107 mcp-server tests in 4 files, and 26 vscode tests in 2 files. `npm --workspace=packages/core run test:pbt` runs the 8 tests in the property suite. The fonts, IBM Plex Mono and IBM Plex Serif, are bundled from the `@fontsource` npm packages, so the app does not request fonts from Google.
+Current test counts: 722 core tests in 53 files, 115 cli tests in 5 files, 108 mcp-server tests in 4 files, 26 vscode tests in 2 files, and 65 web tests in 7 files. `npm --workspace=packages/core run test:pbt` runs the 8 tests in the property suite. The counts change as tests are added, so `npm test` prints the current totals. The fonts, IBM Plex Mono and IBM Plex Serif, are bundled from the `@fontsource` npm packages, so the app does not request fonts from Google.
 
 ## View codes
 
-A `§` coordinate comes from position, not from numbers typed in heading text. The first top-level heading is `§1`, and its child headings count from 1 under it. So in `# Title`, then `## 1. Intro`, then `## 2. Performance`, Title is `§1`, Intro is `§1.1`, and Performance is `§1.2`. Body paragraphs add a letter, so the first paragraph under Performance is `§1.2a`. `augeron check` prints these coordinates.
+A `§` coordinate comes from position, not from numbers typed in heading text. The first top-level heading is `§1`, and its child headings count from 1 under it. So in `# Title`, then `## 1. Intro`, then `## 2. Performance`, Title is `§1`, Intro is `§1.1`, and Performance is `§1.2`. Body paragraphs add a letter, so the first paragraph under Performance is `§1.2a`. `node packages/cli/dist/index.js check` prints these coordinates.
 
-Press a key with the Document Track focused. The keys are off while you type in System.Tool.
+Press a view key anywhere outside a text field. The keys do nothing while you type in System.Tool or the command line. `/` moves the cursor to the command line, and Escape clears the selection.
 
 | Key | View | Shows |
 | --- | --- | --- |
@@ -53,7 +64,7 @@ Level clipping is a projection. It does not change the tree, `rawText`, or the c
 
 ## Oberon command catalog
 
-Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look like `Spec.Audit -> Outline.ExtractTasks`. The whole line is validated before any stage runs. The first error stops the chain.
+Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look like `Spec.Audit -> Outline.ExtractTasks`. The whole line is validated before any stage runs. The first error stops the chain, and the stages that already ran are rolled back, so a failed line changes nothing.
 
 | Token | Mutates text | What it does |
 | --- | --- | --- |
@@ -61,7 +72,7 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 | `View.Level(n)` | No | Clips the view to heading depth `n`. See [Level clipping](#level-clipping-viewleveln). |
 | `View.Brief(n)` | No | Excerpt view. Keeps up to `n` whole sentences per section (default 2), picked by RFC 2119 keyword, then numbers and definitions, then words shared with the heading. Each sentence shows its `§` address. A footer gives the word counts. Any View-Spec or `View.Level` turns it off. |
 | `View.Theme(light\|dark\|halloween)` | No | Web only. Switches the theme. `light` is the default. The choice is saved in the browser. |
-| `Spec.Audit` | No | Flags contradictions (including `All` against `No` on the same subject, modal, and verb, and numeric value conflicts: two sentences with the same subject, modal, and verb that give different values for the same bound, such as `at most 3 times` against `at most 5 times`, after unit normalisation; sentences that differ in a condition phrase such as `under peak load` or `at p99` are not compared; listed up to 500 per document, then one notice), broken `§` references, unverified claims (a number or comparative in prose with no citation; a number inside a requirement sentence, such as "SHALL answer within 100 ms", is a target and is not flagged), vague terms in requirement sentences, and requirement smells. The smells are placeholders (TBD), open-ended clauses (etc.), `and/or`, compound SHALL or MUST (two keywords, or one keyword over three comma-separated actions such as `SHALL validate, persist, and emit`), absolutes (`always`, `never`, `every time`, `at all times`, `100%`), escape clauses (`where applicable`, `as necessary`, `if practicable`, `except where`), and duplicate requirements (INCOSE R30, listed up to 500 per document, then one notice). Also a modal sentence that opens with `It`, `They`, `This`, `That`, `These`, or `Those` followed by a modal (INCOSE R24), a bound such as `at most 5000` with no unit after it (INCOSE R40), and an all-caps acronym in a modal sentence that no visible text defines (INCOSE R37, listed up to 500 per document, then one notice). A definition is `Full Name (ACR)`, `ACR (Full Name)`, or `ACR:` in a heading or table row. Common acronyms such as API and HTTPS are exempt. A modal sentence with SHALL, MUST, SHALL NOT, or MUST NOT, followed by `be` and a past participle, is flagged as passive voice with no actor (INCOSE R2). Lowercase `shall` and `must` stay flagged too, because they pass the same MODAL_KEYWORD gate as every other smell check. The flag is not raised when a `by` phrase after the participle names an actor. The phrases `by default`, `by design`, `by convention`, `by contract`, `by policy`, and `by hand` name no actor, so the sentence is still flagged. This is a heuristic with lower precision (Femmer et al. 2017), because some passive requirements are valid. To hide the flags on one paragraph, put `<!-- augeron-disable-next REQUIREMENT_SMELL -->` above it. That hides every requirement smell on the paragraph, not only the R2 flag. Spec.Tighten does not change these sentences. When the document quotes BCP 14, RFC 2119, or RFC 8174, mixed-case keywords such as `Must` or `MUST not` are flagged too. Only requirement sentences with a modal keyword count for vague terms and the smell checks, except for placeholders and the BCP 14 check. A vague term in ordinary prose, such as "simple abstractions", gets no flag. With a selection, it flags only the selected nodes, and a selected heading covers its subtree. Contradictions still name partners outside the selection. The checks are deterministic text rules, so on real specs they can produce false positives. Treat each flag as a prompt to look. HTML comments, code, headings, URLs, and Markdown table rows are not read as prose, so a requirement written in a table cell gets no smell, vague-term, claim, or contradiction check. The contradiction check reads at most 1,000 sentences per paragraph and compares at most 200,000 sentence pairs per subject, in document order, and it adds no notice when it stops early. The log also gives a quality score out of 100 for the requirement nodes and flagged nodes in scope: each starts at 100 and loses 40 per CONTRADICTION, 25 per BROKEN_REF, 15 per REQUIREMENT_SMELL, 15 per AMBIGUOUS_TERM, and 10 per UNVERIFIED_CLAIM, and the document score is their rounded mean. |
+| `Spec.Audit` | No | Flags contradictions, broken `§` references, unverified claims, vague terms, and requirement smells, then gives the document a quality score. With a selection, it checks only the selected nodes. The rules and the score are in [Audit rules and scoring](#audit-rules-and-scoring). |
 | `Spec.Ledger(n)` | No | Lists every sentence with an RFC 2119 keyword: address, modal, condition or exception clause, and whether `View.Brief(n)` keeps it (default `n` is 2). Also checks that every row is in the brief or marked omitted. |
 | `Review.Mark(§x)` | No | Web only. Marks one `§` paragraph reviewed. The mark is kept in the browser, outside the text, and stops counting when that paragraph changes. |
 | `Review.Clear(§x)` | No | Web only. Removes the review mark from one `§` paragraph. The text is unchanged. |
@@ -78,7 +89,7 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 | `Doc.InjectFlaw` | Yes | Demo helper. Appends a latency conflict and a broken reference. |
 | `Doc.Load(rfc\|brief\|prd)` | Yes | Web only. Loads a showcase fixture. Undoable. |
 | `Doc.Open` | Yes | Web only. Opens a `.md`, `.markdown` or `.txt` file up to 200 KB from your computer. Dropping a file on the document does the same. Undoable. |
-| `Doc.Compare` | No | Web only. Asks for an earlier version of the spec, in a `.md`, `.markdown` or `.txt` file up to 200 KB, and logs how it differs from the current document: new and resolved flags, added, removed and changed paragraphs, and the score before and after. The document and its history do not change. Same as `augeron diff`. |
+| `Doc.Compare` | No | Web only. Asks for an earlier version of the spec, in a `.md`, `.markdown` or `.txt` file up to 200 KB, and logs how it differs from the current document: new and resolved flags, added, removed and changed paragraphs, and the score before and after. The document and its history do not change. The same comparison as `node packages/cli/dist/index.js diff`. |
 | `System.Undo` / `System.Redo` | Yes | Steps through the history stack. |
 | `System.ClearLog` | No | Clears the log and keeps the welcome block. |
 | `System.Export` | No | Logs the audited Markdown. The web app downloads `augeron-audited-spec.md` and logs a receipt. |
@@ -95,13 +106,55 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 | `Edit.Source` | No | Web only. Opens the Markdown source for editing. The tree does not change until Done. |
 | `Edit.Done` | Yes | Web only. Re-parses the edited Markdown and replaces the document tree. |
 
+### Audit rules and scoring
+
+`Spec.Audit` runs the checks below. They are deterministic text rules, so on real specs they can produce false positives. Treat each flag as a prompt to read the text again.
+
+- **Contradictions.** Flags `All` against `No` on the same subject, modal, and verb. Flags numeric conflicts too: two sentences with the same subject, modal, and verb that give different values for the same bound, such as `at most 3 times` against `at most 5 times`, after unit normalisation. Sentences that differ in a condition phrase, such as `under peak load` or `at p99`, are not compared. Lists up to 500 per document, then one notice.
+- **Broken references.** A `§` reference that names no node.
+- **Unverified claims.** A number or comparative in prose with no citation. A number inside a requirement sentence, such as "SHALL answer within 100 ms", is a target and is not flagged.
+- **Vague terms and smells.** These read only requirement sentences, which are sentences with a modal keyword. Placeholders and the BCP 14 check are the exceptions. A vague term in ordinary prose, such as "simple abstractions", gets no flag.
+- **Requirement smells.**
+  - Placeholders (TBD).
+  - Open-ended clauses (etc.).
+  - `and/or`.
+  - Compound SHALL or MUST: two keywords, or one keyword over three comma-separated actions such as `SHALL validate, persist, and emit`.
+  - Absolutes: `always`, `never`, `every time`, `at all times`, `100%`.
+  - Escape clauses: `where applicable`, `as necessary`, `if practicable`, `except where`.
+  - Duplicate requirements (INCOSE R30). Lists up to 500 per document, then one notice.
+  - A modal sentence that opens with `It`, `They`, `This`, `That`, `These`, or `Those` (INCOSE R24).
+  - A bound such as `at most 5000` with no unit after it (INCOSE R40).
+  - An all-caps acronym in a modal sentence that no visible text defines (INCOSE R37). A definition is `Full Name (ACR)`, `ACR (Full Name)`, or `ACR:` in a heading or table row. Common acronyms such as API and HTTPS are exempt. Lists up to 500 per document, then one notice.
+  - Passive voice with no actor (INCOSE R2): SHALL, SHALL NOT, MUST, or MUST NOT, then `be` and a past participle. Lowercase `shall` and `must` are flagged too. A `by` phrase that names an actor clears the flag. `by default`, `by design`, `by convention`, `by contract`, `by policy`, and `by hand` name no actor, so the sentence is still flagged. This is a heuristic with lower precision (Femmer et al. 2017), because some passive requirements are valid. `Spec.Tighten` does not change these sentences.
+  - Mixed-case keywords such as `Must` or `MUST not` when the document quotes BCP 14, RFC 2119, or RFC 8174.
+- **Hiding a smell.** `<!-- augeron-disable-next REQUIREMENT_SMELL -->` above a paragraph hides every requirement smell on it, not only the R2 flag.
+- **Scope.** With a selection, flags only the selected nodes. A selected heading covers its subtree. Contradictions still name partners outside the selection.
+- **Not read as prose.** HTML comments, code, headings, URLs, and Markdown table rows. A requirement written in a table cell gets no smell, vague-term, claim, or contradiction check.
+- **Limits.** The contradiction check reads at most 1,000 sentences per paragraph and compares at most 200,000 sentence pairs per subject, in document order. It adds no notice when it stops early.
+- **Quality score.** For each requirement node and flagged node in scope, the score starts at 100 and loses 40 per CONTRADICTION, 25 per BROKEN_REF, 15 per REQUIREMENT_SMELL, 15 per AMBIGUOUS_TERM, and 10 per UNVERIFIED_CLAIM. The document score is the rounded mean of those node scores.
+
 Undo history lives in memory only. A reload keeps the saved document but starts the history fresh, and System.Log says so once per page load.
 
 ## Using commands
 
 - **Middle-click** or **Ctrl/Cmd-click** a token to run it. The target is the current selection. With no selection, every command acts on the full document. `Spec.Audit`, `Cite.Verify`, `Spec.Tighten`, and `Outline.ExtractTasks` narrow to the selection when one exists.
 - **Ctrl/Cmd+Enter** in System.Tool runs the command line at the cursor. A line with `->` runs as one pipeline, and a bad stage stops the whole line before anything runs. A line with several tokens runs the token under the cursor, or the nearest token before it.
-- A plain click on a token in System.Tool or System.Log shows a hint. It does not run the command. The exceptions are `Edit.Source`, `Edit.Done` and `Doc.Open` in the document header, which run on a plain click.
+- **Plain clicks.** A plain click on a token shows a hint and does not run it, except on these surfaces: the status line's view and theme chips, `System.Undo`, `System.Redo`, and `System.Veil`; the document header's `Doc.Open`, `Edit.Source`, and `Edit.Done`; the empty-state links in the document; the review marks on paragraphs; the entry page's `Doc.Load` buttons; the `Spec.Audit` hint in an empty System.Log; and, on a touch screen, a tap in System.Tool. Ctrl/Cmd-click on a redline callout runs `Link.Back` on its paragraph.
+- **Keys.** Outside a text field, `a`, `h`, `f`, `u`, and `r` run `View.Spec` with that code. `/` focuses the command line. Escape clears the selection.
+- **Command line.** Press `/` to focus it, then type a slash command or a `Module.Action` token and press Enter. A name that does not exist gets suggestions. The slash commands are:
+
+| Slash command | Runs |
+| --- | --- |
+| `/audit` | `Spec.Audit` |
+| `/brief [n]` | `View.Brief(n)`, default 2 sentences |
+| `/view a\|h\|f\|u\|r` | `View.Spec(code)` |
+| `/find text` | `Find.Look(text)` |
+| `/backlinks §x` | `Link.Back(§x)` |
+| `/ledger` | `Spec.Ledger` |
+| `/tighten` | `Spec.Tighten` |
+| `/undo` and `/redo` | `System.Undo` and `System.Redo` |
+| `/help [Module.Action]` | `Help.Show` |
+
 - Click a `§` coordinate to open that node in the split pane.
 - The workbench opens behind an entry page, shown once per browser session. Press Enter or Escape, or click its button, to close it. `System.Veil` brings it back.
 
@@ -159,7 +212,7 @@ The server needs `npm run build` to have created `packages/mcp-server/dist/index
 
 Download `augeron-mcp-<version>.mcpb` from the [Releases page](https://github.com/R-Hruthvik/kiroween/releases). Open it in a client that supports MCPB, such as Claude Desktop. The bundle runs the same five tools with its own Node.js entry point, so you need Node.js 20 or later and no clone of this repo. Check the file's SHA-256 against the value in the release notes.
 
-The server is also listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.R-Hruthvik/augeron`. Releases are cut by pushing a `v*` tag. The `.github/workflows/release-mcp.yml` workflow builds the bundle, attaches it to a GitHub Release, and publishes `server.json` to the registry.
+The server is also listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.R-Hruthvik/augeron`. Releases are cut by pushing a `v*` tag. The `.github/workflows/release-mcp.yml` workflow builds the bundle, checks that every versioned manifest matches the package version, validates `server.json` against the registry, and only then creates the GitHub Release. It then publishes `server.json` to the registry.
 
 ### Two passes: Augeron and Analyze Requirements
 
@@ -261,12 +314,12 @@ To run the deterministic check from a Task Runner spec, put `node /absolute/path
 
 ## CLI
 
-`augeron check` runs the same deterministic audit as the workbench over Markdown files, and prints the findings. It makes no network calls and needs no API key. Build first with `npm run build`, then run `node packages/cli/dist/index.js`, or `npx augeron` from the repo root after `npm ci`.
+`node packages/cli/dist/index.js check` runs the same deterministic audit as the workbench over Markdown files, and prints the findings. It makes no network calls and needs no API key. Run `npm ci` and `npm run build` first. The examples below run from the repo root.
 
 ```bash
-augeron check docs/                              # every .md and .markdown file under docs/
-augeron check --format sarif --output augeron.sarif docs/spec.md
-augeron check --fail-on BROKEN_REF,CONTRADICTION specs/
+node packages/cli/dist/index.js check docs/                              # every .md and .markdown file under docs/
+node packages/cli/dist/index.js check --format sarif --output augeron.sarif docs/spec.md
+node packages/cli/dist/index.js check --fail-on BROKEN_REF,CONTRADICTION specs/
 ```
 
 - `--format text|json|sarif` picks the report format. The default is `text`.
@@ -275,7 +328,7 @@ augeron check --fail-on BROKEN_REF,CONTRADICTION specs/
 - `-q`, `--quiet` prints nothing in text format when there are no findings.
 - `--config <file>` reads rule settings from a JSON file. Without it, `.augeron.json` in the working directory is used when it exists. See [Configuration](#configuration).
 
-A directory is searched recursively for `*.md` and `*.markdown` files. `node_modules` and directories whose names start with `.` are skipped. Each file must be UTF-8 and at most 204,800 bytes.
+A directory is searched recursively for `*.md` and `*.markdown` files. `node_modules` and directories whose names start with `.` are skipped. A directory with no such file is a usage error, so a wrong path in a script fails and does not pass. Each file must be UTF-8 and at most 204,800 bytes.
 
 Text format prints one line per finding, `path:line:col  TYPE  coordinate  message`, sorted by file, line, column, and type. Then it prints one `path  score S/100` line for each file that has findings, and a summary such as `5 findings in 1 file`. The file count is the files that have at least one finding. Each file's score uses the same weights as the Spec.Audit score (CONTRADICTION 40, BROKEN_REF 25, REQUIREMENT_SMELL 15, AMBIGUOUS_TERM 15, UNVERIFIED_CLAIM 10): each requirement or flagged node starts at 100 and loses those points per flag, and the file score is the rounded mean of those nodes, or 100 when there are none.
 
@@ -287,13 +340,13 @@ SARIF format prints a SARIF 2.1.0 log with one run. `CONTRADICTION` and `BROKEN_
 | --- | --- |
 | `0` | No failing findings. |
 | `1` | At least one finding has a type named by `--fail-on`. |
-| `2` | Usage error, an invalid config file, or a file that cannot be read, is not UTF-8, or is over 204,800 bytes. |
+| `2` | Usage error, an invalid config file, a directory with no Markdown files, or a file that cannot be read, is not UTF-8, or is over 204,800 bytes. |
 
 A file that fails with exit code 2 does not stop the run, so the other files are still checked and reported. Exit code 2 takes priority over exit code 1.
 
 ### Configuration
 
-`augeron check` reads rule settings from a JSON file named by `--config`, or from `.augeron.json` in the working directory. Without either, every rule runs with its default settings and the output does not change. The VS Code extension reads the same keys from `.augeron.json` at the root of each workspace folder.
+`node packages/cli/dist/index.js check` reads rule settings from a JSON file named by `--config`, or from `.augeron.json` in the working directory. Without either, every rule runs with its default settings and the output does not change. The VS Code extension reads the same keys from `.augeron.json` at the root of each workspace folder.
 
 ```json
 {
@@ -332,11 +385,11 @@ Disabled findings are left out of the report, the file score, and the `--fail-on
 
 ### Comparing two versions
 
-`augeron diff <before.md> <after.md>` compares an earlier and a later version of one spec. It reads both files with the same rules as `check`. Each run prints a summary line, `N new flags, M resolved, A added, R removed, C changed paragraphs. Score B -> A.`, then a section for each non-empty list: new flags, resolved flags, and changed paragraphs.
+`node packages/cli/dist/index.js diff <before.md> <after.md>` compares an earlier and a later version of one spec. It reads both files with the same rules as `check`. Each run prints a summary line, `N new flags, M resolved, A added, R removed, C changed paragraphs. Score B -> A.`, then a section for each non-empty list: new flags, resolved flags, and changed paragraphs.
 
 ```bash
-augeron diff docs/spec-v1.md docs/spec-v2.md
-augeron diff --format json docs/spec-v1.md docs/spec-v2.md > diff.json
+node packages/cli/dist/index.js diff docs/spec-v1.md docs/spec-v2.md
+node packages/cli/dist/index.js diff --format json docs/spec-v1.md docs/spec-v2.md > diff.json
 ```
 
 Paragraphs are matched by their text first, so inserting a paragraph does not mark every later paragraph as changed. The rest are matched by coordinate and role. A flag is the same flag in both versions when its type and message match. The message quotes the text it flags, so rewording a flagged phrase counts as one new flag and one resolved flag.
@@ -395,7 +448,7 @@ The first `npx` run downloads `@vscode/vsce` from npm. The `.vsix` is gitignored
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push and pull request. It uses Node.js 22 and runs `npm ci`, `npm run build`, `npm run typecheck --workspaces --if-present`, and `npm test`. The build runs first because the web and mcp-server typechecks resolve `@augeron/core` from its `dist` output.
+`.github/workflows/ci.yml` runs on every push and pull request. It uses Node.js 22 and runs `npm ci`, `node scripts/crew/sync-skills.mjs --check`, `npm run build`, `npm run typecheck --workspaces --if-present`, and `npm test`. The build runs first because the web and mcp-server typechecks resolve `@augeron/core` from its `dist` output.
 
 ## Built with Kiro
 
@@ -415,4 +468,4 @@ MIT. See [LICENSE](./LICENSE).
 
 ## Hackathon context
 
-Built for Kiroween 2026 (Kiro × Devpost). Category: Resurrection. Research notes are in `docs/`, which is listed in `.gitignore` and not tracked in git.
+Built for Kiroween 2026 (Kiro × Devpost). Category: Resurrection.

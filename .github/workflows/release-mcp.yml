@@ -59,6 +59,9 @@ jobs:
             exit 1
           fi
 
+      - name: Check Crew App skills are in sync
+        run: node scripts/crew/sync-skills.mjs --check
+
       - name: Pack MCPB bundle
         run: node scripts/mcpb/pack.mjs
 
@@ -72,18 +75,6 @@ jobs:
           echo "BUNDLE=$bundle" >> "$GITHUB_ENV"
           echo "BUNDLE_SHA256=$sha" >> "$GITHUB_ENV"
           echo "bundle $bundle sha256 $sha"
-
-      - name: Create GitHub Release with the bundle
-        if: ${{ !inputs.dry_run && github.ref_type == 'tag' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh release create "$GITHUB_REF_NAME" "$BUNDLE" \
-            --repo "$GITHUB_REPOSITORY" \
-            --verify-tag \
-            --title "Augeron ${GITHUB_REF_NAME}" \
-            --notes "MCPB bundle for the Augeron MCP server. SHA-256: ${BUNDLE_SHA256}"
 
       - name: Set version and package in server.json
         run: |
@@ -118,8 +109,21 @@ jobs:
           tar xzf "$archive" mcp-publisher
           rm -f "$archive" "$archive.sigstore.json"
 
+      # Validate before the release exists. An invalid registry payload then fails the run with no public release left behind.
       - name: Validate server.json
         run: ./mcp-publisher validate server.json
+
+      - name: Create GitHub Release with the bundle
+        if: ${{ !inputs.dry_run && github.ref_type == 'tag' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" "$BUNDLE" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "Augeron ${GITHUB_REF_NAME}" \
+            --notes "MCPB bundle for the Augeron MCP server. SHA-256: ${BUNDLE_SHA256}"
 
       - name: Authenticate to MCP Registry
         if: ${{ !inputs.dry_run && github.ref_type == 'tag' }}

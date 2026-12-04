@@ -13,7 +13,7 @@ import {
 } from "../src/index.js";
 import type { DocNode, DocumentTree } from "../src/types.js";
 
-// Tests for mutants M1, M2, and M13 in docs/audit/answers-core.md (K6 mutation table).
+// Tests for mutants M1, M2, and M13 in the K6 mutation table (the audit notes are not in this repository).
 
 function coordinatesOf(tree: DocumentTree, code: "a" | "h" | "f" | "u" | "r"): string[] {
   return flattenProjected(projectTree(tree, code)).map((item) => item.node.coordinate);

@@ -18,8 +18,7 @@ coverage/
 .idea/
 *.log
 
-# NOTE: .kiro/ is intentionally NOT ignored. specs/, steering/, hooks/, and
-# settings/mcp.json must be committed for Kiro Depth judging.
+# .kiro/ is tracked and must never be ignored. Its specs, steering, hooks, and settings/mcp.json are part of the repo.
 
 # VS Code extension packages
 *.vsix

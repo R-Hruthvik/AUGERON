@@ -6,11 +6,11 @@ Source: the phase plan below. The original BUILD_PLAN.md is not in the repositor
 
 | Item | State | Evidence |
 | --- | --- | --- |
-| Working kiro-cli MCP server | Done | `.kiro/settings/mcp.json` committed in `a3d96cd` (2026-11-19). kiro-cli 3.5.0 lists the server, and a live `augeron_verify_audit` call returned correct JSON (`docs/audit/02-skeptic.md`, row 11). The Kiro IDE is not verified. |
+| Working kiro-cli MCP server | Done | `.kiro/settings/mcp.json` committed in `a3d96cd` (2026-11-19). kiro-cli 3.5.0 lists the server, and a live `augeron_verify_audit` call returned correct JSON (headless run on 2026-12-02, recorded in `KIRO_USAGE.md`). The Kiro IDE is not verified. |
 | `verify-invariants` hook | Fired | 21 completed `verify-core-invariants` runs in the main Kiro session transcript, from 2026-11-18T17:40Z to 2026-11-19T08:22Z. The transcript is in `~/.kiro/sessions/`, outside the repo. Other local sessions have more runs, and they are not deduplicated. The runs came from agent edits. Manual saves in the IDE are not recorded. |
 | Deployed URL | Not done | No deployment exists yet. |
 | Demo video | Not done | Not recorded. |
-| Kiro usage write-up | Not done | Not written. |
+| Kiro usage write-up | Done | `KIRO_USAGE.md` at the repo root maps each Kiro feature to its files and records the evidence. |
 
 ## Phase 1: Foundation and Kiro Infrastructure (Nov 18 to 19)
 
@@ -70,8 +70,10 @@ Source: the phase plan below. The original BUILD_PLAN.md is not in the repositor
 - [x] `System.Export` downloads `augeron-audited-spec.md` (anchors and Audit Summary table) and logs a receipt. Checked in headless Chrome.
 - [x] README: overview, quickstart, view codes, Oberon command catalog, MCP options, CI, and "Built with Kiro" section.
 - [x] Clean `git clone` check in a fresh directory: install, build, `npm test`, and `test:pbt` all exit 0 (`70a7335`).
-- [ ] Typography polish and keyboard shortcut cheatsheet in `System.Tool`.
-- [ ] Record the demo video under 3 minutes. Write the Kiro usage write-up. Add README screenshots.
+- [ ] Typography polish and keyboard shortcut cheatsheet in `System.Tool`. The cheatsheet is not built. The pad header shows one hint line, and `Help.Show` lists the commands.
+- [ ] Record the demo video under 3 minutes.
+- [x] Write the Kiro usage write-up (`KIRO_USAGE.md`).
+- [ ] Add README screenshots. The README has none yet.
 - [ ] Final submission check: public repo, MIT badge, `/.kiro` at root, live URL, demo video link, Kiro usage write-up. Submit before Dec 4, 2:00 PM PT.
 
 ## Risk Mitigations
