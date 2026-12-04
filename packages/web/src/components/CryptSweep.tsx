@@ -43,6 +43,20 @@ export function CryptSweep({ auditNonce, flawNonce }: Props): JSX.Element | null
     setFlawRun(0);
   }, [theme]);
 
+  // Turning reduced motion on hides both elements with display: none. That stops the animation without an animationend
+  // event, so the run number would stay above 0, and turning reduced motion off would replay the stale run. A change to
+  // the query drops any run in progress. The seen nonces stay as they are, so nothing replays.
+  useEffect(() => {
+    const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!query) return;
+    const onChange = (): void => {
+      setSweepRun(0);
+      setFlawRun(0);
+    };
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
   if (theme !== "halloween") return null;
   return (
     <>
