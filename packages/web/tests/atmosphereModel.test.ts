@@ -122,16 +122,37 @@ describe("a margin change moves embers without reseeding them", () => {
 
   it("keeps every ember inside its own margin after a change, at every sampled time", () => {
     const embers = createEmbers(EMBER_COUNT, ATMOSPHERE_SEED, WIDE_BANDS);
+    const narrowed = { left: 0, right: 0 };
+    const withRightClosed = { left: 0, right: 0 };
 
     for (const ember of embers) {
-      const band = NARROW_RIGHT_BANDS.find((candidate) => candidate.side === ember.side);
-      if (!band) continue;
       for (const time of SAMPLE_TIMES) {
+        // Narrowed right margin: both margins are still open, so each ember must stay inside its own band.
+        const band = bandOf(NARROW_RIGHT_BANDS, ember.side);
         const x = emberX(ember, NARROW_RIGHT_BANDS, time);
+        expect(x, `ember on the ${ember.side} margin has no x`).not.toBeNull();
         expect(x).toBeGreaterThanOrEqual(band.start);
         expect(x).toBeLessThanOrEqual(band.end);
+        narrowed[ember.side] += 1;
+
+        // Right margin closed: a right ember must be hidden, and a left ember must stay inside the open left band.
+        const closedX = emberX(ember, LEFT_ONLY_BANDS, time);
+        if (ember.side === "right") {
+          expect(closedX).toBeNull();
+        } else {
+          const leftBand = bandOf(LEFT_ONLY_BANDS, "left");
+          expect(closedX).toBeGreaterThanOrEqual(leftBand.start);
+          expect(closedX).toBeLessThanOrEqual(leftBand.end);
+        }
+        withRightClosed[ember.side] += 1;
       }
     }
+
+    // Both sides must be exercised in both branches, so neither check is vacuous.
+    expect(narrowed.left).toBeGreaterThan(0);
+    expect(narrowed.right).toBeGreaterThan(0);
+    expect(withRightClosed.left).toBeGreaterThan(0);
+    expect(withRightClosed.right).toBeGreaterThan(0);
   });
 });
 
