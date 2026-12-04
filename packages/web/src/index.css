@@ -1327,7 +1327,13 @@ svg {
 }
 .editable-note-wrap {
   display: flex;
+  width: max-content;
+  min-width: 100%;
+}
+.editable-note-wrap .field-notes {
+  width: auto;
   min-width: 0;
+  flex: 1 0 auto;
 }
 .note-line-numbers {
   display: flex;
@@ -2376,11 +2382,7 @@ svg {
   }
 }
 
-/* Augeron additions. Only the source editor and the bounded pad are new; both use UMBRA's own variables. */
-.editable-note-wrap--bounded {
-  max-height: 200px;
-  overflow-y: auto;
-}
+/* Augeron additions. The source editor is new and uses UMBRA's own variables. */
 .source-editor {
   display: flex;
   flex-direction: column;
@@ -2498,6 +2500,8 @@ svg {
 .command-column .field-notes { font-size: 14px; line-height: 24px; }
 .command-column .pad-section-label { font-size: 12px; }
 .command-column .pad-row-line, .command-column .line-number { font-size: 11px; }
+/* The gutter shares the pad's 24px line height so line N sits beside text line N. */
+.command-column .note-line-numbers > span, .command-column .line-number { line-height: 24px; }
 .command-column .desk-pane-heading h2 { font-size: 11px; }
 .command-column .event-message > p { font-size: 13px; line-height: 1.55; }
 .command-column .event-entry > time { font-size: 11px; }

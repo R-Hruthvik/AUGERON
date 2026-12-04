@@ -140,7 +140,11 @@ export function CommandDesk({
   const searchRef = useRef<HTMLDivElement>(null);
   const [commandError, setCommandError] = useState('');
   const [errorNames, setErrorNames] = useState<readonly string[]>([]);
-  const noteLineCount = Math.max(5, toolText.split('\n').length);
+  const noteLines = toolText.split('\n');
+  const noteLineCount = Math.max(5, noteLines.length);
+  // The pad never wraps (the gutter needs one row per line), so it is as wide as its
+  // longest line and the outer .pad-scroll scrolls sideways instead of clipping it.
+  const noteCols = Math.max(20, ...noteLines.map((line) => line.length));
   const lineLabel = (offset: number) => String(noteLineCount + offset).padStart(2, '0');
   const typed = query.trim();
   const suggestions = typed ? suggestCommands(typed) : STARTERS;
@@ -380,7 +384,7 @@ export function CommandDesk({
           </span>
         </div>
         <div className="pad-scroll">
-          <div className="editable-note-wrap editable-note-wrap--bounded">
+          <div className="editable-note-wrap">
             <div className="note-line-numbers" aria-hidden="true">
               {Array.from({ length: noteLineCount }, (_, index) => (
                 <span key={index}>{String(index + 1).padStart(2, '0')}</span>
@@ -392,6 +396,7 @@ export function CommandDesk({
               className="field-notes"
               value={toolText}
               rows={noteLineCount}
+              cols={noteCols}
               onChange={(event) => {
                 onToolText(event.target.value);
                 setSaved(false);
