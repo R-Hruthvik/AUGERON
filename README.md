@@ -554,6 +554,10 @@ npm run start:mcp  # stdio MCP server (run npm run build first)
 
 </details>
 
+## Third-party assets and models
+
+The three self-hosted fonts (Cormorant Garamond, DM Sans, IBM Plex Mono) are licensed under the SIL Open Font License 1.1. The runtime libraries are MIT, Apache-2.0, or ISC. The optional NLI model (`Xenova/nli-deberta-v3-xsmall`) downloads from Hugging Face at run time and is not stored in this repository. Its license needs verifying on the model card. The origin of the raven artwork and brand images is to be confirmed by the owner. The full list, with license sources and copyright holders, is in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
+
 ## License
 
 MIT. See [LICENSE](./LICENSE).

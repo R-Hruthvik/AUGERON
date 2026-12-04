@@ -1,6 +1,6 @@
 # Augeron Web UI Design Specification (`packages/web`)
 
-This file describes the consolidated drafting-sheet UI on `master` (from `7ab8210`). The code is the source of truth. Where this file and the code disagree, fix this file.
+This file describes the web UI on `master`. The code is the source of truth. Where this file and the code disagree, fix this file. Sections 1.2, 1.3, 1.4, and 3 were checked against `packages/web/src`. Section 7 lists what was not checked.
 
 ## 1. Visual System
 
@@ -13,47 +13,51 @@ This file describes the consolidated drafting-sheet UI on `master` (from `7ab821
 
 ### 1.2 Themes
 
-Three themes are set by a `data-theme` attribute on `<html>`:
+The theme is set by a `data-theme` attribute on `<html>`. `packages/web/src/theme.ts` owns the list, `THEMES = ["light", "dark", "halloween"]`.
 
-| Theme | Use |
+| Theme | Palette in `index.css` |
 | --- | --- |
-| `light` (default) | Drafting film. |
-| `dark` | Night sheet. Same roles as light. |
-| `halloween` | The drafting sheet at night, in aubergine and bone-white. |
+| `halloween` (default) | Moonlit palette: the `.umbra-app` rule. The root also gets `data-mood="halloween"`, which turns on the Halloween styling. |
+| `dark` | Same moonlit palette as `halloween`. `App.tsx` writes `data-theme="dark"` for both. |
+| `light` | Daylight palette: the `.umbra-app[data-theme='light']` override. |
 
-- Switch with `View.Theme(light)`, `View.Theme(dark)`, or `View.Theme(halloween)`. The theme chips in the status line run the same command. Any other name logs an error and changes nothing.
-- The choice is saved in `localStorage` under `augeron.theme`. `index.html` applies it before first paint. A missing or invalid saved value falls back to `light`.
-- Themes are chosen by command only. There is no toggle and no settings panel.
+- Switch with `View.Theme(light)`, `View.Theme(dark)`, or `View.Theme(halloween)`. The theme toggle in `App.tsx` dispatches these same commands.
+- The choice is saved in `localStorage` under `augeron.theme`. `index.html` applies it before first paint. A missing or invalid saved value falls back to `halloween`.
+- Theme changes run a command. There is no settings panel.
 
 ### 1.3 Colour Tokens
 
-Tokens are defined in `packages/web/src/styles/tokens.css`. Every stylesheet reads these names, and raw values live only in that file.
+The tokens are CSS custom properties set on the `.umbra-app` root in `packages/web/src/index.css`: the moonlit set at line 75, and the daylight override at line 102. There is no `packages/web/src/styles/tokens.css`. That file was removed in `05cbdd5`.
 
-| Token | `light` | `dark` | `halloween` | Role |
-| --- | --- | --- | --- | --- |
-| `--sheet` | `#eef1f3` | `#111820` | `#14101d` | Page background |
-| `--paper` | `#f8fafb` | `#17202a` | `#1e1729` | Document sheet and command line surface |
-| `--graphite` | `#1e262e` | `#dce3ea` | `#efe6d4` | Body text |
-| `--lead` | `#5b6772` | `#8d99a5` | `#b2a7c2` | Secondary text and § addresses |
-| `--grid` | `#d3dae0` | `#26313c` | `#3e3352` | Hairlines |
-| `--mark` | `#d3dae0` | `#26313c` | `#8a7da0` | Registration marks (non-text) |
-| `--ink` | `#1f3fbf` | `#7c97ff` | `#a9bdf5` | Commands, links, focus ring |
-| `--redline` | `#c8321e` | `#ff7a62` | `#ff9b4a` | Flags, broken references, errors |
-| `--shade` | `#1e262e` | `#000000` | `#000000` | Shadow tone |
+| Token | Moonlit (`halloween`, `dark`) | Daylight (`light`) |
+| --- | --- | --- |
+| `--bg` | `#07080d` | `#e9e3d6` |
+| `--paper` | `#0b0d12` | `#f1ebdf` |
+| `--desk` | `#0c0e14` | `#e9e3d8` |
+| `--ink` | `#ebe6dc` | `#2b2520` |
+| `--prose` | `#ded9cf` | `#3d362f` |
+| `--muted` | `#b0afb9` | `#5f564d` |
+| `--faint` | `#9b9aa6` | `#6c6257` |
+| `--line` | `#c2bfce13` | `#5142321b` |
+| `--line-strong` | `#c2bfce24` | `#51423233` |
+| `--ember` | `#e3a57f` | `#8f4a28` |
+| `--ember-bright` | `#f3bb96` | `#7a3816` |
+| `--teal` | `#9cbfb6` | `#3f675d` |
+| `--serif` | `'Cormorant Garamond', Georgia, serif` | same |
+| `--mono` | `'IBM Plex Mono', monospace` | same |
 
-Shadows are dark in every theme. The dark themes use a black shade because a light shadow reads as glow on a dark sheet.
-
-Text colour pairs were checked by hand from these hex values. The lowest computed pair, light `--redline` on `--sheet`, is 4.71:1, above the WCAG AA text minimum of 4.5:1. No automated test checks contrast.
+No contrast check runs on these values (section 7).
 
 ### 1.4 Typography
 
-- **Serif (IBM Plex Serif):** document text, headings, and UI labels. Weights 400 and 600, with italics.
-- **Mono (IBM Plex Mono):** addresses, commands, logs, and the command line. Weights 400 and 500. Flag labels use 500.
-- Both families are bundled from the `@fontsource` npm packages and loaded in `packages/web/src/main.tsx`. The app makes no request to Google Fonts.
-- Type scale: a perfect fourth (1.333) from a 16px base, in rem units. Document body is 18px.
-- Line height: 1.67 for body text, 1.4 for UI text, and 1.15 for tight display text. Document measure is 68 characters.
+- **Body:** `DM Sans`, set on `:root` in `index.css`.
+- **Serif:** `Cormorant Garamond`, through `--serif`.
+- **Mono:** `IBM Plex Mono`, through `--mono`.
+- `packages/web/src/fonts.css` declares the `@font-face` rules, and `index.css` imports it. `packages/web/package.json` lists `@fontsource/ibm-plex-mono` and `@fontsource/ibm-plex-serif`.
 
 ## 2. Layout
+
+Not re-checked against the current layout. See section 7.
 
 The layout is one full-viewport column (`100dvh`): the status line on top, then two tracks.
 
@@ -78,33 +82,39 @@ The layout is one full-viewport column (`100dvh`): the status line on top, then 
 
 ## 3. Components
 
-| File | Purpose |
+The files below are the tracked files in `packages/web/src`, with the names each one exports. The earlier version of this table listed components that are not in the tree. Those are `TrackLayout.tsx`, `StatusLine.tsx`, `ViewChip.tsx`, `NlsDocumentPane.tsx`, `BriefView.tsx`, `HiddenFooter.tsx`, `CoordinateSplitPane.tsx`, `MarkdownBlock.tsx`, `RedlineCallout.tsx`, `OberonTextRenderer.tsx`, `CommandToken.tsx`, `CommandLine.tsx`, `SystemToolPane.tsx`, `SystemLogPane.tsx`, `LogEntry.tsx`, `ThresholdVeil.tsx`, `ObsidianTooltip.tsx`, and `usePaneNudge.ts`. `OberonTextRenderer.tsx` and `CommandToken.tsx` were deleted in `05cbdd5`.
+
+| File | Exports |
 | --- | --- |
-| `App.tsx` | Shell. Single-key shortcuts, inert handling, and the entry page. |
-| `TrackLayout.tsx` | The two-track grid. |
-| `StatusLine.tsx` | Status line: view chips, focus, scope, themes, history. |
-| `ViewChip.tsx` | A status-line chip that runs its command. |
-| `NlsDocumentPane.tsx` | The document sheet: nodes, folds, flags, selection. |
-| `BriefView.tsx` | Layout for `View.Brief`. |
-| `HiddenFooter.tsx` | States what the current view hides. |
-| `CoordinateSplitPane.tsx` | The pane pinned to one § address. |
-| `MarkdownBlock.tsx` | Renders paragraph Markdown. |
-| `RedlineCallout.tsx` | A flag label with its reason and a leader line. |
-| `OberonTextRenderer.tsx` | Finds live command tokens and § references in text. |
-| `CommandToken.tsx` | One live command button. |
-| `CommandLine.tsx` | The command input, with slash-command expansion. |
-| `SystemToolPane.tsx` | System.Tool, the command pad. |
-| `SystemLogPane.tsx` | System.Log, the output stream. |
-| `LogEntry.tsx` | One log entry, expandable. |
-| `ThresholdVeil.tsx` | The entry page. |
-| `ObsidianTooltip.tsx` | The shared tooltip for `data-tip` elements. |
-| `motion.ts` | Reduced-motion check. |
-| `usePaneNudge.ts` | The short hint shown in a pane for 2.6 seconds. |
-| `state/useWorkbenchStore.ts` | Store, command dispatch, storage, theme, and veil state. |
-| `state/slashCommands.ts` | Parses and expands slash commands. |
-| `audio/soundscape.ts` | Optional sound cues, off by default. |
+| `App.tsx` | `App` |
+| `main.tsx` | Entry point. Calls `initTheme()` and renders `App`. |
+| `theme.ts` | `THEMES`, `ThemeName`, `isThemeName`, `savedTheme`, `applyTheme`, `initTheme` |
+| `components/Atmosphere.tsx` | `Atmosphere` |
+| `components/CommandArc.tsx` | `Arc`, `CommandArcs` |
+| `components/CommandDesk.tsx` | `CommandDesk` |
+| `components/Engravings.tsx` | `Engravings`, `CompassRose` |
+| `components/EntryGate.tsx` | `EntryGate` |
+| `components/Manuscript.tsx` | `Manuscript` |
+| `components/PaneSplitter.tsx` | `PaneSplitter` |
+| `components/Workspace.tsx` | `Workspace` |
+| `components/clickGuard.ts` | `isRepeatClick`, `nextToggle`, `isRepeatActivation`, `runsOnModifiedClick` |
+| `components/lanternModel.ts` | `LanternTone`, `RIDGE`, `isDenseRidge`, `Lantern`, `flagsById`, `lanternsFor`, `visibleNodeIds`, `sheetVisibleIds`, `conflictParagraphCount` |
+| `components/motion.ts` | `FOLD`, `prefersReducedMotion` |
+| `components/passageModel.ts` | `VIEW`, `FilterLabel`, `FLAG`, `Passage`, `passagesFromProjection`, `passagesFromBrief`, `totalFlags`, `EchoKind`, `EchoStatus`, `EchoLine`, `EchoTally`, `Echo`, `echoOf` |
+| `components/revealNode.ts` | `REVEAL`, `RevealTarget`, `RevealDeps`, `revealFailureText`, `noteRevealFailure` |
+| `components/scrollToCoord.ts` | `indexOfCoord`, `scrollToCoord`, `focusCoordRow` |
+| `state/useWorkbenchStore.ts` | `useWorkbench`, `dispatchLine`, `getState`, `openVeil`, `closeVeil`, and others |
+| `state/slashCommands.ts` | `SLASH`, `ParseResult`, `closestSlashNames`, `nearestKnown`, `parseCommandLine` |
+| `state/commandSuggestions.ts` | `SUGGESTION`, `commandCandidates`, `suggestCommands` |
+| `state/pinnedCommands.ts` | `Pin`, `PINNED`, `pinnedLine` |
+| `state/paneSizes.ts` | `PaneSizes`, `PANE`, `DEFAULT`, `MAIN`, `PAD`, `KEY`, `clamp`, `mainFromPointer`, `padFromPointer`, `loadPanes`, `savePanes` |
+| `state/idbStore.ts` | `idbGet`, `idbSet` |
+| `adapters/optionalLlmAdapter.ts` | `setLlmKey`, `isLlmConfigured`, `llmEndpoint`, `LlmReview`, `stripHtmlComments`, `buildReviewMessages`, `NliScorer`, `NliRun`, `setNliScorer`, `isNliReady` |
+| `audio/soundscape.ts` | `Cue`, `setAudioEnabled`, `playCue` |
 
 ## 4. Interaction
+
+Not re-checked against the current code. See section 7.
 
 ### 4.1 Keys
 
@@ -163,21 +173,18 @@ There is no popup autocomplete. That would be a menu, which the product rules fo
 | Section outline | Split pane opens | 1060 ms |
 | Tooltip | Hover | 260 ms delay |
 
-There is no pulse or beam overlay. The earlier `PulseOverlay` was removed in `f4d5428`. Feedback comes from the log, the flags, and the leader lines.
+There is no pulse or beam overlay in `packages/web/src`. The name `PulseOverlay` appears only in this spec folder. Feedback comes from the log, the flags, and the leader lines.
 
 ### 5.2 Reduced Motion
 
-Reduced motion works in three places:
+Reduced motion works in two places:
 
-- The duration tokens drop to 0 ms (`tokens.css`).
-- A global rule sets animation and transition durations to 0 (`index.css`).
-- `prefersReducedMotion()` in `motion.ts` skips the view-change fold and starts the entry page on its last frame.
-
-The `Spec.Audit` flag stagger has no JavaScript check. The global rule above ends it at once.
+- `index.css` has a `prefers-reduced-motion: reduce` block (line 2555).
+- `prefersReducedMotion()` in `components/motion.ts` is exported. Its use is not checked here (section 7).
 
 ### 5.3 Entry Page
 
-The entry page covers the workbench once per browser session. Its state is kept in `sessionStorage` under `augeron.veil.seen`.
+The entry page (`components/EntryGate.tsx`) covers the workbench once per browser session. Its state is kept in `sessionStorage` under `augeron.veil.seen`.
 
 - **Load sequence:** about 2.4 seconds. Grid rules draw, a specimen paragraph appears, its § address stamps in, `/audit` types into a command line, and a redline callout lands.
 - **Skip:** any key during the sequence jumps to the final frame.
@@ -199,7 +206,7 @@ This entry page is the one allowed overlay in `product.md` §1.
 
 ## 6. Accessibility
 
-Checked in the code, not in a test run:
+Not re-checked against the current code. See section 7.
 
 - The entry page has `role="dialog"`, `aria-modal="true"`, and a label and description. Focus moves to its button when it opens. The code has no focus trap. Focus stays out of the workbench because the workbench is `inert`.
 - The focus ring is 4px wide at 50% of `--ink`, with a 1px offset.
@@ -208,5 +215,6 @@ Checked in the code, not in a test run:
 
 ## 7. Known Gaps
 
-- `packages/web/tests` runs in CI through `npm test`. It covers the store, slash commands, persistence, and the Oberon renderer. No test renders the layout or checks it in a browser.
-- No automated test checks colour contrast.
+- `packages/web/tests` has 14 test files: `aiConfig`, `clickGuard`, `commandRace`, `commandSuggestions`, `lanternModel`, `nliGuard`, `optionalLlmAdapter`, `padDispatch.test.tsx`, `persistence`, `pinsAndSlash`, `revealNode`, `slashCommands`, `sourceDraft`, and `theme`. None tests the Oberon renderer, which is no longer in the tree. No test checks colour contrast or reduced motion.
+- Sections 1.1, 2, 4, 5.1, 5.2, 5.4, and 6 were not re-checked, and section 5.3 was checked only for its component name and storage key. These sections describe the earlier drafting-sheet layout. Their component names (for example `StatusLine`, `CommandLine`, `ThresholdVeil`) do not match the tracked files in section 3, and their behaviour is unverified. Section 1.1 also names a `redline` signal colour, which no token in `index.css` defines.
+- The type scale and line heights in section 1.4 were not re-checked.
