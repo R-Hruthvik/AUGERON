@@ -57,17 +57,27 @@ const win = process.platform === "win32";
 const npm = win ? "npm.cmd" : "npm";
 const npx = win ? "npx.cmd" : "npx";
 
-function run(command, args, options = {}) {
-  if (win) {
-    // With a shell, cmd.exe re-parses the joined command line, so these characters could change what runs.
-    const unsafe = args.find((arg) => /["&|<>^%\r\n]/.test(arg));
+// With shell: true, Node joins the arguments with spaces and does not quote them. cmd.exe then splits an argument
+// at a space and re-parses the special characters, so such an argument changes what runs or fails unclearly.
+const WINDOWS_UNSAFE_ARG = /[ \t"&|<>^%!()\r\n]/;
+
+// Refuses before any deletion or spawn. Takes every {command, args} pair that run() will receive.
+function checkWindowsArgs(calls) {
+  if (!win) return;
+  for (const { command, args } of calls) {
+    const unsafe = args.find((arg) => WINDOWS_UNSAFE_ARG.test(arg));
     if (unsafe !== undefined) {
-      fail(
-        `refusing to run ${command} with argument ${JSON.stringify(unsafe)}: ` +
-          'it contains a character cmd.exe interprets (" & | < > ^ % or a newline)',
+      console.error(
+        "pack.mjs: on Windows the repo path must not contain spaces or cmd special characters " +
+          `(${JSON.stringify(unsafe)}, argument to ${command}). cmd.exe splits unquoted arguments at spaces. ` +
+          "Move the checkout to a path without them, then retry.",
       );
+      process.exit(2);
     }
   }
+}
+
+function run(command, args, options = {}) {
   const result = spawnSync(command, args, { stdio: "inherit", shell: win, ...options });
   if (result.error) fail(`${command} failed to start: ${result.error.message}`);
   if (result.status !== 0) fail(`${command} ${args.join(" ")} exited with ${result.status}`);
@@ -100,6 +110,14 @@ const externalDeps = Object.fromEntries(
   Object.entries(serverPkg.dependencies ?? {}).filter(([name]) => !name.startsWith("@augeron/")),
 );
 
+const bundlePath = join(outDir, `augeron-mcp-${version}.mcpb`);
+const installArgs = ["install", "--omit=dev", "--no-package-lock", "--no-audit", "--no-fund", "--ignore-scripts"];
+const packArgs = ["-y", MCPB_CLI, "pack", stageDir, bundlePath];
+checkWindowsArgs([
+  { command: npm, args: installArgs },
+  { command: npx, args: packArgs },
+]);
+
 rmSync(outDir, { recursive: true, force: true });
 const stage = stageDir;
 mkdirSync(stage, { recursive: true });
@@ -116,9 +134,7 @@ writeFileSync(
     2,
   )}\n`,
 );
-run(npm, ["install", "--omit=dev", "--no-package-lock", "--no-audit", "--no-fund", "--ignore-scripts"], {
-  cwd: stage,
-});
+run(npm, installArgs, { cwd: stage });
 
 // @augeron/core is a workspace package, so copy its built output and manifest in as a normal package.
 const coreDest = join(stage, "node_modules", "@augeron", "core");
@@ -126,9 +142,8 @@ mkdirSync(coreDest, { recursive: true });
 cpSync(join(coreDir, "package.json"), join(coreDest, "package.json"));
 cpSync(join(coreDir, "dist"), join(coreDest, "dist"), { recursive: true });
 
-const bundlePath = join(outDir, `augeron-mcp-${version}.mcpb`);
 rmSync(bundlePath, { force: true });
-run(npx, ["-y", MCPB_CLI, "pack", stage, bundlePath]);
+run(npx, packArgs);
 
 if (!existsSync(bundlePath)) fail(`mcpb pack did not produce ${bundlePath}`);
 const bytes = readFileSync(bundlePath);
