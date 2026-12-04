@@ -291,12 +291,12 @@ kbd {
   height: 100%;
 }
 
-/* Dense ridge (more than 24 lanterns). The root scrolls sideways. The track is at least 24px per lantern wide, and each
-   lantern sits at a percentage of the track, so neighbouring 24px hit areas meet but never overlap. The arithmetic: the
-   track's width is max(100%, (N + 1) * 24px) minus 48px, and it has a 24px margin on each side. The first and last
-   lantern centres therefore sit 24px in from the scroll edges. The spacing between centres is the track width over N - 1.
-   At the narrowest the track is 24 * (N + 1) - 48 = 24 * (N - 1) wide, so the spacing is exactly 24px. Wider ridges give
-   more room. --ridge-count is set from React as the lantern count. */
+/* Dense ridge (more than 24 lanterns). The root scrolls sideways. The track is at least one lantern box per lantern wide,
+   and each lantern sits at a percentage of the track, so neighbouring hit areas meet but never overlap. The box size and
+   the spacing both come from --ridge-lantern-px. LanternRidge.tsx sets it from RIDGE_LANTERN_PX (24px) on the dense
+   track, and the lanterns inherit it. Without the property the fallback is 24px, the same value. The arithmetic: the
+   track's width is max(100%, (N + 1) * box) minus two boxes, with one box of margin on each side. The first and last
+   lantern centres therefore sit one box in from the scroll edges. --ridge-count is set from React as the lantern count. */
 .lantern-ridge--dense {
   overflow-x: auto;
   overflow-y: hidden;
@@ -304,8 +304,14 @@ kbd {
 }
 
 .lantern-ridge--dense .lantern-ridge__track {
-  width: calc(max(100%, (var(--ridge-count) + 1) * 24px) - 48px);
-  margin: 0 24px;
+  width: calc(max(100%, (var(--ridge-count) + 1) * var(--ridge-lantern-px, 24px)) - 2 * var(--ridge-lantern-px, 24px));
+  margin: 0 var(--ridge-lantern-px, 24px);
+}
+
+/* The dot's own ring (.lantern:focus-visible::before) is the focus mark in the dense ridge. The default outline is
+   4px wide and sits past the 24px hit area, and the scroll root's overflow-y hidden would clip it. */
+.lantern-ridge--dense .lantern:focus-visible {
+  outline: none;
 }
 
 /* Edge fades. They fade the ridge into the header's paper colour, so a scrolling ridge does not end in a hard cut. */
@@ -338,13 +344,15 @@ kbd {
   transform: translateY(-50%);
 }
 
-/* A lantern is a 24px button, so its hit area meets WCAG 2.5.8. The visible dot is the 10px pseudo-element at its centre. */
+/* A lantern is a button of --ridge-lantern-px (24px) square, so its hit area meets WCAG 2.5.8. The visible dot is the 10px
+   pseudo-element at its centre, and --lantern-inset centres it. */
 .lantern {
+  --lantern-inset: calc((var(--ridge-lantern-px, 24px) - 10px) / 2);
   position: absolute;
   top: 50%;
-  width: 24px;
-  height: 24px;
-  margin: -12px 0 0 -12px;
+  width: var(--ridge-lantern-px, 24px);
+  height: var(--ridge-lantern-px, 24px);
+  margin: calc(var(--ridge-lantern-px, 24px) / -2) 0 0 calc(var(--ridge-lantern-px, 24px) / -2);
   padding: 0;
   border: 0;
   background: transparent;
@@ -355,8 +363,8 @@ kbd {
 .lantern::before {
   content: "";
   position: absolute;
-  left: 7px;
-  top: 7px;
+  left: var(--lantern-inset);
+  top: var(--lantern-inset);
   box-sizing: border-box;
   width: 10px;
   height: 10px;
@@ -384,7 +392,7 @@ kbd {
 .lantern--contradiction::after {
   content: "";
   position: absolute;
-  inset: 7px;
+  inset: var(--lantern-inset);
   border: 2px solid var(--redline);
   border-radius: 50%;
   animation: lantern-ring 2.4s var(--ease-out) infinite;
@@ -518,12 +526,17 @@ kbd {
 
 .ritual-dock__commands {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-2);
 }
 
+/* The command line takes its own row when the dock cannot fit it beside Spec.Audit and Undo. The 14rem basis (224px) is
+   the width that decides the wrap. At 720px with the drawer open the dock's inner width is 248 - 2 - 32 = 214px, so the
+   line sits alone on row one and the two buttons (about 108px and 62px with the 8px gap, roughly 178px) sit on row two.
+   Nothing overflows. Wider docks keep the single row, with the line filling the space the buttons leave. */
 .ritual-dock__commands .command-line {
-  flex: 1 1 auto;
+  flex: 1 1 14rem;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -723,10 +736,13 @@ kbd {
 /* An open drawer, pinned or not, on a mid-width screen: the dock keeps to the space left of the drawer. The dock is
    centred and 760px at most, so with no reservation its right edge sits at W/2 + 380 and the drawer's left edge at
    W - 440. Below W = 1640px the centred dock runs under the drawer. Reserving the drawer width plus one 16px gap on the
-   wrap's right ends the content box 16px left of the drawer, so the dock stays clear at every width in this range.
-   The rule stops at 1680px, a margin above the 1640px crossover. Above that the centred dock already clears the drawer.
-   Closed, the drawer adds no padding, so nothing changes. */
-@media (min-width: 900px) and (max-width: 1680px) {
+   wrap's right ends the content box at W - 456, which is 16px left of the drawer's left edge at W - 440. The dock stays
+   clear at every width in this range. At 720px the dock is 720 - 16 - 456 = 248px wide. The rule starts at 720px,
+   where the dock is still wide enough for its command row to wrap, and it stops at 1680px, a margin above the 1640px
+   crossover. Above that the centred dock already clears the drawer. Below 720px the drawer is still 440px wide down
+   to a 440px window, and reserving its width there would leave a dock of 128px at 600px and 28px at 500px, so the
+   drawer covers the dock's right side in that range. Closed, the drawer adds no padding, so nothing changes. */
+@media (min-width: 720px) and (max-width: 1680px) {
   .stage--drawer-open .ritual-dock-wrap {
     padding-right: calc(var(--drawer-w) + var(--space-4));
   }
@@ -2399,9 +2415,11 @@ strong {
   }
 }
 
-/* The doorway: one full-viewport SVG behind the hero. Hairlines keep their width at any viewport size. */
+/* The doorway: one full-viewport SVG behind the hero. Hairlines keep their width at any viewport size. It is fixed to the
+   viewport, not absolute inside .veil, because .veil scrolls on a short screen and an absolute frame would scroll away
+   with the hero. The veil has no transform, so the frame's containing block is the viewport. */
 :root[data-theme="halloween"] .veil__frame {
-  position: absolute;
+  position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;

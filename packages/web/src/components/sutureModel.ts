@@ -62,21 +62,3 @@ export function suturePath(ax: number, ay: number, bx: number, by: number, bulge
   const dy = by - ay;
   return `M ${fixed(ax)} ${fixed(ay)} C ${fixed(ax - bulge)} ${fixed(ay + dy / 3)}, ${fixed(bx - bulge)} ${fixed(by - dy / 3)}, ${fixed(bx)} ${fixed(by)}`;
 }
-
-/**
- * A closed outline with `lobes` scallops around (cx, cy), for the wax seal badge. Each scallop is a quadratic curve
- * from one vertex to the next, bowed outward past the circle of radius r.
- */
-export function scallopPath(cx: number, cy: number, r: number, lobes: number): string {
-  const step = (Math.PI * 2) / lobes;
-  const point = (angle: number, radius: number): string =>
-    `${fixed(cx + radius * Math.cos(angle))} ${fixed(cy + radius * Math.sin(angle))}`;
-  const parts: string[] = [];
-  for (let i = 0; i < lobes; i += 1) {
-    const start = i * step - Math.PI / 2;
-    const control = point(start + step / 2, r * 1.35);
-    const end = point(start + step, r);
-    parts.push(i === 0 ? `M ${point(start, r)}` : "", `Q ${control} ${end}`);
-  }
-  return `${parts.filter((part) => part.length > 0).join(" ")} Z`;
-}

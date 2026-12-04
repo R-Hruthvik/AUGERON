@@ -2,7 +2,7 @@ import type { CSSProperties, JSX, MouseEvent, ReactNode } from "react";
 import { dispatchLine, useWorkbench } from "../state/useWorkbenchStore";
 import { MOD_KEY } from "../platform";
 import { runsOnModifiedClick } from "./clickGuard";
-import { scallopPath } from "./sutureModel";
+import { scallopPath } from "./sealModel";
 
 interface Props {
   /** Text label such as UNVERIFIED or BROKEN REF. Status is never shown by colour alone. */

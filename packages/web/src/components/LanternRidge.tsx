@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type CSSProperties, type FocusEvent, type JSX, type KeyboardEvent, type MouseEvent } from "react";
 import { useWorkbench } from "../state/useWorkbenchStore";
 import { isRepeatClick } from "./clickGuard";
-import { lanternsFor, isDenseRidge, sheetVisibleIds, type Lantern, type LanternTone } from "./lanternModel";
+import { lanternsFor, isDenseRidge, RIDGE_LANTERN_PX, sheetVisibleIds, type Lantern, type LanternTone } from "./lanternModel";
 import { noteRevealFailure, revealNode } from "./revealNode";
 import { rovingTarget } from "./rovingFocus";
 
@@ -70,8 +70,11 @@ export function LanternRidge(): JSX.Element {
     if (dense && scroller && lantern) keepInView(scroller, lantern);
   };
 
-  // The track is the lanterns' containing block. The count feeds the dense track width (see index.css).
-  const trackStyle = dense ? ({ "--ridge-count": String(lanterns.length) } as CSSProperties) : undefined;
+  // The track is the lanterns' containing block. In the dense ridge the count sizes the track, and the lantern box size
+  // and its spacing both read --ridge-lantern-px (see .lantern-ridge--dense in index.css).
+  const trackStyle = dense
+    ? ({ "--ridge-count": String(lanterns.length), "--ridge-lantern-px": `${RIDGE_LANTERN_PX}px` } as CSSProperties)
+    : undefined;
 
   return (
     <div className="lantern-ridge-frame">

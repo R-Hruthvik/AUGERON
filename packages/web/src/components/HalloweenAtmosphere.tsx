@@ -25,9 +25,15 @@ const MAX_STEP_S = 0.1;
 const POINTER_EASE = 0.12;
 /** The sheet and drawer rectangles are measured at most this often, in ms, while the loop runs. */
 const MEASURE_MS = 500;
+/** The drawer's slide. Matches --dur-slow in styles/tokens.css, so the margins are measured once it has settled. */
+const DRAWER_SLIDE_MS = 280;
 /** Opacity of the bat and moth silhouettes. They are faint so they never compete with the sheet. */
 const BAT_ALPHA = 0.35;
 const EMBER_ALPHA = 0.85;
+/** The glow behind each ember: one pre-rendered sprite, HALO_PX square, with a 2px core and a 10px blur. */
+const HALO_PX = 40;
+const HALO_CORE_PX = 2;
+const HALO_BLUR_PX = 10;
 /** Bats cross the margins with a gap between crossings, in seconds. */
 const BAT_GAP_S = 14;
 const BAT_GAP_JITTER_S = 16;
@@ -76,6 +82,28 @@ function readColors(): AtmosphereColors {
   const css = getComputedStyle(document.documentElement);
   const read = (name: string): string => css.getPropertyValue(name).trim() || name;
   return { ink: read("--ink"), brass: read("--brass"), lead: read("--lead"), mark: read("--mark") };
+}
+
+/**
+ * One glow sprite, drawn once at mount. It is a small dot with a blur, rendered on an offscreen canvas at the screen's
+ * pixel density. The blur is set here, once, instead of on every ember every frame. Each ember then draws this sprite
+ * with drawImage. The blur stays in device pixels, as canvas shadows always do, so the glow matches the earlier look.
+ */
+function buildHalo(color: string, dpr: number): HTMLCanvasElement {
+  const sprite = document.createElement("canvas");
+  const pixels = Math.ceil(HALO_PX * dpr);
+  sprite.width = pixels;
+  sprite.height = pixels;
+  const ctx = sprite.getContext("2d");
+  if (!ctx) return sprite;
+  ctx.scale(dpr, dpr);
+  ctx.shadowColor = color;
+  ctx.shadowBlur = HALO_BLUR_PX;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(HALO_PX / 2, HALO_PX / 2, HALO_CORE_PX, 0, TAU);
+  ctx.fill();
+  return sprite;
 }
 
 /** The open horizontal run beside the sheet: the sheet's own columns, widened to every visible element. */
@@ -155,6 +183,7 @@ export function HalloweenAtmosphere(): JSX.Element {
     if (!context) return;
     const ctx = context;
     const colors = readColors();
+    const halo = buildHalo(colors.ink, Math.min(window.devicePixelRatio || 1, MAX_DPR));
     const random = mulberry32(ATMOSPHERE_SEED);
     const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -264,8 +293,6 @@ export function HalloweenAtmosphere(): JSX.Element {
 
     const drawEmbers = (): void => {
       if (embers.length === 0) return;
-      ctx.shadowColor = colors.ink;
-      ctx.shadowBlur = 10;
       for (const ember of embers) {
         const x = Math.min(
           Math.max(ember.x + Math.sin(time * 0.7 + ember.phase) * ember.sway, ember.minX),
@@ -276,12 +303,12 @@ export function HalloweenAtmosphere(): JSX.Element {
         const fade = Math.min(1, ember.y / 0.15, (1 - ember.y) / 0.15);
         const flicker = 0.65 + 0.35 * Math.sin(time * 2.3 + ember.phase * 1.7);
         ctx.globalAlpha = Math.max(0, fade) * flicker * EMBER_ALPHA;
+        ctx.drawImage(halo, x - HALO_PX / 2, y - HALO_PX / 2, HALO_PX, HALO_PX);
         ctx.fillStyle = ember.color === 0 ? colors.ink : colors.brass;
         ctx.beginPath();
         ctx.arc(x, y, ember.radius, 0, TAU);
         ctx.fill();
       }
-      ctx.shadowBlur = 0;
       ctx.globalAlpha = 1;
     };
 
@@ -390,10 +417,12 @@ export function HalloweenAtmosphere(): JSX.Element {
     };
   }, []);
 
-  // A drawer or a split opened or closed changes the margins. The effect re-measures them, so static frames and the
-  // next running frame both use the new bands.
+  // A drawer or a split opened or closed changes the margins. The effect re-measures them now, and again once the drawer's
+  // slide has settled, because the drawer's rectangle is still moving during the slide. The cleanup clears the timer.
   useEffect(() => {
     resyncRef.current?.();
+    const settled = window.setTimeout(() => resyncRef.current?.(), DRAWER_SLIDE_MS);
+    return () => window.clearTimeout(settled);
   }, [drawer, pinned, splitCoord]);
 
   return (

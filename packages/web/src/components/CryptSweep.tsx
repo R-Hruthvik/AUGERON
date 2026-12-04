@@ -35,6 +35,14 @@ export function CryptSweep({ auditNonce, flawNonce }: Props): JSX.Element | null
     if (theme === "halloween" && flawNonce > 0 && !prefersReducedMotion()) setFlawRun(flawNonce);
   }, [flawNonce, theme]);
 
+  // Leaving halloween drops a run in progress. Otherwise a return to halloween inside the animation window would remount
+  // the element and replay the old run.
+  useEffect(() => {
+    if (theme === "halloween") return;
+    setSweepRun(0);
+    setFlawRun(0);
+  }, [theme]);
+
   if (theme !== "halloween") return null;
   return (
     <>
