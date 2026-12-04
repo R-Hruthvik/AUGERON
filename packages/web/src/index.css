@@ -155,7 +155,10 @@ kbd {
 }
 
 .crypt-header__end {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 100%;
   margin-left: auto;
 }
 
@@ -240,6 +243,7 @@ kbd {
 }
 
 .crypt-header__health {
+  max-width: 100%;
   padding: var(--space-1) var(--space-3);
   border: var(--hairline) solid var(--grid);
   border-radius: var(--radius-chip);
@@ -247,7 +251,7 @@ kbd {
   font-size: var(--fs-12);
   letter-spacing: 0.04em;
   color: var(--lead);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 
@@ -281,42 +285,60 @@ kbd {
   transform: translateY(-50%);
 }
 
+/* A lantern is a 24px button, so its hit area meets WCAG 2.5.8. The visible dot is the 10px pseudo-element at its centre. */
 .lantern {
   position: absolute;
   top: 50%;
-  width: 10px;
-  height: 10px;
-  margin: -5px 0 0 -5px;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
-  background: var(--ink);
+  background: transparent;
   cursor: pointer;
   transition: opacity var(--dur-base) var(--ease-out);
 }
 
-.lantern:hover {
+.lantern::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+
+/* A hovered or focused lantern rises above its neighbours, so a crowded ridge stays easy to point at. */
+.lantern:hover,
+.lantern:focus-visible {
+  z-index: 1;
+}
+
+.lantern:hover::before,
+.lantern:focus-visible::before {
   box-shadow: 0 0 0 var(--hairline) var(--paper), 0 0 0 calc(var(--hairline) * 3) var(--ink);
 }
 
-/* A contradiction: a solid crimson dot with a 2px crimson ring that breathes. The ring is off under reduced motion. */
-.lantern--contradiction {
+/* A contradiction: a solid crimson dot with a crimson ring that breathes. The ring is off under reduced motion. */
+.lantern--contradiction::before {
   background: var(--redline);
-  outline: 2px solid var(--redline);
-  outline-offset: 2px;
 }
 
 .lantern--contradiction::after {
   content: "";
   position: absolute;
-  inset: -6px;
+  inset: 7px;
   border: 2px solid var(--redline);
   border-radius: 50%;
   animation: lantern-ring 2.4s var(--ease-out) infinite;
 }
 
 /* A broken reference: a hollow crimson ring with a dashed edge, so it reads as fractured. */
-.lantern--broken {
+.lantern--broken::before {
   background: transparent;
   border: var(--hairline) dashed var(--redline);
 }
@@ -642,10 +664,19 @@ kbd {
   }
 }
 
-/* A narrow window: the header takes two rows, with the lantern ridge on its own full-width row. */
+/* A narrow window: the header takes more rows. The lantern ridge gets a full row, and the right group wraps onto its own row,
+   so the health pill, the drawer toggles, Audio, and the theme chips all stay on screen. */
 @media (max-width: 719.98px) {
   .crypt-header {
     padding: var(--space-2) var(--space-3);
+  }
+
+  .crypt-header__start {
+    flex: 1 1 100%;
+  }
+
+  .crypt-header__title {
+    max-width: 100%;
   }
 
   .crypt-header__ridge {
@@ -654,12 +685,9 @@ kbd {
     min-width: 0;
   }
 
-  .crypt-header__title,
-  .crypt-header__health {
-    display: none;
-  }
-
   .crypt-header__end {
+    flex: 1 1 100%;
+    justify-content: space-between;
     margin-left: 0;
   }
 }
@@ -893,6 +921,17 @@ kbd {
   min-width: 0;
   padding-top: calc(var(--base-top) - var(--fs-12));
   padding-left: var(--space-5);
+}
+
+/*
+ * A paragraph with no margin callouts (no flags and no open comments) gives its text the margin lane too, so the text
+ * spans columns 3 to 13. The rule sits in the wide container query only, because the narrow layouts already set the
+ * body's column themselves. A flagged paragraph keeps the 7-column text with the 3-column margin.
+ */
+@container manuscript (min-width: 641px) {
+  .node--bare > .node__row > .node__body {
+    grid-column: 3 / 13;
+  }
 }
 
 /*
@@ -1288,7 +1327,8 @@ strong {
   font-size: var(--fs-14);
 }
 
-/* Split pane: follows one address below the sheet. */
+/* Split pane: the pinned target of a § click, beside the sheet from 900px and below it on a phone. It eases in on
+   mount, from the side on a wide window and from below when stacked. Reduced motion gets no entrance. */
 .split-pane {
   flex: 1 1 0;
   min-height: 0;
@@ -1298,6 +1338,41 @@ strong {
   background: var(--paper);
   border: var(--hairline) solid var(--grid);
   overflow: hidden;
+  animation: split-open var(--dur-slow) var(--ease-out) both;
+}
+
+@keyframes split-open {
+  from {
+    opacity: 0;
+    transform: translateX(var(--space-4));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes split-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-4));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .split-pane {
+    animation-name: split-rise;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .split-pane {
+    animation: none;
+  }
 }
 
 .split-pane__head {
@@ -1388,6 +1463,39 @@ strong {
 .command-line__running,
 .command-line__idle {
   color: var(--lead);
+}
+
+/* The completion list. It floats under the field, over the rows below it, and does not move the layout. */
+.command-line__field {
+  position: relative;
+}
+
+.command-line__suggestions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+  background: var(--paper);
+  border: var(--hairline) solid var(--grid);
+  border-radius: var(--radius-chip);
+  box-shadow: var(--shadow-float);
+}
+
+.command-line__option {
+  padding: var(--space-1) var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-14);
+  color: var(--graphite);
+  cursor: pointer;
+}
+
+.command-line__option--active {
+  background: var(--ink-wash);
+  box-shadow: inset calc(var(--hairline) * 2) 0 0 var(--ink);
 }
 
 /* ---------- System.Tool ---------- */

@@ -7,7 +7,7 @@ import {
   type DocumentTree,
   type NodeFlag,
 } from "@augeron/core";
-import { conflictPairCount, lanternsFor, visibleNodeIds } from "../src/components/lanternModel";
+import { conflictParagraphCount, lanternsFor, sheetVisibleIds, visibleNodeIds } from "../src/components/lanternModel";
 
 /** Four nodes in document order: heading §1, paragraph §1a, heading §1.1, paragraph §1.1a. */
 const PLAIN = "# A\n\nFirst paragraph.\n\n## B\n\nSecond paragraph.\n";
@@ -98,8 +98,22 @@ describe("visibleNodeIds", () => {
   });
 });
 
-describe("conflictPairCount", () => {
-  it("counts one contradicting pair once, not once per paragraph", () => {
+describe("sheetVisibleIds", () => {
+  it("draws nothing while Brief mode is on, whatever the view", () => {
+    const tree = parseDocument(PLAIN);
+    expect(sheetVisibleIds(tree, "a", undefined, 2).size).toBe(0);
+  });
+
+  it("draws the same paragraphs as the view when Brief mode is off", () => {
+    const tree = parseDocument(PLAIN);
+    expect([...sheetVisibleIds(tree, "h", undefined, undefined)].sort()).toEqual(
+      [...visibleNodeIds(tree, "h", undefined)].sort(),
+    );
+  });
+});
+
+describe("conflictParagraphCount", () => {
+  it("counts each paragraph that carries a CONTRADICTION flag, so one conflicting pair counts as two paragraphs", () => {
     const doc = "## Latency\n\nThe system SHALL keep latency no more than 100 ms.\n\nThe system SHALL keep latency under 50 ms.\n";
     const parsed = parseDocument(doc);
     const tree = applyFlags(parsed, computeAuditFlags(parsed));
@@ -107,10 +121,23 @@ describe("conflictPairCount", () => {
     const contradictions = flattenNodes(tree).flatMap((node) => node.flags.filter((flag) => flag.type === "CONTRADICTION"));
 
     expect(contradictions).toHaveLength(2);
-    expect(conflictPairCount(tree)).toBe(1);
+    expect(conflictParagraphCount(tree)).toBe(2);
+  });
+
+  it("counts a paragraph once even when it carries two contradiction flags", () => {
+    const base = parseDocument(PLAIN);
+    const body = flattenNodes(base)[1];
+    const tree = withFlags(base, {
+      [body!.id]: [
+        { type: "CONTRADICTION", message: "conflicts", relatedCoordinate: "§1.1a" },
+        { type: "CONTRADICTION", message: "conflicts again", relatedCoordinate: "§2" },
+      ],
+    });
+
+    expect(conflictParagraphCount(tree)).toBe(1);
   });
 
   it("counts zero when no paragraph carries a contradiction", () => {
-    expect(conflictPairCount(parseDocument(PLAIN))).toBe(0);
+    expect(conflictParagraphCount(parseDocument(PLAIN))).toBe(0);
   });
 });

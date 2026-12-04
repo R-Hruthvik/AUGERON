@@ -1,6 +1,5 @@
-import { useEffect, useRef, type FocusEvent, type JSX } from "react";
-import { useWorkbench } from "../state/useWorkbenchStore";
-import { getShell, shellAction, unreadCount, useShell, type DrawerTab } from "../state/shellStore";
+import { useRef, type JSX, type KeyboardEvent } from "react";
+import { getShell, shellAction, useShell, type DrawerTab } from "../state/shellStore";
 import { SystemLogPane } from "./SystemLogPane";
 import { SystemToolPane } from "./SystemToolPane";
 
@@ -9,6 +8,8 @@ const TABS: readonly { tab: DrawerTab; label: string; note: string }[] = [
   { tab: "grimoire", label: "Grimoire", note: "System.Tool" },
   { tab: "chronicle", label: "Chronicle", note: "System.Log" },
 ];
+
+const tabId = (tab: DrawerTab): string => `drawer-tab-${tab}`;
 
 /**
  * Closes the open drawer. When focus is inside the drawer, it moves to that tab's header toggle first, because the
@@ -25,20 +26,28 @@ export function closeDrawerKeepingFocus(): void {
 }
 
 /**
- * The slide-over drawer on the right of the stage. It is closed on first load, and it has no backdrop, no
- * aria-modal, and no focus trap, so the manuscript stays usable while it is open. Two ribbon tabs switch between
- * Grimoire (System.Tool) and Chronicle (System.Log). The open tab fills the drawer height.
+ * Runs a header drawer toggle. It opens the drawer on that tab, switches to it, or closes it when it is already open.
+ * When the toggle leaves the tab open, focus moves to the tab, so a keyboard reader lands in the drawer. The move is not a
+ * focus trap: Tab still leaves the drawer.
+ */
+export function toggleDrawerFromHeader(tab: DrawerTab): void {
+  shellAction({ type: "toggleDrawer", tab });
+  if (getShell().drawer !== tab) return;
+  requestAnimationFrame(() => document.getElementById(tabId(tab))?.focus({ preventScroll: true }));
+}
+
+/**
+ * The slide-over drawer on the right of the stage. It is closed on first load. It has no backdrop, no aria-modal, and
+ * no focus trap, so the manuscript stays usable while it is open. Two ribbon tabs switch between Grimoire (System.Tool)
+ * and Chronicle (System.Log). The tabs use a roving tabindex, and ArrowLeft and ArrowRight move between them.
  *
- * Escape and the close button shut it. When it is not pinned, moving focus from inside it to another element outside
- * it and the header also shuts it. Pinned, it stays open through focus changes.
+ * The drawer closes only on its close button, on Escape, or on the header toggle that opened it. Focus moving elsewhere
+ * does not close it. Pinned, it reserves its width on screens 1100px and wider, and it stays open until one of those.
  */
 export function RightDrawer(): JSX.Element {
   const drawer = useShell((s) => s.drawer);
   const pinned = useShell((s) => s.pinned);
-  const seenLogLength = useShell((s) => s.seenLogLength);
-  const logLength = useWorkbench((s) => s.wb.log.length);
-  const unread = unreadCount(logLength, seenLogLength, drawer);
-  const drawerRef = useRef<HTMLElement | null>(null);
+  const unread = useShell((s) => s.unread);
 
   // The panel that shows while the drawer is closed is the one it last showed, so the close animation keeps its content.
   const lastTab = useRef<DrawerTab>("grimoire");
@@ -46,49 +55,46 @@ export function RightDrawer(): JSX.Element {
   const shown: DrawerTab = drawer === "closed" ? lastTab.current : drawer;
   const open = drawer !== "closed";
 
-  // Opening Chronicle marks every line as seen, so the badge clears.
-  useEffect(() => {
-    if (drawer === "chronicle") shellAction({ type: "markChronicleSeen", logLength });
-  }, [drawer, logLength]);
-
-  const onFocusOut = (event: FocusEvent<HTMLElement>): void => {
-    if (pinned || !open) return;
-    const next = event.relatedTarget;
-    // Focus that goes nowhere (a click on plain text) keeps the drawer open. Focus that lands on another control closes it.
-    if (!(next instanceof Element)) return;
-    if (drawerRef.current?.contains(next)) return;
-    if (next.closest(".crypt-header")) return;
-    shellAction({ type: "closeDrawer" });
+  const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const index = TABS.findIndex((item) => item.tab === shown);
+    const step = event.key === "ArrowRight" ? 1 : -1;
+    const next = TABS[(index + step + TABS.length) % TABS.length];
+    if (next === undefined) return;
+    shellAction({ type: "openDrawer", tab: next.tab });
+    document.getElementById(tabId(next.tab))?.focus();
   };
 
   return (
     <aside
-      ref={drawerRef}
       id="right-drawer"
       role="complementary"
       aria-label="Grimoire and Chronicle"
       className={open ? "right-drawer right-drawer--open" : "right-drawer"}
-      onBlur={onFocusOut}
     >
       <div className="right-drawer__head">
-        <div role="tablist" aria-label="Drawer panels" className="right-drawer__tabs">
+        <div role="tablist" aria-label="Drawer panels" className="right-drawer__tabs" onKeyDown={onTabKeyDown}>
           {TABS.map(({ tab, label, note }) => {
             const selected = shown === tab;
+            const badge = tab === "chronicle" && unread > 0;
             return (
               <button
                 key={tab}
-                id={`drawer-tab-${tab}`}
+                id={tabId(tab)}
                 type="button"
                 role="tab"
                 aria-selected={selected}
                 aria-controls={PANEL_ID}
+                tabIndex={selected ? 0 : -1}
+                aria-label={badge ? `${label}, ${unread} unread` : undefined}
                 className={selected ? "right-drawer__tab right-drawer__tab--active" : "right-drawer__tab"}
                 data-tip={`${label} · ${note}`}
                 onClick={() => shellAction({ type: "openDrawer", tab })}
               >
                 {label}
-                {tab === "chronicle" && unread > 0 ? (
-                  <span className="crypt-header__badge" aria-label={`${unread} unread`}>
+                {badge ? (
+                  <span className="crypt-header__badge" aria-hidden="true">
                     {unread}
                   </span>
                 ) : null}
@@ -101,7 +107,11 @@ export function RightDrawer(): JSX.Element {
             type="button"
             className="right-drawer__pin"
             aria-pressed={pinned}
-            data-tip={pinned ? "Unpin the drawer. It closes when focus leaves it." : "Pin the drawer. It stays open and keeps the manuscript clear."}
+            data-tip={
+              pinned
+                ? "Unpin the drawer. The manuscript uses the full width again."
+                : "Pin the drawer. On screens 1100px and wider the manuscript keeps clear of it."
+            }
             onClick={() => shellAction({ type: "setPinned", pinned: !pinned })}
           >
             Pin
@@ -117,12 +127,7 @@ export function RightDrawer(): JSX.Element {
           </button>
         </div>
       </div>
-      <div
-        id={PANEL_ID}
-        role="tabpanel"
-        aria-labelledby={`drawer-tab-${shown}`}
-        className="right-drawer__panel"
-      >
+      <div id={PANEL_ID} role="tabpanel" aria-labelledby={tabId(shown)} className="right-drawer__panel">
         {shown === "grimoire" ? <SystemToolPane /> : <SystemLogPane />}
       </div>
     </aside>

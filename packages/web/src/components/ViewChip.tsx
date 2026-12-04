@@ -1,5 +1,6 @@
 import type { JSX } from "react";
 import { dispatchLine } from "../state/useWorkbenchStore";
+import { isRepeatClick } from "./clickGuard";
 
 interface Props {
   /** Plain-words label, such as a theme name. */
@@ -22,7 +23,9 @@ export function ViewChip({ label, command, active, tip }: Props): JSX.Element {
       className={active ? "view-chip view-chip--active" : "view-chip"}
       aria-pressed={active}
       data-tip={tip}
-      onClick={() => void dispatchLine(command)}
+      onClick={(event) => {
+        if (!isRepeatClick(event.detail)) void dispatchLine(command);
+      }}
     >
       <span className="view-chip__label">{label}</span>
     </button>

@@ -23,6 +23,8 @@ import {
 } from "../state/useWorkbenchStore";
 import { BriefView } from "./BriefView";
 import { HiddenFooter } from "./HiddenFooter";
+import { isRepeatClick } from "./clickGuard";
+import { hasMarginCallouts } from "./marginLane";
 import { prefersReducedMotion } from "./motion";
 import { MarkdownBlock } from "./MarkdownBlock";
 import { OberonTextRenderer } from "./OberonTextRenderer";
@@ -96,7 +98,9 @@ function ReviewMark({ coord, reviewed }: { coord: string; reviewed: boolean }): 
       aria-label={reviewed ? `${coord} reviewed. Clear the mark.` : `Mark ${coord} reviewed`}
       // A click here must not also select the node under the mark.
       onMouseUp={(event) => event.stopPropagation()}
-      onClick={() => void dispatchLine(command, { sourceCoord: coord })}
+      onClick={(event) => {
+        if (!isRepeatClick(event.detail)) void dispatchLine(command, { sourceCoord: coord });
+      }}
     >
       {reviewed ? (
         <>
@@ -165,6 +169,8 @@ function NodeTree({
     selected ? "node--selected" : "",
     highlight.has(node.coordinate) ? "node--highlight" : "",
     node.flags.length > 0 ? "node--flagged" : "",
+    // No margin callouts: the text takes the margin lane too, so unflagged prose runs at full sheet width.
+    hasMarginCallouts(node.flags.length, openHere.length) ? "" : "node--bare",
   ]
     .filter((part) => part.length > 0)
     .join(" ");

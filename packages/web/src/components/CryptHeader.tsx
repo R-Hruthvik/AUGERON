@@ -1,10 +1,13 @@
 import { useMemo, type JSX } from "react";
 import { scoreDocument } from "@augeron/core";
-import { dispatchLine, useWorkbench } from "../state/useWorkbenchStore";
-import { shellAction, unreadCount, useShell } from "../state/shellStore";
+import { useWorkbench } from "../state/useWorkbenchStore";
+import { useShell } from "../state/shellStore";
 import { ViewChip } from "./ViewChip";
 import { LanternRidge } from "./LanternRidge";
-import { conflictPairCount, flagsById } from "./lanternModel";
+import { conflictParagraphCount, flagsById } from "./lanternModel";
+import { isRepeatClick } from "./clickGuard";
+import { toggleDrawerFromHeader } from "./RightDrawer";
+import { runOnClick } from "./runClick";
 import type { ThemeName } from "../theme";
 
 const THEME_CHOICES: readonly { name: ThemeName; tip: string }[] = [
@@ -23,22 +26,28 @@ const SPECIMENS: readonly { label: string; command: string }[] = [
 ];
 
 /**
- * The slim top bar of the workbench, one row at 60px. Left: the Augeron sigil, the document title, and the specimen
- * switcher. Centre: the Lantern Ridge. Right: the health pill, the Grimoire and Chronicle drawer toggles, Audio, and
- * the theme chips. Each control is a text command, so the header has no icon toolbar.
+ * The slim top bar of the workbench. Left: the Augeron sigil, the document title, and the specimen switcher. Centre: the
+ * Lantern Ridge. Right: the health pill, the Grimoire and Chronicle drawer toggles, Audio, and the theme chips. Each
+ * control is a text command, so the header has no icon toolbar.
  */
 export function CryptHeader(): JSX.Element {
   const tree = useWorkbench((s) => s.wb.history.present);
   const audioOn = useWorkbench((s) => s.audioOn);
   const theme = useWorkbench((s) => s.theme);
-  const logLength = useWorkbench((s) => s.wb.log.length);
+  const auditActive = useWorkbench((s) => s.auditActive);
   const drawer = useShell((s) => s.drawer);
-  const seenLogLength = useShell((s) => s.seenLogLength);
-  const unread = unreadCount(logLength, seenLogLength, drawer);
+  const unread = useShell((s) => s.unread);
 
-  const score = useMemo(() => scoreDocument(tree, flagsById(tree)).score, [tree]);
-  const conflicts = useMemo(() => conflictPairCount(tree), [tree]);
-  const conflictWord = conflicts === 1 ? "CONFLICT" : "CONFLICTS";
+  // Before Spec.Audit runs, the flags on the tree are only the parse flags, so the pill shows a placeholder, not a score.
+  const audit = useMemo(
+    () =>
+      auditActive
+        ? { score: scoreDocument(tree, flagsById(tree)).score, conflicts: conflictParagraphCount(tree) }
+        : null,
+    [auditActive, tree],
+  );
+  const conflictWord = audit?.conflicts === 1 ? "CONFLICT" : "CONFLICTS";
+  const chronicleLabel = unread > 0 ? `Chronicle, ${unread} unread` : undefined;
 
   return (
     <header className="crypt-header" aria-label="Crypt header">
@@ -47,7 +56,7 @@ export function CryptHeader(): JSX.Element {
           type="button"
           className="crypt-header__sigil"
           data-tip="System.Veil · return to the entry page"
-          onClick={() => void dispatchLine("System.Veil")}
+          onClick={runOnClick("System.Veil")}
         >
           Augeron
         </button>
@@ -61,7 +70,7 @@ export function CryptHeader(): JSX.Element {
               type="button"
               className="crypt-header__specimen"
               data-tip={`${command} · plain click loads it`}
-              onClick={() => void dispatchLine(command)}
+              onClick={runOnClick(command)}
             >
               {label}
             </button>
@@ -74,12 +83,21 @@ export function CryptHeader(): JSX.Element {
       </div>
 
       <div className="crypt-header__end">
-        <span
-          className={conflicts > 0 ? "crypt-header__health crypt-header__health--conflict" : "crypt-header__health"}
-          data-tip="The score is 0 to 100 from the last Spec.Audit. Each conflict pair is counted once."
-        >
-          SCORE {score} · {conflicts} {conflictWord}
-        </span>
+        {audit !== null ? (
+          <span
+            className={audit.conflicts > 0 ? "crypt-header__health crypt-header__health--conflict" : "crypt-header__health"}
+            data-tip="Score from Spec.Audit. Conflicts: paragraphs with a contradiction flag."
+          >
+            SCORE {audit.score} · {audit.conflicts} {conflictWord}
+          </span>
+        ) : (
+          <span
+            className="crypt-header__health crypt-header__health--unaudited"
+            data-tip="Run Spec.Audit to score this document and count its conflicts."
+          >
+            SCORE — <span className="crypt-header__health-label">unaudited</span>
+          </span>
+        )}
         <button
           type="button"
           className="crypt-header__tool"
@@ -87,7 +105,9 @@ export function CryptHeader(): JSX.Element {
           aria-controls="right-drawer"
           data-drawer-tab="grimoire"
           data-tip="Grimoire · System.Tool, the command pad"
-          onClick={() => shellAction({ type: "toggleDrawer", tab: "grimoire" })}
+          onClick={(event) => {
+            if (!isRepeatClick(event.detail)) toggleDrawerFromHeader("grimoire");
+          }}
         >
           Grimoire
         </button>
@@ -96,13 +116,16 @@ export function CryptHeader(): JSX.Element {
           className="crypt-header__tool"
           aria-expanded={drawer === "chronicle"}
           aria-controls="right-drawer"
+          aria-label={chronicleLabel}
           data-drawer-tab="chronicle"
           data-tip="Chronicle · System.Log, one line per run"
-          onClick={() => shellAction({ type: "toggleDrawer", tab: "chronicle" })}
+          onClick={(event) => {
+            if (!isRepeatClick(event.detail)) toggleDrawerFromHeader("chronicle");
+          }}
         >
           Chronicle
           {unread > 0 ? (
-            <span className="crypt-header__badge" aria-label={`${unread} unread`}>
+            <span className="crypt-header__badge" aria-hidden="true">
               {unread}
             </span>
           ) : null}
@@ -112,7 +135,7 @@ export function CryptHeader(): JSX.Element {
           className="crypt-header__tool"
           aria-pressed={audioOn}
           data-tip={audioOn ? "Audio.Off · silence the cues" : "Audio.On · soft procedural cues"}
-          onClick={() => void dispatchLine(audioOn ? "Audio.Off" : "Audio.On")}
+          onClick={runOnClick(audioOn ? "Audio.Off" : "Audio.On")}
         >
           Audio
         </button>

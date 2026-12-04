@@ -7,7 +7,7 @@ import { RightDrawer, closeDrawerKeepingFocus } from "./components/RightDrawer";
 import { RitualDock } from "./components/RitualDock";
 import { ThresholdVeil } from "./components/ThresholdVeil";
 import { clearSelection, dispatchLine, getState, useWorkbench } from "./state/useWorkbenchStore";
-import { getShell, useShell } from "./state/shellStore";
+import { advanceUnread, getShell, shellAction, useShell } from "./state/shellStore";
 
 const VIEW_KEYS = new Set(["a", "h", "f", "u", "r"]);
 /** Physical keys for the view letters. A non-Latin layout reports other characters, so the key position decides instead. */
@@ -46,6 +46,7 @@ function viewLetter(event: KeyboardEvent): string | null {
 export function App(): JSX.Element {
   const splitCoord = useWorkbench((s) => s.splitCoord);
   const veilOpen = useWorkbench((s) => s.veilOpen);
+  const log = useWorkbench((s) => s.wb.log);
   const drawer = useShell((s) => s.drawer);
   const pinned = useShell((s) => s.pinned);
   const benchRef = useRef<HTMLDivElement | null>(null);
@@ -58,6 +59,16 @@ export function App(): JSX.Element {
     if (!bench) return;
     bench.inert = veilOpen;
   }, [veilOpen]);
+
+  // The Chronicle badge counts new System.Log lines in this one place, so it updates while the drawer is closed.
+  // The baseline is the log at mount: the welcome entry is read from the start.
+  const seenLog = useRef(log);
+  useEffect(() => {
+    const previous = seenLog.current;
+    seenLog.current = log;
+    if (previous === log) return;
+    shellAction({ type: "setUnread", unread: advanceUnread(previous, log, getShell().unread) });
+  }, [log]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {

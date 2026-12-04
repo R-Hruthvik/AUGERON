@@ -58,16 +58,22 @@ export function visibleNodeIds(tree: DocumentTree, view: ViewSpecCode, level: nu
 }
 
 /**
- * The number of distinct CONTRADICTION pairs. Core writes a flag on both paragraphs of a pair, each naming the other,
- * so the pair is keyed by its two coordinates in sorted order and counted once.
+ * The ids of the paragraphs the sheet draws right now. Brief mode draws excerpts instead of paragraph rows, so it draws
+ * none of them, and a lantern or a Jump control on a paragraph then has to clear the brief first.
  */
-export function conflictPairCount(tree: DocumentTree): number {
-  const pairs = new Set<string>();
-  for (const node of flattenNodes(tree)) {
-    for (const flag of node.flags) {
-      if (flag.type !== "CONTRADICTION" || flag.relatedCoordinate === undefined) continue;
-      pairs.add([node.coordinate, flag.relatedCoordinate].sort().join(" | "));
-    }
-  }
-  return pairs.size;
+export function sheetVisibleIds(
+  tree: DocumentTree,
+  view: ViewSpecCode,
+  level: number | undefined,
+  brief: number | undefined,
+): Set<string> {
+  return brief === undefined ? visibleNodeIds(tree, view, level) : new Set();
+}
+
+/**
+ * The number of paragraphs that carry at least one CONTRADICTION flag. Core writes the flag on both paragraphs of a
+ * conflicting pair, so one pair counts as two paragraphs. The health pill reads this count.
+ */
+export function conflictParagraphCount(tree: DocumentTree): number {
+  return flattenNodes(tree).filter((node) => node.flags.some((flag) => flag.type === "CONTRADICTION")).length;
 }

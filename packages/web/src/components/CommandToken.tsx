@@ -1,6 +1,7 @@
 import { useRef, useState, type JSX, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { dispatchLine } from "../state/useWorkbenchStore";
 import { MOD_KEY, isCoarsePointer } from "../platform";
+import { isRepeatClick } from "./clickGuard";
 
 interface Props {
   /** Text shown in the document or pad, as written. */
@@ -53,15 +54,17 @@ export function CommandToken({
   };
   const onMouseDown = (event: MouseEvent<HTMLButtonElement>): void => {
     if (event.button === 1) {
-      // Block the browser's middle-click auto-scroll, then run.
+      // Block the browser's middle-click auto-scroll. A repeated press of a double-click does not run again.
       event.preventDefault();
-      run();
+      if (!isRepeatClick(event.detail)) run();
     }
   };
   const onAuxClick = (event: MouseEvent<HTMLButtonElement>): void => {
     if (event.button === 1) event.preventDefault();
   };
   const onClick = (event: MouseEvent<HTMLButtonElement>): void => {
+    // The second click of a double-click carries detail 2. The command already ran on the first click.
+    if (isRepeatClick(event.detail)) return;
     const tap = tapRuns && (pointerType.current === "touch" || isCoarsePointer());
     if (event.metaKey || event.ctrlKey || plainClickRuns || tap) {
       event.stopPropagation();

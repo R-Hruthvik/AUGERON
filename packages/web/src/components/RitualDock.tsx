@@ -1,7 +1,8 @@
 import { useMemo, type JSX } from "react";
 import { countProjected, flattenNodes, projectTree, type ViewSpecCode } from "@augeron/core";
-import { clearSelection, dispatchLine, useWorkbench } from "../state/useWorkbenchStore";
+import { clearSelection, useWorkbench } from "../state/useWorkbenchStore";
 import { CommandLine } from "./CommandLine";
+import { runOnClick } from "./runClick";
 
 const RUNES: readonly { code: ViewSpecCode; key: string; label: string; tip: string }[] = [
   { code: "a", key: "[a]", label: "All", tip: "View.Spec(a) · the full document" },
@@ -38,7 +39,7 @@ export function RitualDock(): JSX.Element {
             type="button"
             className="ritual-dock__primary"
             data-tip="Spec.Audit · check the document for contradictions, broken references, vague terms and uncited claims"
-            onClick={() => void dispatchLine("Spec.Audit")}
+            onClick={runOnClick("Spec.Audit")}
           >
             Spec.Audit
           </button>
@@ -46,7 +47,7 @@ export function RitualDock(): JSX.Element {
             type="button"
             className="ritual-dock__quiet"
             data-tip="System.Undo · restore the previous text"
-            onClick={() => void dispatchLine("System.Undo")}
+            onClick={runOnClick("System.Undo")}
           >
             Undo
           </button>
@@ -60,7 +61,7 @@ export function RitualDock(): JSX.Element {
               className="rune"
               aria-pressed={brief === undefined && view === code}
               data-tip={tip}
-              onClick={() => void dispatchLine(`View.Spec(${code})`)}
+              onClick={runOnClick(`View.Spec(${code})`)}
             >
               <span className="rune__key">{key}</span>
               <span className="rune__label">{label}</span>
@@ -74,7 +75,7 @@ export function RitualDock(): JSX.Element {
             className="rune"
             aria-pressed={brief !== undefined}
             data-tip="View.Brief(2) · the two key sentences of each section, with addresses"
-            onClick={() => void dispatchLine("View.Brief(2)")}
+            onClick={runOnClick("View.Brief(2)")}
           >
             <span className="rune__label">Brief</span>
           </button>
