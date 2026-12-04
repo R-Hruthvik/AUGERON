@@ -11,7 +11,7 @@ export const NLI_CONTRADICTION_THRESHOLD = 0.8;
 /** Two sentences pair only when they share at least this many topic stems. One shared word was too noisy. */
 const NLI_MIN_SHARED_STEMS = 2;
 /** Stems in more than this share of the requirement sentences are too common to pair on. */
-const NLI_COMMON_STEM_SHARE = 0.1;
+const NLI_COMMON_STEM_SHARE = 0.85;
 const SNIPPET_CHARS = 100;
 
 /**
@@ -25,12 +25,18 @@ export function nliCandidatePairs(tree: DocumentTree, scope: ReadonlySet<string>
     .flatMap((section) => section.sentences)
     .filter((sentence) => sentence.modals.length > 0);
   const allStems = sentences.map((sentence) => subjectStems(sentence.text));
-  // A stem found in many requirement sentences ("system" in EARS specs) says nothing about the topic, so it
-  // does not pair sentences. The limit is 10% of the sentences, and never below 2.
+  // A stem found in nearly every requirement sentence says nothing about the topic, so it does not pair sentences.
+  // The limit is 85% of the sentences, and never below 2. When the limit removes every stem of a sentence (a
+  // templated spec repeats the same words in each line), the sentence keeps its least frequent stems instead.
   const frequency = new Map<string, number>();
   for (const list of allStems) for (const stem of list) frequency.set(stem, (frequency.get(stem) ?? 0) + 1);
   const common = Math.max(2, Math.floor(sentences.length * NLI_COMMON_STEM_SHARE));
-  const stems = allStems.map((list) => new Set(list.filter((stem) => (frequency.get(stem) ?? 0) <= common)));
+  const stems = allStems.map((list) => {
+    const kept = list.filter((stem) => (frequency.get(stem) ?? 0) <= common);
+    if (kept.length > 0 || list.length === 0) return new Set(kept);
+    const rarest = Math.min(...list.map((stem) => frequency.get(stem) ?? 0));
+    return new Set(list.filter((stem) => (frequency.get(stem) ?? 0) === rarest));
+  });
   const inScope = (index: number): boolean =>
     scope === null || scope.has(tree.indexByCoord[sentences[index]?.coordinate ?? ""] ?? "");
 

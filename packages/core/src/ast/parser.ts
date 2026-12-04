@@ -1,6 +1,6 @@
 import type { DocNode, DocumentTree, NodeFlag } from "../types.js";
 import { letterSuffix } from "./coordinate.js";
-import { codeSpanScanner } from "./codeSpans.js";
+import { linesSpanScanner, type LinesSpanScanner } from "./codeSpans.js";
 import {
   brokenRefFlags,
   classifyRole,
@@ -85,29 +85,43 @@ function closesFence(line: string, marker: string): boolean {
  *
  * The scan is linear in the line length. Each run is visited once, the next "<!--" is searched for only after the
  * position passes it, and each "-->" is searched for from the position after the previous one.
+ *
+ * A code span may cross line ends inside one paragraph, as CommonMark allows. `spans` reads every line of the
+ * document, and `lineStart` is this line's absolute offset in it. `codeUntil` is the absolute end of a span that an
+ * earlier line opened, or -1. The result gives the comment state and the end of a span that runs past this line.
  */
-function endsInsideComment(line: string, startsInside: boolean): boolean {
-  const spans = codeSpanScanner(line);
+function endsInsideComment(
+  line: string,
+  startsInside: boolean,
+  spans: LinesSpanScanner,
+  lineStart: number,
+  codeUntil: number,
+): { comment: boolean; codeUntil: number } {
+  const lineEnd = lineStart + line.length;
+  // A span from an earlier line covers this whole line, or ends inside it.
+  if (codeUntil > lineEnd) return { comment: startsInside, codeUntil };
   let inside = startsInside;
-  let pos = 0;
-  let open = line.indexOf("<!--"); // the first "<!--" at or after pos, or -1
+  let pos = codeUntil > lineStart ? codeUntil - lineStart : 0;
+  let open = line.indexOf("<!--", pos); // the first "<!--" at or after pos, or -1
   for (;;) {
     if (inside) {
       const close = line.indexOf("-->", pos);
-      if (close === -1) return true;
+      if (close === -1) return { comment: true, codeUntil: -1 };
       inside = false;
       pos = close + 3;
       continue;
     }
     if (open !== -1 && open < pos) open = line.indexOf("<!--", pos);
-    const span = spans.next(pos);
-    if (open !== -1 && (span === null || open < span.start)) {
+    const found = spans.next(lineStart + pos);
+    const span = found !== null && found.start < lineEnd ? found : null;
+    if (open !== -1 && (span === null || open < span.start - lineStart)) {
       inside = true;
       pos = open + 4;
       continue;
     }
-    if (span === null) return false;
-    pos = span.end;
+    if (span === null) return { comment: false, codeUntil: -1 };
+    if (span.end > lineEnd) return { comment: false, codeUntil: span.end };
+    pos = span.end - lineStart;
   }
 }
 
@@ -133,7 +147,15 @@ function splitBlocks(markdown: string): Block[] {
     }
     pending = [];
   };
-  for (const line of splitLines(markdown)) {
+  const lines = splitLines(markdown);
+  const spans = linesSpanScanner(lines.map((line) => line.text));
+  let codeUntil = -1;
+  const scan = (text: string, index: number, startsInside: boolean): boolean => {
+    const state = endsInsideComment(text, startsInside, spans, spans.lineStarts[index] ?? 0, codeUntil);
+    codeUntil = state.codeUntil;
+    return state.comment;
+  };
+  for (const [index, line] of lines.entries()) {
     const text = line.text;
     if (fence !== null) {
       pending.push(line);
@@ -148,7 +170,7 @@ function splitBlocks(markdown: string): Block[] {
       // A blank line that would start the block is skipped, so a comment that opens on a heading line keeps no leading blank.
       if (pending.length === 0 && text.trim() === "") continue;
       pending.push(line);
-      comment = endsInsideComment(text, true);
+      comment = scan(text, index, true);
       continue;
     }
     const open = FENCE_OPEN.exec(text);
@@ -162,12 +184,12 @@ function splitBlocks(markdown: string): Block[] {
     if (heading) {
       flush();
       blocks.push({ kind: "heading", level: (heading[1] ?? "").length, text, source: spanOf(line, line) });
-      comment = endsInsideComment(text, false);
+      comment = scan(text, index, false);
     } else if (text.trim() === "") {
       flush();
     } else {
       pending.push(line);
-      comment = endsInsideComment(text, false);
+      comment = scan(text, index, false);
     }
   }
   flush();
@@ -178,21 +200,22 @@ function splitBlocks(markdown: string): Block[] {
 function endState(markdown: string): { fence: string | null; comment: boolean } {
   let fence: string | null = null;
   let comment = false;
-  for (const line of markdown.split(/\r?\n/)) {
+  const lines = splitLines(markdown).map((line) => line.text);
+  const spans = linesSpanScanner(lines);
+  let codeUntil = -1;
+  for (const [index, line] of lines.entries()) {
     if (fence !== null) {
       if (closesFence(line, fence)) fence = null;
       continue;
     }
-    if (comment) {
-      comment = endsInsideComment(line, true);
-      continue;
-    }
-    const open = FENCE_OPEN.exec(line);
+    const open = comment ? null : FENCE_OPEN.exec(line);
     if (open) {
       fence = open[1] ?? "```";
       continue;
     }
-    comment = endsInsideComment(line, false);
+    const state = endsInsideComment(line, comment, spans, spans.lineStarts[index] ?? 0, codeUntil);
+    comment = state.comment;
+    codeUntil = state.codeUntil;
   }
   return { fence, comment };
 }

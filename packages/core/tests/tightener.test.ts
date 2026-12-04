@@ -72,3 +72,9 @@ describe("Spec.Tighten keeps modal strength (F1)", () => {
     expect(findProtectedChange("Retry 3 times.", "Retry 4 times.")).toBe('number "3 times" changed');
   });
 });
+
+describe("Spec.Tighten per-match protection", () => {
+  it("keeps filler inside a code span and still removes the same filler elsewhere", () => {
+    expect(tightenText("Run `very long` now. It is very quick.")).toBe("Run `very long` now. It is quick.");
+  });
+});

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CONTRADICTION_SCORE_CAP,
   computeAuditFlags,
   flattenNodes,
   parseDocument,
@@ -44,9 +45,18 @@ describe("scoreDocument weights", () => {
     expect(result.nodes).toContainEqual({ coordinate: "§1a", score: expected });
   });
 
-  it("charges one weight per flag, so two AMBIGUOUS_TERM flags cost 30", () => {
-    const result = scoreDocument(tree, flagsFor(tree, { "§1a": ["AMBIGUOUS_TERM", "AMBIGUOUS_TERM"] }));
-    expect(result.nodes).toContainEqual({ coordinate: "§1a", score: 70 });
+  it("charges one weight per distinct flag, so two different AMBIGUOUS_TERM flags cost 30", () => {
+    const flags = flagsFor(tree, {});
+    flags.set(idAt(tree, "§1a"), [
+      { type: "AMBIGUOUS_TERM", message: "Vague term: fast." },
+      { type: "AMBIGUOUS_TERM", message: "Vague term: soon." },
+    ]);
+    expect(scoreDocument(tree, flags).nodes).toContainEqual({ coordinate: "§1a", score: 70 });
+  });
+
+  it("charges a repeated (type, message) flag on one node once", () => {
+    const result = scoreDocument(tree, flagsFor(tree, { "§1a": ["UNVERIFIED_CLAIM", "UNVERIFIED_CLAIM"] }));
+    expect(result.nodes).toContainEqual({ coordinate: "§1a", score: 90 });
   });
 
   it("clamps a node at 0 when its flags cost more than 100", () => {
@@ -81,8 +91,8 @@ describe("scoreDocument selection and document score", () => {
   });
 
   it("takes the document score as the mean of the scored nodes", () => {
-    const result = scoreDocument(tree, flagsFor(tree, { "§1a": ["CONTRADICTION"] }));
-    expect(result.score).toBe(80);
+    const result = scoreDocument(tree, flagsFor(tree, { "§1a": ["UNVERIFIED_CLAIM"] }));
+    expect(result.score).toBe(95);
     expect(result.scoredNodes).toBe(2);
   });
 
@@ -185,5 +195,35 @@ describe("Spec.Audit quality score line", () => {
     // (60 + 60 + 100) / 3 = 73.33, so the full document scores 73.
     expect(full.logBody.split("\n")[1]).toBe("Quality score: 73/100 across 3 scored nodes. Lowest: §1a (60), §2a (60).");
     expect(scoped.logBody.split("\n")[1]).toBe("Quality score: 60/100 across 1 scored node. Lowest: §1a (60).");
+  });
+});
+
+describe("scoreDocument contradiction cap", () => {
+  const CONFLICT = "# Spec\n\nThe cache SHALL keep entries for 10 days.\n\nThe cache SHALL keep entries for 20 days.\n";
+
+  it("keeps a conflicting spec at or below the cap after 20 clean requirements are added", () => {
+    const clean = Array.from({ length: 20 }, (_, i) => `The service SHALL write audit record ${i + 1} to the store.`);
+    const padded = parseDocument(`${CONFLICT}\n${clean.join("\n\n")}\n`);
+    const flags = computeAuditFlags(padded);
+    const contradictions = [...flags.values()].flat().filter((f) => f.type === "CONTRADICTION");
+    expect(contradictions.length).toBeGreaterThan(0);
+    const result = scoreDocument(padded, flags);
+    expect(result.scoredNodes).toBeGreaterThanOrEqual(22);
+    expect(result.score).toBeLessThanOrEqual(CONTRADICTION_SCORE_CAP);
+    // The uncapped mean would be far above the cap, so the cap is what holds the score down.
+    const mean = Math.round(result.nodes.reduce((sum, node) => sum + node.score, 0) / result.nodes.length);
+    expect(mean).toBeGreaterThan(CONTRADICTION_SCORE_CAP);
+  });
+
+  it("does not cap a document without a CONTRADICTION flag", () => {
+    const tree = parseDocument(SPEC);
+    expect(scoreDocument(tree, flagsFor(tree, { "§1a": ["UNVERIFIED_CLAIM"] })).score).toBe(95);
+  });
+
+  it("returns the same shape with the cap applied", () => {
+    const tree = parseDocument(SPEC);
+    const result = scoreDocument(tree, flagsFor(tree, { "§1a": ["CONTRADICTION"] }));
+    expect(Object.keys(result).sort()).toEqual(["nodes", "score", "scoredNodes"]);
+    expect(result.score).toBe(Math.min(Math.round((60 + 100) / 2), CONTRADICTION_SCORE_CAP));
   });
 });

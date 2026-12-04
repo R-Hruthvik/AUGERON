@@ -1,14 +1,16 @@
 import type { DocNode, NodeFlag, SemanticRole } from "../types.js";
 import { CITATION_PATTERN, REF_PATTERN } from "./coordinate.js";
 import { BRACKET_KEY, claimCitations } from "./citations.js";
-import { citableText, proseForAudit, visibleText, withoutCodeAndLinkText } from "./markdown.js";
+import { citableText, proseForAudit, visibleText, withoutCodeAndLinkText, withoutTableRows } from "./markdown.js";
 
 /**
  * A quantity is a number with a unit or a currency sign. Bare numbers are not quantities, so
  * "Section 7", "port 443", "428 status code", "2024", "HTTP/1.1", and "1." never count as claims.
+ * A decade written with "s", such as "1980s", "2020s", or "'80s", is not a number of seconds. Only 1900s to 2090s
+ * count as decades, so "1200s" and "1800s" stay seconds.
  */
 export const QUANTITY_PATTERN =
-  /(?<![\w./])(\d[\d,]*(?:\.\d+)?)[ \t]*(%|percent\b|milliseconds?\b|ms\b|seconds?\b|secs?\b|s\b|minutes?\b|mins?\b|hours?\b|hrs?\b|h\b|days?\b|weeks?\b|months?\b|years?\b|[KMGT]?B\b|times\b|requests?\b|users?\b|customers?\b|errors?\b|transactions?\b|queries\b|rps\b|qps\b)/gi;
+  /(?<![\w./])(\d[\d,]*(?:\.\d+)?)[ \t]*(%|percent\b|milliseconds?\b|ms\b|seconds?\b|secs?\b|(?<!\b(?:19|20)\d0|['\u2019]\d0)s\b|minutes?\b|mins?\b|hours?\b|hrs?\b|h\b|days?\b|weeks?\b|months?\b|years?\b|[KMGT]?B\b|times\b|requests?\b|users?\b|customers?\b|errors?\b|transactions?\b|queries\b|rps\b|qps\b)/gi;
 
 /**
  * Quantity matches in `text`, in order. "/" before a number keeps versions such as "HTTP/1.1" out.
@@ -29,7 +31,28 @@ export function quantityMatches(text: string): RegExpMatchArray[] {
 export const CURRENCY_PATTERN = /([$€£])[ \t]?(\d[\d,]*(?:\.\d+)?)/g;
 
 const COMPARATIVE_PATTERN =
-  /\b(faster|slower|better|worse|reduces?|reduced|reducing|improves?|improved|outperforms?|cuts?|doubles?|halves?|twice|lower than|higher than)\b/i;
+  /\b(faster|slower|better|worse|reduces?|reduced|reducing|improves?|improved|outperforms?|cuts?|doubles?|halves?|twice|lower than|higher than)\b/gi;
+
+/** Comparative adjectives that describe a thing after a determiner, as in "the slower pass", when no "than" follows. */
+const DESCRIPTIVE_COMPARATIVES: ReadonlySet<string> = new Set(["faster", "slower", "better", "worse"]);
+const DETERMINER_BEFORE = /\b(?:the|a|an|this|that|its|their|our)\s+$/i;
+
+/**
+ * The first comparative that makes a claim. "the slower pass that uses an LLM" names a thing, so a comparative
+ * adjective right after a determiner is skipped unless "than" follows it.
+ */
+function comparativeClaim(text: string): string | null {
+  for (const match of text.matchAll(COMPARATIVE_PATTERN)) {
+    const word = match[1] ?? match[0];
+    const index = match.index ?? 0;
+    const descriptive =
+      DESCRIPTIVE_COMPARATIVES.has(word.toLowerCase()) &&
+      DETERMINER_BEFORE.test(text.slice(Math.max(0, index - 16), index)) &&
+      !/^\s+than\b/i.test(text.slice(index + match[0].length));
+    if (!descriptive) return word;
+  }
+  return null;
+}
 
 const DEONTIC_PATTERN = /\b(?:SHALL|MUST|REQUIRED|SHOULD|NEVER|PROHIBITED)\b/;
 const EVIDENCE_PATTERN = new RegExp(String.raw`\[\d+\]|https?:\/\/|\(Source:|\[\^[^\]\s]+\]|${BRACKET_KEY.source}`);
@@ -53,8 +76,8 @@ export function claimOf(text: string): ClaimMatch | null {
   if (quantity) return { kind: "numeric", trigger: quantity[0].trim() };
   const currency = new RegExp(CURRENCY_PATTERN.source).exec(withoutUrls);
   if (currency) return { kind: "numeric", trigger: currency[0] };
-  const comparative = COMPARATIVE_PATTERN.exec(withoutUrls);
-  if (comparative) return { kind: "comparative", trigger: comparative[1] ?? comparative[0] };
+  const comparative = comparativeClaim(withoutUrls);
+  if (comparative !== null) return { kind: "comparative", trigger: comparative };
   return null;
 }
 
@@ -92,11 +115,16 @@ const LIST_BREAK = /\n[ \t]*(?=(?:[-*+]|\d+[.)])[ \t]+)/g;
 const LIST_MARKER = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/;
 
 /** Abbreviations that end with a dot but do not end a sentence. Matched with the capital letter as written. */
-const ABBREVIATIONS_EXACT = new Set(["Dr", "Mr", "Mrs", "Ms", "Prof", "St", "Fig", "Sec", "No", "U.S"]);
+const ABBREVIATIONS_EXACT = new Set(["Dr", "Mr", "Mrs", "Ms", "Prof", "St", "Fig", "Sec", "U.S"]);
 /** Abbreviations matched in any case. */
 const ABBREVIATIONS_ANY_CASE = new Set(["approx", "vs", "e.g", "i.e"]);
 /** A single capital letter, or initials such as "J.R", are name initials. */
 const INITIALS = /^(?:[A-Z]\.)*[A-Z]$/;
+/** A label noun before a single letter makes it a label, as in "option A." or "plan B.", not a name initial. */
+const LABEL_WORD_BEFORE =
+  /\b(?:option|plan|type|class|case|step|phase|stage|grade|level|tier|part|section|appendix|annex|item|variant|version|model|group|team|scenario|choice|answer|row|column|figure|table|exhibit|category|mode|route|approach|alternative|strategy|track|path)[ \t]+$/i;
+/** Words that open a new sentence after a label letter. "A" and "An" are left out, so "A. A. Milne" stays whole. */
+const SENTENCE_OPENER_AFTER = /^\s+(?:The|This|That|These|Those|It|We|They|There|In|If|When|Each|All)\b/;
 
 /**
  * True when the dot at `dotIndex` belongs to an abbreviation or initial, such as "Dr.", "e.g.", "U.S.", or "J.".
@@ -108,7 +136,14 @@ export function isAbbreviationBefore(text: string, dotIndex: number): boolean {
   while (start > 0 && /[A-Za-z.]/.test(text.charAt(start - 1))) start -= 1;
   const token = text.slice(start, dotIndex);
   if (token === "") return false;
-  if (INITIALS.test(token)) return true;
+  // "No. 5" is a number sign. "The fallback is No. The cache" ends a sentence.
+  if (token === "No") return /^\s*\d/.test(text.slice(dotIndex + 1));
+  if (INITIALS.test(token)) {
+    if (token.length > 1) return true;
+    const before = text.slice(Math.max(0, start - 40), start);
+    const after = text.slice(dotIndex + 1, dotIndex + 16);
+    return !LABEL_WORD_BEFORE.test(before) && !SENTENCE_OPENER_AFTER.test(after);
+  }
   return ABBREVIATIONS_EXACT.has(token) || ABBREVIATIONS_ANY_CASE.has(token.toLowerCase());
 }
 
@@ -125,8 +160,13 @@ export function sentenceSpans(text: string): { start: number; end: number }[] {
   for (const match of text.matchAll(SENTENCE_BREAK)) {
     const start = match.index ?? 0;
     // "1. Alpha" at the start of a line is a list marker, not the end of a sentence.
-    const lineStart = text.lastIndexOf("\n", start - 1) + 1;
-    if (/^[ \t]*\d+\.$/.test(text.slice(lineStart, start))) continue;
+    // The marker is short, so only the last few characters are read. Scanning back to the line start would make
+    // a long single-line paragraph quadratic.
+    let lineStart = start;
+    while (lineStart > 0 && start - lineStart < 16 && text.charAt(lineStart - 1) !== "\n") lineStart -= 1;
+    if ((lineStart === 0 || text.charAt(lineStart - 1) === "\n") && /^[ \t]*\d+\.$/.test(text.slice(lineStart, start))) {
+      continue;
+    }
     // "Dr. Patel" is one sentence.
     if (isAbbreviationBefore(text, start - 1)) continue;
     cuts.push({ start, end: start + match[0].length });
@@ -194,19 +234,21 @@ export function classificationFlags(
 ): NodeFlag[] {
   if (role === "Heading" || citations.length > 0) return [];
   // Comments, code, headings, and URLs are not prose, so their numbers and comparatives are not claims.
-  const prose = proseForAudit(text);
+  // Table rows are cells, not sentences, so their numbers and comparatives are not claims either.
+  const prose = withoutTableRows(proseForAudit(text));
   const flags: NodeFlag[] = [];
   if (!isCodeFence(text)) {
+    const seen = new Set<string>();
     for (const sentence of splitSentences(prose)) {
       // A number in a requirement sentence is a target, such as "SHALL answer within 100 ms", not a claim.
       if (isRequirementSentence(sentence)) continue;
       const claim = claimOf(sentence.replace(CITATION_PATTERN, " "));
-      if (claim?.kind === "numeric") {
-        flags.push({
-          type: "UNVERIFIED_CLAIM",
-          message: `Numeric claim "${claim.trigger}" has no citation, evidence link, or § reference.`,
-        });
-      }
+      if (claim?.kind !== "numeric") continue;
+      const message = `Numeric claim "${claim.trigger}" has no citation, evidence link, or § reference.`;
+      // The same number in two sentences of one node is one claim.
+      if (seen.has(message)) continue;
+      seen.add(message);
+      flags.push({ type: "UNVERIFIED_CLAIM", message });
     }
   }
   if (flags.length > 0 || role !== "Claim") return flags;

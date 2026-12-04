@@ -5,7 +5,7 @@
 // acronyms (R37). The acronym check reads every definition in the document before it flags a usage.
 import type { DocNode, NodeFlag } from "../types.js";
 import { MODAL_KEYWORD, isRequirementSentence, splitSentences } from "../ast/classifier.js";
-import { proseForAudit, visibleText } from "../ast/markdown.js";
+import { proseForAudit, visibleText, withoutTableRows } from "../ast/markdown.js";
 import { normalizeTerm } from "./auditConfig.js";
 
 // Rule prefixes for `disableRules` in .augeron.json. Every REQUIREMENT_SMELL message starts with one of these, and a
@@ -24,6 +24,14 @@ import { normalizeTerm } from "./auditConfig.js";
 
 // isRequirementSentence lives in ast/classifier.ts so the classifier can use it. It stays exported from this module.
 export { isRequirementSentence };
+
+/**
+ * The prose that the per-sentence checks read: proseForAudit, then table rows removed. A table is one node, and its
+ * rows would otherwise read as one long sentence that collects every rule the table describes.
+ */
+function auditProse(text: string): string {
+  return withoutTableRows(proseForAudit(text));
+}
 
 /** NASA ARM placeholders. Whole words, uppercase only. */
 const PLACEHOLDER = /\b(TBD|TBC|TBR|TBS)\b/g;
@@ -63,7 +71,30 @@ const UNIT_WORDS: ReadonlySet<string> = new Set([
  * INCOSE R8 escape clauses that the vague list does not catch. "if possible", "as appropriate", and "where
  * possible" are already AMBIGUOUS_TERM in vague.ts, so they are not repeated here.
  */
-const ESCAPE_CLAUSE = /\b(where\s+applicable|as\s+necessary|if\s+practicable)\b/gi;
+const ESCAPE_CLAUSE = /\b(where\s+applicable|as\s+necessary|if\s+practicable|except\s+where)\b/gi;
+
+/**
+ * INCOSE R18 compound action list: one SHALL or MUST that governs three or more comma-separated actions, as in
+ * "SHALL validate, persist, and emit" or "SHALL validate the object, persist it to etcd, and emit a metric".
+ * Group 1 is the first item, groups 2 and 3 are the words after the commas. A noun list such as "SHALL log errors,
+ * warnings, and notices" is not matched, because its later items are not followed by an object (see compoundList).
+ */
+const COMPOUND_LIST =
+  /\b(?:SHALL|MUST)(?:\s+NOT)?\s+([a-z]+(?:\s+[^,;:.!?]*?)?),\s+([a-z]+)\b([^,;:.!?]*),\s+(?:and|or)\s+([a-z]+)\b([^,;:.!?]*)/;
+/** A determiner, pronoun, or "to" right after a list item's first word marks that word as a verb with an object. */
+const OBJECT_START = /^\s+(?:the|a|an|it|them|its|their|this|that|these|those|each|every|all|any|one|to)\b/;
+
+/** True when a modal sentence lists three or more actions under one SHALL or MUST. */
+function compoundList(sentence: string): boolean {
+  const match = COMPOUND_LIST.exec(sentence);
+  if (!match) return false;
+  const first = match[1] ?? "";
+  if (/^be\b/.test(first)) return false;
+  // "SHALL validate, persist, and emit": the first two items are one bare word each.
+  if (!/\s/.test(first) && (match[3] ?? "").trim() === "") return true;
+  // "SHALL validate the object, persist it to etcd, and emit a metric": the later items start with a verb and an object.
+  return OBJECT_START.test(match[3] ?? "") && OBJECT_START.test(match[5] ?? "");
+}
 
 /**
  * INCOSE R24 pronoun subjects. A modal sentence that opens with one of these pronouns and then a modal names no
@@ -211,6 +242,8 @@ function unitFollows(after: string): boolean {
 export function smellMessagesIn(sentence: string): string[] {
   const messages = new Set<string>();
   for (const match of sentence.matchAll(PLACEHOLDER)) {
+    // A quoted "TBD" names the placeholder, as a rule that describes it does. It is not a placeholder itself.
+    if (isQuoted(sentence, match.index ?? 0, match[0].length)) continue;
     messages.add(`Placeholder "${match[1] ?? ""}" leaves the requirement incomplete.`);
   }
   if (!MODAL_KEYWORD.test(sentence)) return [...messages];
@@ -220,7 +253,7 @@ export function smellMessagesIn(sentence: string): string[] {
   if (AND_OR.test(sentence)) {
     messages.add('INCOSE R17/R19 combinator "and/or": say "and" or "or".');
   }
-  if ([...sentence.matchAll(COMPOUND_KEYWORD)].length >= 2) {
+  if ([...sentence.matchAll(COMPOUND_KEYWORD)].length >= 2 || compoundList(sentence)) {
     messages.add("INCOSE R18 compound: one SHALL or MUST per requirement.");
   }
   for (const message of absoluteMessages(sentence)) messages.add(message);
@@ -237,10 +270,19 @@ export function smellMessagesIn(sentence: string): string[] {
   return [...messages];
 }
 
+/** Opening quote marks and the closing mark that pairs with each. */
+const QUOTE_PAIRS: Readonly<Record<string, string>> = { '"': '"', "'": "'", "\u201c": "\u201d", "\u2018": "\u2019" };
+
+/** True when the text at [index, index + length) sits between a matching pair of quote marks. */
+function isQuoted(text: string, index: number, length: number): boolean {
+  const close = QUOTE_PAIRS[text.charAt(index - 1)];
+  return close !== undefined && text.charAt(index + length) === close;
+}
+
 /** REQUIREMENT_SMELL flags for one node's text, one per distinct message, in document order. */
 export function smellFlags(text: string): NodeFlag[] {
   const messages = new Set<string>();
-  for (const sentence of splitSentences(proseForAudit(text))) {
+  for (const sentence of splitSentences(auditProse(text))) {
     for (const message of smellMessagesIn(sentence)) messages.add(message);
   }
   return [...messages].map((message) => ({ type: "REQUIREMENT_SMELL", message }));
@@ -269,6 +311,38 @@ function requirementKey(sentence: string): string {
  */
 export const MAX_DUPLICATE_FLAGS = 500;
 
+/** Words a requirement key needs before a cut-off copy of it counts as a duplicate. */
+const TRUNCATED_COPY_MIN_WORDS = 12;
+/** A cut-off copy keeps at least this share of the longer key's characters. */
+const TRUNCATED_COPY_MIN_SHARE = 0.8;
+
+/** The first TRUNCATED_COPY_MIN_WORDS words of a key, or null when the key is shorter. */
+function leadOf(key: string): string | null {
+  const parts = key.split(" ");
+  return parts.length < TRUNCATED_COPY_MIN_WORDS ? null : parts.slice(0, TRUNCATED_COPY_MIN_WORDS).join(" ");
+}
+
+/**
+ * The coordinate of an earlier long requirement that this key copies with its end cut off, or that this key copies
+ * with more text added at the end. One key must start with the other and keep at least TRUNCATED_COPY_MIN_SHARE of
+ * its length, so two requirements that only share an opening stay separate. Earlier keys are tried in order.
+ */
+function truncatedCopyOf(
+  key: string,
+  keysByLead: ReadonlyMap<string, readonly string[]>,
+  firstCoordinateByKey: ReadonlyMap<string, string>,
+): string | undefined {
+  const lead = leadOf(key);
+  if (lead === null) return undefined;
+  for (const earlier of keysByLead.get(lead) ?? []) {
+    const [shorter, longer] = earlier.length <= key.length ? [earlier, key] : [key, earlier];
+    if (longer.startsWith(shorter) && shorter.length >= longer.length * TRUNCATED_COPY_MIN_SHARE) {
+      return firstCoordinateByKey.get(earlier);
+    }
+  }
+  return undefined;
+}
+
 /**
  * INCOSE R30 duplicates. `nodes` is the flattened tree in document order. The first requirement sentence with a
  * given key is the original. Each later sentence with the same key is flagged on its own node, and the message names
@@ -277,17 +351,22 @@ export const MAX_DUPLICATE_FLAGS = 500;
  */
 export function duplicateRequirementFlags(nodes: readonly DocNode[]): Map<string, NodeFlag[]> {
   const firstCoordinateByKey = new Map<string, string>();
+  const keysByLead = new Map<string, string[]>();
   const out = new Map<string, NodeFlag[]>();
   let listed = 0;
   let noticeShown = false;
   for (const node of nodes) {
     const messages = new Set<string>();
-    for (const sentence of splitSentences(proseForAudit(node.rawText))) {
+    for (const sentence of splitSentences(auditProse(node.rawText))) {
       if (!MODAL_KEYWORD.test(sentence)) continue;
       const key = requirementKey(sentence);
-      const first = firstCoordinateByKey.get(key);
+      const first = firstCoordinateByKey.get(key) ?? truncatedCopyOf(key, keysByLead, firstCoordinateByKey);
       if (first === undefined) {
         firstCoordinateByKey.set(key, node.coordinate);
+        const lead = leadOf(key);
+        const sameLead = lead === null ? undefined : (keysByLead.get(lead) ?? []);
+        // At most 50 keys per opening, so a templated document stays linear.
+        if (lead !== null && sameLead !== undefined && sameLead.length < 50) keysByLead.set(lead, [...sameLead, key]);
         continue;
       }
       const message = `INCOSE R30 duplicate of ${first}.`;
@@ -352,6 +431,7 @@ const NOT_ACRONYMS: ReadonlySet<string> = new Set([
   "WHEN", "WHILE", "WHERE", "IF", "THEN", "THE",
   "TBD", "TBC", "TBR", "TBS", "TBA",
   "AND", "OR", "ALL", "ANY", "EACH", "NO", "NONE", "ONLY",
+  "SYSTEM", "ACTION", "NOTE", "INFO", "WARN", "TODO", "FIXME",
 ]);
 
 /**
@@ -462,7 +542,7 @@ export function undefinedAcronymFlags(
   let noticeShown = false;
   for (const node of nodes) {
     const messages = new Set<string>();
-    for (const sentence of splitSentences(proseForAudit(node.rawText))) {
+    for (const sentence of splitSentences(auditProse(node.rawText))) {
       if (!MODAL_KEYWORD.test(sentence)) continue;
       for (const acronym of acronymTokensIn(sentence)) {
         if (seen.has(acronym) || defined.has(acronym) || glossary.has(normalizeTerm(acronym)) || isExemptAcronym(acronym)) {

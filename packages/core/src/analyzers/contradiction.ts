@@ -5,7 +5,7 @@ import {
   quantityMatches,
   sentenceSpans,
 } from "../ast/classifier.js";
-import { proseForAudit } from "../ast/markdown.js";
+import { proseForAudit, withoutTableRows } from "../ast/markdown.js";
 
 /** Caps CONTRADICTION flags on one node. Pairs are still scanned, so output stays bounded. */
 const MAX_CONTRADICTIONS_PER_NODE = 5;
@@ -15,6 +15,17 @@ const MAX_CONTRADICTIONS_PER_NODE = 5;
  * Past this count, one notice flag replaces the rest.
  */
 export const MAX_CONTRADICTION_FLAGS = 500;
+/**
+ * Most sentence pairs compared in one group (same subject head). A long document that repeats one subject would
+ * otherwise cost n² comparisons. Groups are filled in document order, so the earliest pairs are always compared.
+ */
+const MAX_PAIR_CHECKS_PER_GROUP = 200_000;
+/**
+ * Most sentences of one node scanned for contradictions. A node keeps at most MAX_CONTRADICTIONS_PER_NODE flags, and a
+ * real paragraph is far shorter, so only a pasted wall of text with no blank lines reaches this. The first sentences
+ * are scanned, so the result stays deterministic.
+ */
+const MAX_SENTENCES_PER_NODE = 1000;
 /** Content words kept on each side of a number or modal when naming the subject. */
 const WINDOW_TOKENS = 3;
 /** A clause with one of these words is scoped to a condition, so it is not a contradiction with an unscoped clause. */
@@ -485,14 +496,130 @@ export function hasConflictTerm(sentence: string): boolean {
   return extractMetrics(sentence).length > 0 || extractPolarity(sentence) !== null;
 }
 
+/**
+ * Verb families for the action rule. A passive participle and its active forms map to the first word, so
+ * "MUST NOT be modified" and "MAY edit" name the same action.
+ */
+const VERB_FAMILIES: readonly (readonly [canonical: string, forms: readonly string[]])[] = [
+  ["modify", ["modify", "modifies", "modified", "modifying", "edit", "edits", "edited", "editing", "alter", "alters", "altered", "altering", "mutate", "mutates", "mutated", "mutating"]],
+  ["delete", ["delete", "deletes", "deleted", "deleting", "remove", "removes", "removed", "removing", "purge", "purges", "purged", "purging"]],
+];
+const VERB_OF = new Map<string, string>(
+  VERB_FAMILIES.flatMap(([canonical, forms]) => forms.map((form): [string, string] => [form, canonical])),
+);
+
+/** The canonical verb of a raw word: its family, or its stem. */
+function verbOf(raw: string): string {
+  const word = raw.toLowerCase();
+  return VERB_OF.get(word) ?? stem(word);
+}
+
+/** Negative markers for the action rule, uppercase modals and plain English. */
+const ACTION_NEGATIVE = "MUST NOT|SHALL NOT|MUST NEVER|SHALL NEVER|NEVER|cannot|can not|can't|may not|must not|shall not|never";
+/** Non-negative markers for the action rule. "always" states the action as a rule, as a modal does. */
+const ACTION_POSITIVE = "MUST|SHALL|MAY|can|may|must|shall|always";
+/** "<object> MUST NOT be <participle>": a passive prohibition with no actor. */
+const PASSIVE_PROHIBITION = new RegExp(`^(.*?)\\b(?:${ACTION_NEGATIVE})\\s+be\\s+([a-z]+)\\b`);
+/** "<actor> <marker> <verb> <object>": an active clause. An adverb ending in -ly may sit before the verb. */
+const ACTIVE_ACTION = new RegExp(`^(.*?)\\b(${ACTION_NEGATIVE}|${ACTION_POSITIVE})\\s+(?:[a-z]+ly\\s+)?([a-z]+)\\b(.*)$`);
+const NEGATIVE_MARKER = new RegExp(`^(?:${ACTION_NEGATIVE})$`);
+
+/** Most object stems one action clause keeps. */
+const ACTION_OBJECT_STEMS = 6;
+
+/**
+ * One action clause for the action rule. `actor` is null for a passive prohibition, whose subject is its object.
+ * `objects` are the content stems of the object, in document order.
+ */
+interface Action {
+  negative: boolean;
+  actor: { head: string; quals: string[] } | null;
+  verb: string;
+  objects: string[];
+  snippet: string;
+}
+
+/** Content stems of an object phrase up to the clause end. Stop, boundary, unit, and generic words are left out. */
+function objectStems(text: string): string[] {
+  const out: string[] = [];
+  for (const raw of words(text.slice(0, clauseEndAfter(text, POLARITY_CLAUSE_MARKS)))) {
+    const word = raw.toLowerCase();
+    if (BOUNDARY.has(word)) break;
+    if (word.length < 3 || STOP.has(word) || UNIT_WORDS.has(word) || GENERIC_OBJECTS.has(word)) continue;
+    const item = stem(word);
+    if (!out.includes(item)) out.push(item);
+    if (out.length >= ACTION_OBJECT_STEMS) break;
+  }
+  return out;
+}
+
+/**
+ * The action clause of a sentence: a passive prohibition ("The data of a ConfigMap MUST NOT be modified"), or an
+ * active clause with a marker ("Operators MAY modify the data of a ConfigMap", "Controllers cannot delete Secrets").
+ * A scoped sentence, a verb that is a stop word, or an object with no content words gives null.
+ */
+function actionOf(sentence: string): Action | null {
+  if (SCOPE_PATTERN.test(sentence)) return null;
+  const snippet = sentence.trim().slice(0, 100);
+  const passive = PASSIVE_PROHIBITION.exec(sentence);
+  if (passive) {
+    const subjectText = passive[1] ?? "";
+    const objects = objectStems(subjectText.slice(clauseStartBefore(subjectText, subjectText.length, POLARITY_CLAUSE_MARKS)));
+    const participle = (passive[2] ?? "").toLowerCase();
+    if (objects.length === 0 || !/(?:ed|en)$/.test(participle)) return null;
+    return { negative: true, actor: null, verb: verbOf(participle), objects, snippet };
+  }
+  const active = ACTIVE_ACTION.exec(sentence);
+  if (!active) return null;
+  const verbWord = (active[3] ?? "").toLowerCase();
+  if (STOP.has(verbWord) || verbWord === "not") return null;
+  const subjectText = active[1] ?? "";
+  const subject = contentWindow(subjectText.slice(clauseStartBefore(subjectText, subjectText.length, POLARITY_CLAUSE_MARKS)), true);
+  const objects = objectStems(active[4] ?? "");
+  if (subject.length === 0 || objects.length === 0) return null;
+  return {
+    negative: NEGATIVE_MARKER.test(active[2] ?? ""),
+    actor: { head: subject[subject.length - 1] ?? "", quals: subject.slice(0, -1) },
+    verb: verbOf(verbWord),
+    objects,
+    snippet,
+  };
+}
+
+/** Two objects match when they share two stems, or the shorter one has a single stem and it is shared. */
+function sameActionObject(a: readonly string[], b: readonly string[]): boolean {
+  const shared = a.filter((item) => b.includes(item)).length;
+  return shared >= 2 || (shared === 1 && Math.min(a.length, b.length) === 1);
+}
+
+/**
+ * Rule P. A prohibition against a permission or requirement for the same verb and object. A passive prohibition
+ * ("<object> MUST NOT be modified") has no actor, so it conflicts with any actor that may modify that object. An
+ * active prohibition ("Controllers cannot delete Secrets") conflicts only with the same actor.
+ */
+function actionsConflict(x: Action, y: Action): boolean {
+  if (x.negative === y.negative || x.verb !== y.verb) return false;
+  const [negative, positive] = x.negative ? [x, y] : [y, x];
+  if (positive.actor === null || !sameActionObject(negative.objects, positive.objects)) return false;
+  if (negative.actor === null) return true;
+  return sameSubject(negative.actor.head, negative.actor.quals, positive.actor.head, positive.actor.quals);
+}
+
+/** Modal words in any case. A sentence without one states an observation, not a rule. */
+const ANY_MODAL = /\b(?:must|shall|should|will|may|can|cannot|required|never|always)\b/i;
+/** Past-tense verbs that report a measurement: "Latency was 10 ms", "The run took 3 s". */
+const PAST_TENSE = /\b(?:was|were|had|took|ran|averaged|measured|observed|peaked|reached|stayed|remained|dropped|rose|fell|grew|increased|decreased)\b/i;
+
+/** True for a past-tense observation with no modal. Two such sentences report two runs, so they never conflict. */
+function isPastObservation(sentence: string): boolean {
+  return !ANY_MODAL.test(sentence) && PAST_TENSE.test(sentence);
+}
+
 /** One scanned sentence of a node. `index` is its position among the node's sentences. */
 interface SentenceUnit {
   text: string;
   index: number;
 }
-
-/** A whole markdown table row. Its cells are not sentences, so a row never pairs with another row of the same table. */
-const TABLE_ROW = /^[ \t]*\|.*$/gm;
 
 /**
  * The sentences of a node's prose, split with sentenceSpans. List markers are removed and whitespace is collapsed.
@@ -500,7 +627,7 @@ const TABLE_ROW = /^[ \t]*\|.*$/gm;
  * because a whole table is one node and its rows would otherwise pair with each other.
  */
 function sentencesOf(node: DocNode): SentenceUnit[] {
-  const prose = proseForAudit(node.rawText).replace(TABLE_ROW, " ");
+  const prose = withoutTableRows(proseForAudit(node.rawText));
   const units: SentenceUnit[] = [];
   for (const [index, span] of sentenceSpans(prose).entries()) {
     const text = prose
@@ -517,11 +644,14 @@ function sentencesOf(node: DocNode): SentenceUnit[] {
 type Entry =
   | { node: DocNode; sentence: number; kind: "metric"; metric: Metric }
   | { node: DocNode; sentence: number; kind: "polarity"; polarity: Polarity }
-  | { node: DocNode; sentence: number; kind: "quantifier"; quantified: Quantified };
+  | { node: DocNode; sentence: number; kind: "quantifier"; quantified: Quantified }
+  | { node: DocNode; sentence: number; kind: "action"; action: Action };
 
 function isScoped(entry: Entry): boolean {
   if (entry.kind === "metric") return entry.metric.scoped;
   if (entry.kind === "polarity") return entry.polarity.scoped;
+  // actionOf returns null for a scoped sentence, so an action entry is never scoped.
+  if (entry.kind === "action") return false;
   return entry.quantified.scoped;
 }
 
@@ -631,6 +761,13 @@ function pairMessages(a: Entry, b: Entry): { forA: string; forB: string } | null
       forB: `"${b.polarity.snippet}" contradicts "${a.polarity.snippet}" in ${a.node.coordinate}.`,
     };
   }
+  if (a.kind === "action" && b.kind === "action") {
+    if (!actionsConflict(a.action, b.action)) return null;
+    return {
+      forA: `"${a.action.snippet}" contradicts "${b.action.snippet}" in ${b.node.coordinate}.`,
+      forB: `"${b.action.snippet}" contradicts "${a.action.snippet}" in ${a.node.coordinate}.`,
+    };
+  }
   if (a.kind === "quantifier" && b.kind === "quantifier") {
     if (!quantifiersConflict(a.quantified, b.quantified)) return null;
     return {
@@ -652,6 +789,8 @@ function pairMessages(a: Entry, b: Entry): { forA: string; forB: string } | null
  */
 export function detectContradictions(nodes: readonly DocNode[]): Map<string, NodeFlag[]> {
   const groups = new Map<string, Entry[]>();
+  // Action entries are compared after every other group, so a pair that another rule already flagged is skipped.
+  const actionGroups = new Map<string, Entry[]>();
   const add = (key: string, entry: Entry): void => {
     const list = groups.get(key) ?? [];
     list.push(entry);
@@ -661,7 +800,9 @@ export function detectContradictions(nodes: readonly DocNode[]): Map<string, Nod
   for (const node of nodes) {
     if (node.role === "Heading") continue;
     const numeric = node.role === "Requirement" || node.role === "Claim";
-    for (const unit of sentencesOf(node)) {
+    for (const unit of sentencesOf(node).slice(0, MAX_SENTENCES_PER_NODE)) {
+      // "Latency was 10 ms." reports a run. Two reports with different values are not a conflict.
+      if (isPastObservation(unit.text)) continue;
       if (numeric) {
         for (const metric of extractMetrics(unit.text)) {
           add(`metric|${metric.unitClass}|${metric.head}`, { node, sentence: unit.index, kind: "metric", metric });
@@ -673,6 +814,12 @@ export function detectContradictions(nodes: readonly DocNode[]): Map<string, Nod
       if (quantified) {
         const key = `quantifier|${quantified.modal}|${quantified.subject}|${quantified.verb}`;
         add(key, { node, sentence: unit.index, kind: "quantifier", quantified });
+      }
+      const action = actionOf(unit.text);
+      if (action) {
+        const list = actionGroups.get(action.verb) ?? [];
+        list.push({ node, sentence: unit.index, kind: "action", action });
+        actionGroups.set(action.verb, list);
       }
     }
   }
@@ -702,15 +849,36 @@ export function detectContradictions(nodes: readonly DocNode[]): Map<string, Nod
     }
   };
 
-  for (const entries of groups.values()) {
-    for (let i = 0; i < entries.length; i += 1) {
+  // Sentence pairs already flagged, so the action rule does not repeat a conflict another rule found.
+  const flaggedPairs = new Set<string>();
+  const pairKey = (a: Entry, b: Entry): string => `${a.node.id}#${a.sentence}|${b.node.id}#${b.sentence}`;
+  for (const entries of [...groups.values(), ...actionGroups.values()]) {
+    // Entries are in document order, so one node's entries sit together. nextNode[j] is the first index after j
+    // whose node differs, which lets a full node skip the rest of its own entries in one step.
+    const nextNode = new Array<number>(entries.length).fill(entries.length);
+    for (let j = entries.length - 2; j >= 0; j -= 1) {
+      nextNode[j] = entries[j]?.node.id === entries[j + 1]?.node.id ? (nextNode[j + 1] ?? entries.length) : j + 1;
+    }
+    let checks = 0;
+    for (let i = 0; i < entries.length && checks < MAX_PAIR_CHECKS_PER_GROUP; i += 1) {
+      const a = entries[i];
+      if (!a) continue;
+      if (noticeShown) return flagsById;
       for (let j = i + 1; j < entries.length; j += 1) {
-        const a = entries[i];
         const b = entries[j];
-        if (!a || !b) continue;
+        if (!b) continue;
+        // A pair whose nodes are both full cannot add a flag, so it is not compared.
+        if (!room(a.node.id) && !room(b.node.id)) {
+          j = (nextNode[j] ?? entries.length) - 1;
+          continue;
+        }
         if (a.node.id === b.node.id && a.sentence === b.sentence) continue;
+        checks += 1;
+        if (checks > MAX_PAIR_CHECKS_PER_GROUP) break;
+        if (a.kind === "action" && flaggedPairs.has(pairKey(a, b))) continue;
         const messages = pairMessages(a, b);
         if (messages === null) continue;
+        flaggedPairs.add(pairKey(a, b));
         const type = "CONTRADICTION";
         emit(a.node, { type, message: messages.forA, relatedCoordinate: b.node.coordinate });
         emit(b.node, { type, message: messages.forB, relatedCoordinate: a.node.coordinate });

@@ -1,4 +1,4 @@
-import { codeSpanScanner, codeSpans } from "./codeSpans.js";
+import { codeSpans, linesSpanScanner } from "./codeSpans.js";
 
 /**
  * Text that a reference check should read. Inline code spans are removed, because they show syntax
@@ -74,6 +74,36 @@ function nextIndexOf(line: string, ch: string): (from: number) => number {
 
 // Fence rules match the parser: up to 3 indent characters, then a run of 3 or more ` or ~.
 const FENCE_OPEN = /^[ \t]{0,3}(`{3,}|~{3,})/;
+
+/**
+ * Table lines: a row that starts with "|", and a delimiter row such as "| --- | :---: |" or "---|---". Each pattern
+ * has one way to match, so the scan is linear.
+ */
+const LEADING_PIPE_ROW = /^[ \t]*\|/;
+const DELIMITER_ROW = /^[ \t]*(?:\|[ \t]*)?:?-+:?(?:[ \t]*\|[ \t]*:?-+:?)+[ \t]*(?:\|[ \t]*)?$/;
+
+/**
+ * The text with each Markdown table row replaced by one space. Cells are not sentences, so a whole table read as prose
+ * would merge every row into one sentence. Smell, vague-term, claim, and contradiction checks read the text after this.
+ * A row is a line that starts with "|", or, in a table written without outer pipes, the header line above a
+ * delimiter row and each line with a "|" below it.
+ */
+export function withoutTableRows(text: string): string {
+  const lines = text.split("\n");
+  const drop = lines.map((line) => LEADING_PIPE_ROW.test(line));
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!DELIMITER_ROW.test(lines[i] ?? "")) continue;
+    drop[i] = true;
+    if (i > 0 && (lines[i - 1] ?? "").includes("|")) drop[i - 1] = true;
+    let j = i + 1;
+    while (j < lines.length && (lines[j] ?? "").includes("|")) {
+      drop[j] = true;
+      j += 1;
+    }
+    i = j - 1;
+  }
+  return lines.map((line, i) => (drop[i] ? " " : line)).join("\n");
+}
 const FENCE_CLOSE = /^[ \t]{0,3}(`{3,}|~{3,})[ \t\r]*$/;
 const HEADING_LINE = /^ {0,3}#{1,6}[ \t]/;
 
@@ -91,14 +121,29 @@ export function proseForAudit(text: string): string {
   const out: string[] = [];
   let fence: string | null = null;
   let inComment = false;
-  for (const line of text.split("\n")) {
+  const lines = text.split("\n");
+  const spans = linesSpanScanner(lines);
+  // The absolute end of a code span that an earlier line opened, or -1.
+  let codeUntil = -1;
+  for (const [index, line] of lines.entries()) {
+    const lineStart = spans.lineStarts[index] ?? 0;
     if (fence !== null) {
       const close = FENCE_CLOSE.exec(line);
       const run = close?.[1] ?? "";
       if (run.charAt(0) === fence.charAt(0) && run.length >= fence.length) fence = null;
       continue;
     }
-    if (!inComment) {
+    if (codeUntil > lineStart + line.length) {
+      out.push(" ");
+      continue;
+    }
+    let pos = 0;
+    let kept = "";
+    if (codeUntil !== -1) {
+      pos = codeUntil - lineStart;
+      kept = " ";
+      codeUntil = -1;
+    } else if (!inComment) {
       const open = FENCE_OPEN.exec(line);
       if (open) {
         fence = open[1] ?? "";
@@ -110,7 +155,6 @@ export function proseForAudit(text: string): string {
         continue;
       }
     }
-    let pos = 0;
     if (inComment) {
       const close = line.indexOf("-->");
       if (close === -1) continue;
@@ -118,17 +162,22 @@ export function proseForAudit(text: string): string {
       pos = close + 3;
     }
     // Each backtick is a candidate. The code span scanner accepts it only when a CommonMark span opens there.
+    // A span may run onto later lines of the paragraph, so a "<!--" inside it never opens a comment.
     const markup = /<!--|`|https?:\/\/\S+/g;
-    const spans = codeSpanScanner(line);
     let consumed = pos;
     markup.lastIndex = pos;
-    let kept = "";
     for (let match = markup.exec(line); match !== null; match = markup.exec(line)) {
       let end: number;
       if (match[0] === "`") {
-        const span = spans.next(consumed);
-        if (span === null || span.start !== match.index) continue;
-        end = span.end;
+        const span = spans.next(lineStart + consumed);
+        if (span === null || span.start !== lineStart + match.index) continue;
+        if (span.end > lineStart + line.length) {
+          kept += `${line.slice(pos, match.index)} `;
+          codeUntil = span.end;
+          pos = line.length;
+          break;
+        }
+        end = span.end - lineStart;
       } else {
         end = match.index + match[0].length;
       }
@@ -161,7 +210,12 @@ function withoutCommentsAndCode(text: string): string {
   const out: string[] = [];
   let fence: string | null = null;
   let inComment = false;
-  for (const line of text.split("\n")) {
+  const lines = text.split("\n");
+  const spans = linesSpanScanner(lines);
+  // The absolute end of a code span that an earlier line opened, or -1.
+  let codeUntil = -1;
+  for (const [index, line] of lines.entries()) {
+    const lineStart = spans.lineStarts[index] ?? 0;
     if (fence !== null) {
       const close = FENCE_CLOSE.exec(line);
       const run = close?.[1] ?? "";
@@ -169,7 +223,17 @@ function withoutCommentsAndCode(text: string): string {
       out.push(" ");
       continue;
     }
-    if (!inComment) {
+    if (codeUntil > lineStart + line.length) {
+      out.push(" ");
+      continue;
+    }
+    let pos = 0;
+    let kept = "";
+    if (codeUntil !== -1) {
+      pos = codeUntil - lineStart;
+      kept = " ";
+      codeUntil = -1;
+    } else if (!inComment) {
       const open = FENCE_OPEN.exec(line);
       if (open) {
         fence = open[1] ?? "";
@@ -177,8 +241,6 @@ function withoutCommentsAndCode(text: string): string {
         continue;
       }
     }
-    let pos = 0;
-    let kept = "";
     if (inComment) {
       const close = line.indexOf("-->");
       if (close === -1) {
@@ -192,7 +254,6 @@ function withoutCommentsAndCode(text: string): string {
     // A backtick is a candidate at every position. The code span scanner decides whether it opens a span, so a
     // span that opens before a "<!--" or a URL wins, as it did under the regex's left-to-right match.
     const markup = /<!--|`|https?:\/\/\S+/g;
-    const spans = codeSpanScanner(line);
     // Every token before `consumed` is used up, so a backtick inside a URL is not a span opener.
     let consumed = pos;
     markup.lastIndex = pos;
@@ -203,10 +264,16 @@ function withoutCommentsAndCode(text: string): string {
         continue;
       }
       if (match[0] === "`") {
-        const span = spans.next(consumed);
-        if (span === null || span.start !== match.index) continue;
+        const span = spans.next(lineStart + consumed);
+        if (span === null || span.start !== lineStart + match.index) continue;
         kept += `${line.slice(pos, match.index)} `;
-        pos = span.end;
+        if (span.end > lineStart + line.length) {
+          // The span runs onto a later line of the paragraph.
+          codeUntil = span.end;
+          pos = line.length;
+          break;
+        }
+        pos = span.end - lineStart;
       } else {
         kept += `${line.slice(pos, match.index)} `;
         const close = line.indexOf("-->", match.index + match[0].length);

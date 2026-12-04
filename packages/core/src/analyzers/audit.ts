@@ -3,7 +3,7 @@ import { brokenRefFlags, isCodeFence, unverifiedClaimFlags } from "../ast/classi
 import { citationKeyFlags, collectReferenceKeys } from "../ast/citations.js";
 import { splitSentences } from "../ast/classifier.js";
 import { flattenNodes } from "../ast/flatten.js";
-import { proseForAudit } from "../ast/markdown.js";
+import { proseForAudit, withoutTableRows } from "../ast/markdown.js";
 import { applyAuditConfig, glossaryTerms } from "./auditConfig.js";
 import { detectContradictions } from "./contradiction.js";
 import {
@@ -25,7 +25,8 @@ const NO_TERMS: ReadonlySet<string> = new Set<string>();
  */
 export function vagueTermFlags(text: string, glossary: ReadonlySet<string> = NO_TERMS): NodeFlag[] {
   const terms = new Set<string>();
-  for (const sentence of splitSentences(proseForAudit(text))) {
+  // Table rows are cells, not sentences, so they are dropped as smellFlags drops them.
+  for (const sentence of splitSentences(withoutTableRows(proseForAudit(text)))) {
     if (!isRequirementSentence(sentence)) continue;
     for (const term of vagueTermsIn(sentence)) terms.add(term);
   }

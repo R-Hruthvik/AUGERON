@@ -66,6 +66,66 @@ export function codeSpanScanner(line: string): CodeSpanScanner {
   };
 }
 
+/** Lines that end a paragraph, so a code span never crosses them: blank lines, fence lines, and heading lines. */
+const BLANK_LINE = /^[ \t\r]*$/;
+const BARRIER_LINE = /^[ \t]{0,3}(?:`{3,}|~{3,}|#{1,6}(?:[ \t]|$))/;
+/** A list item marker. Each item is its own paragraph, so a span never runs from one item into the next. */
+const LIST_ITEM_LINE = /^[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
+
+/**
+ * A scanner over several lines, for code spans that cross line ends inside one paragraph, as CommonMark allows.
+ * Positions are absolute: line i starts at `lineStarts[i]`, which counts each line plus one for its "\n". A span
+ * never crosses a blank line. A fence line or a heading line is a paragraph of its own, so spans stay inside it. A
+ * list item line starts a new paragraph, so a span never crosses from one item into the next.
+ * `next(from)` has the same contract as CodeSpanScanner: `from` must not decrease between calls. Linear in total.
+ */
+export interface LinesSpanScanner extends CodeSpanScanner {
+  readonly lineStarts: readonly number[];
+}
+
+export function linesSpanScanner(lines: readonly string[]): LinesSpanScanner {
+  const lineStarts: number[] = [];
+  const runs: BacktickRun[] = [];
+  let offset = 0;
+  let segment: string[] = [];
+  let segmentStart = 0;
+  const flush = (): void => {
+    if (segment.length === 0) return;
+    for (const run of backtickRuns(segment.join("\n"))) {
+      runs.push({
+        start: run.start + segmentStart,
+        length: run.length,
+        closeEnd: run.closeEnd === -1 ? -1 : run.closeEnd + segmentStart,
+      });
+    }
+    segment = [];
+  };
+  for (const line of lines) {
+    lineStarts.push(offset);
+    const barrier = BARRIER_LINE.test(line);
+    if (BLANK_LINE.test(line) || barrier || LIST_ITEM_LINE.test(line)) flush();
+    if (!BLANK_LINE.test(line)) {
+      if (segment.length === 0) segmentStart = offset;
+      segment.push(line);
+      if (barrier) flush();
+    }
+    offset += line.length + 1;
+  }
+  flush();
+  let at = 0;
+  return {
+    lineStarts,
+    next(from: number): CodeSpan | null {
+      let run = runs[at];
+      while (run !== undefined && (run.start < from || run.closeEnd === -1)) {
+        at += 1;
+        run = runs[at];
+      }
+      return run === undefined ? null : { start: run.start, end: run.closeEnd };
+    },
+  };
+}
+
 /** Every code span in `line`, left to right, with no overlap. */
 export function codeSpans(line: string): CodeSpan[] {
   const scanner = codeSpanScanner(line);

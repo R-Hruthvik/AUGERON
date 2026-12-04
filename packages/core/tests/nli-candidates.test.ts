@@ -63,6 +63,15 @@ describe("nliCandidatePairs", () => {
   });
 });
 
+describe("nliCandidatePairs on templated specs", () => {
+  it("finds pairs in 500 templated requirements, capped at NLI_MAX_PAIRS", () => {
+    const lines = Array.from({ length: 500 }, (_, i) => `The gateway SHALL keep record ${i + 1} for ${(i + 1) * 3} days.`);
+    const pairs = nliCandidatePairs(parseDocument(`# Gateway\n\n${lines.join("\n\n")}\n`));
+    expect(pairs.length).toBeGreaterThan(0);
+    expect(pairs.length).toBeLessThanOrEqual(NLI_MAX_PAIRS);
+  });
+});
+
 describe("renderNliReport", () => {
   const pairs: NliCandidatePair[] = [
     {
