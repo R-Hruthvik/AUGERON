@@ -308,8 +308,9 @@ kbd {
   margin: 0 var(--ridge-lantern-px, 24px);
 }
 
-/* The dot's own ring (.lantern:focus-visible::before) is the focus mark in the dense ridge. The default outline is
-   4px wide and sits past the 24px hit area, and the scroll root's overflow-y hidden would clip it. */
+/* The dot's own ring (.lantern:focus-visible::before) is the focus mark in the dense ridge. The default outline is 4px wide
+   with a 1px offset, so it reaches 5px past the 24px box and into the next lantern's box at the 24px pitch. The 36px
+   ridge is tall enough that the outline is not clipped vertically, so the reason here is the overlap, not clipping. */
 .lantern-ridge--dense .lantern:focus-visible {
   outline: none;
 }
