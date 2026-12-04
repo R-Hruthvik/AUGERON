@@ -77,3 +77,19 @@ describe("startup read of the stored payload (W-COR-5)", () => {
     expect(store.getState().toolText).toContain("AI.Config()");
   });
 });
+
+describe("writes after a failed startup read (W-COR-4)", () => {
+  it("does not write IndexedDB over a record it could not read, and saves to localStorage instead", async () => {
+    const raw = payload("# Stored\n\nStored body.", "Spec.Audit");
+    const idb = createFakeIndexedDb({ [IDB_KEY]: raw }, { failRead: true });
+
+    const store = await load(idb);
+    await settle();
+    store.setToolText("typed after the failed read");
+    store.flushPersist();
+    await settle();
+
+    expect(idb.records.get(IDB_KEY)).toBe(raw);
+    expect(stubs.local.getItem(LOCAL_KEY)).toContain("typed after the failed read");
+  });
+});

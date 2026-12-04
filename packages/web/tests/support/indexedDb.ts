@@ -13,7 +13,10 @@ export interface FakeIndexedDb {
   readonly records: Map<string, string>;
 }
 
-export function createFakeIndexedDb(seed: Readonly<Record<string, string>> = {}): FakeIndexedDb {
+export function createFakeIndexedDb(
+  seed: Readonly<Record<string, string>> = {},
+  options: { readonly failRead?: boolean } = {},
+): FakeIndexedDb {
   const records = new Map<string, string>(Object.entries(seed));
   const stores = new Set<string>();
   let created = false;
@@ -35,6 +38,14 @@ export function createFakeIndexedDb(seed: Readonly<Record<string, string>> = {})
           objectStore: () => ({
             get(key: string) {
               const request: { result: unknown; onsuccess: Handler } = { result: records.get(key), onsuccess: null };
+              if (options.failRead) {
+                // The open worked, but this read aborts, as a damaged or refused read does in a real browser.
+                setImmediate(() => {
+                  transaction.error = new Error("read refused");
+                  transaction.onabort?.();
+                });
+                return request;
+              }
               setImmediate(() => request.onsuccess?.());
               return request;
             },

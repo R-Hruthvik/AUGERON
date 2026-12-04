@@ -65,6 +65,8 @@ export const PERSIST_DEBOUNCE_MS = 400;
 export const LOG_LIMIT = 200;
 /** The text of the refusal when a line would change the document while the source editor is open. */
 export const SOURCE_EDIT_REFUSAL = "Finish the source edit first. Edit.Done applies your draft. Escape keeps it for this tab.";
+/** The text of the log entry when a command's result is dropped because the document changed while the command ran. */
+export const CHANGED_WHILE_RUNNING = "The document or the source editor changed while this command ran. Nothing from it was applied. Run it again.";
 const STORAGE_FAILURE_NOTICE =
   "Your work is not saved. IndexedDB and localStorage both refused the write. Copy your text before you close this tab.";
 /** Core commands that rebuild the tree through rebuildKeepingAudit. Core re-audits those when the tree carried flags. */
@@ -571,7 +573,11 @@ export function flushPersist(): void {
   lastPersisted = json;
   if (localWriteAllowed) writeFallback(json, true);
   void idbReady
-    .then(() => (idbWriteAllowed ? idbSet(IDB_KEY, json) : undefined))
+    .then(() => {
+      // When IndexedDB writes are off, this save counts as failed, so the localStorage fallback takes it at any size.
+      if (!idbWriteAllowed) throw new Error("IndexedDB writes are off for this page load.");
+      return idbSet(IDB_KEY, json);
+    })
     .then(
       () => undefined,
       () => {
@@ -733,6 +739,16 @@ async function restoreFromIndexedDb(): Promise<void> {
   try {
     raw = await idbGet(IDB_KEY);
   } catch {
+    // The stored record could not be read, so a write now would replace data this page has not seen. IndexedDB writes
+    // stay off for this page load, and every save goes to localStorage at any size until the next load.
+    idbWriteAllowed = false;
+    if (typeof indexedDB !== "undefined") {
+      appendLog(
+        backupEntry(
+          "Saved workbench data in IndexedDB could not be read, so IndexedDB is not written this session. Your changes are kept in localStorage.",
+        ),
+      );
+    }
     return;
   }
   if (raw === null) return;
@@ -1501,6 +1517,25 @@ export function dispatchLine(line: string, options: { commandId?: string; source
     const before = state.wb;
     const stages = splitPipeline(trimmed);
     let next = await runLine(before, trimmed, BUILTIN_REGISTRY, { padText: redactPad(state.toolText) });
+    // Edit.Done and the file loads run outside this queue, so the document or the editor can change while runLine is
+    // awaited. Writing this result then would overwrite that change, so the result is dropped and logged instead.
+    if (state.wb.history !== before.history || (state.sourceEdit && sourceEditBlocks(trimmed))) {
+      appendLog(stamp({ title: trimmed, body: "", error: CHANGED_WHILE_RUNNING }));
+      return;
+    }
+    // Entries logged while the command ran are kept, ahead of the command's own entry. Core appends one entry to the log
+    // it was given. System.ClearLog replaces the log instead, so its log is used as core returned it.
+    const own = next.log.at(-1);
+    const coreAppended =
+      own !== undefined &&
+      next.log.length === before.log.length + 1 &&
+      next.log.slice(0, -1).every((logged, index) => logged === before.log[index]);
+    next = {
+      ...next,
+      log: coreAppended ? [...state.wb.log, own] : next.log,
+      selectedNodeIds: state.wb.selectedNodeIds,
+      selectedText: state.wb.selectedText,
+    };
     const entry = next.log.at(-1);
     if (entry) loggedAt.set(entry, Date.now());
     const auditRan = stages.includes("Spec.Audit");

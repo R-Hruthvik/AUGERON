@@ -140,7 +140,13 @@ function chime(audio: AudioContext, out: AudioNode, at: number): void {
 }
 
 export function playCue(cue: Cue): void {
-  if (!enabled || !ctx || !master || ctx.state !== "running") return;
+  if (!enabled || !ctx || !master) return;
+  // A context the browser suspended, for example after a Safari interruption, is resumed here. This cue is skipped,
+  // so the next run plays once the context is running again.
+  if (ctx.state !== "running") {
+    void ctx.resume().catch(() => {});
+    return;
+  }
   const at = ctx.currentTime + 0.01;
   if (cue === "whoosh") whoosh(ctx, master, at);
   else if (cue === "bell") bell(ctx, master, at);
