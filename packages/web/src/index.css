@@ -1810,7 +1810,7 @@ strong {
   /* Registration marks sit 4px past the edge, so only vertical scrolling is allowed. */
   overflow-x: hidden;
   overflow-y: auto;
-  transition: opacity var(--dur-slow) var(--ease-out);
+  transition: opacity var(--dur-veil) var(--ease-out);
 }
 
 .veil--parting {
@@ -2351,4 +2351,154 @@ strong {
 
 :root[data-theme="halloween"] .specimen__leader.is-on path {
   stroke-dashoffset: 0;
+}
+
+/* ---------- Halloween: the gothic entry veil ---------- */
+
+/*
+ * Light and dark keep the entry page as it was. Every rule in this block is scoped to halloween, and the reduced-motion
+ * rules at the end turn off the lamp flicker, the crest orbit, and the halo transition. The parting dissolve reads
+ * --dur-veil (500ms here, 0ms under reduced motion). PART_MS.halloween in ThresholdVeil.tsx must match it.
+ */
+
+@keyframes veil-lamp-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  6% {
+    opacity: 0.86;
+  }
+  9% {
+    opacity: 0.97;
+  }
+  21% {
+    opacity: 0.82;
+  }
+  27% {
+    opacity: 1;
+  }
+  44% {
+    opacity: 0.9;
+  }
+  52% {
+    opacity: 0.84;
+  }
+  70% {
+    opacity: 1;
+  }
+  84% {
+    opacity: 0.88;
+  }
+  91% {
+    opacity: 0.96;
+  }
+}
+
+@keyframes veil-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The doorway: one full-viewport SVG behind the hero. Hairlines keep their width at any viewport size. */
+:root[data-theme="halloween"] .veil__frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  overflow: visible;
+  fill: none;
+  stroke: color-mix(in srgb, var(--brass) 45%, transparent);
+  stroke-width: 1.25px;
+  pointer-events: none;
+}
+
+:root[data-theme="halloween"] .veil__frame path,
+:root[data-theme="halloween"] .veil__frame line {
+  vector-effect: non-scaling-stroke;
+}
+
+:root[data-theme="halloween"] .veil__frame .veil__etch {
+  stroke: color-mix(in srgb, var(--lead) 30%, transparent);
+  stroke-width: 1px;
+}
+
+:root[data-theme="halloween"] .veil__frame .veil__thorns {
+  fill: color-mix(in srgb, var(--lead) 40%, transparent);
+  stroke: none;
+}
+
+/* The lamp: a brass light pool from the top centre, over the centerpiece. It flickers and sits under the hero. */
+:root[data-theme="halloween"] .veil__lamp {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 0;
+  width: 70%;
+  height: 80%;
+  transform: translateX(-50%);
+  background: radial-gradient(
+    50% 100% at 50% 0%,
+    color-mix(in srgb, var(--brass) 22%, transparent),
+    transparent 100%
+  );
+  pointer-events: none;
+  animation: veil-lamp-flicker 3.2s linear infinite;
+}
+
+/* The title block is centred in halloween: the crest, the name, and the tagline stack on one axis. */
+:root[data-theme="halloween"] .hero__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+:root[data-theme="halloween"] .veil__crest {
+  display: flex;
+  justify-content: center;
+  margin-bottom: var(--space-3);
+  color: var(--brass);
+}
+
+:root[data-theme="halloween"] .veil__crest-art {
+  width: 6rem;
+  height: 6rem;
+  overflow: visible;
+}
+
+/* The planet rides the orrery ring. Its origin is the centre of the viewBox, so it turns about the crest's centre. */
+:root[data-theme="halloween"] .veil__orbit {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation: veil-orbit 24s linear infinite;
+}
+
+/* The ember call to action: the same button, with a pumpkin halo. Text is --on-ink on --ink, about 7.1:1 (WCAG AA). */
+:root[data-theme="halloween"] .veil__exhume {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow:
+    0 0 28px color-mix(in srgb, var(--ink) 50%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--on-ink) 25%, transparent);
+  transition: box-shadow var(--dur-base) var(--ease-out);
+}
+
+:root[data-theme="halloween"] .veil__exhume:hover {
+  box-shadow:
+    0 0 40px color-mix(in srgb, var(--ink) 75%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--on-ink) 25%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="halloween"] .veil__lamp,
+  :root[data-theme="halloween"] .veil__orbit {
+    animation: none;
+  }
+
+  :root[data-theme="halloween"] .veil__exhume {
+    transition: none;
+  }
 }

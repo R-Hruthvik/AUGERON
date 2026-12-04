@@ -2,9 +2,13 @@ import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 import { closeVeil, dispatchLine, useWorkbench } from "../state/useWorkbenchStore";
 import { isRepeatClick } from "./clickGuard";
 import { prefersReducedMotion } from "./motion";
+import { AstrolabeCrest, DoorwayFrame } from "./veilArt";
 
-/** Veil-parting duration. Keep in step with the .veil--parting CSS transition. */
-const PART_MS = 280;
+/**
+ * Veil-parting duration in milliseconds, by theme. Each value must match the .veil transition, which reads --dur-veil:
+ * 500ms in halloween (styles/tokens.css) and --dur-slow (280ms) in light and dark.
+ */
+const PART_MS = { halloween: 500, default: 280 } as const;
 
 /** The load sequence, in milliseconds from the first frame. The last event lands at about 2.4 s. */
 const T = {
@@ -115,6 +119,8 @@ export function ThresholdVeil(): JSX.Element | null {
     };
   }, [reduced]);
 
+  const partMs = halloween ? PART_MS.halloween : PART_MS.default;
+
   const exhume = useCallback((): void => {
     if (partingRef.current) return;
     if (prefersReducedMotion()) {
@@ -123,8 +129,8 @@ export function ThresholdVeil(): JSX.Element | null {
     }
     partingRef.current = true;
     setParting(true);
-    partTimer.current = setTimeout(closeVeil, PART_MS);
-  }, []);
+    partTimer.current = setTimeout(closeVeil, partMs);
+  }, [partMs]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -161,6 +167,8 @@ export function ThresholdVeil(): JSX.Element | null {
       aria-labelledby="veil-title"
       aria-describedby="veil-thesis"
     >
+      {halloween ? <DoorwayFrame /> : null}
+      {halloween ? <span className="veil__lamp" aria-hidden="true" /> : null}
       <div className="hero-grid" aria-hidden="true">
         {COLUMNS.map((col) => (
           <span key={col} className={phase >= 1 ? "hero-grid__col is-on" : "hero-grid__col"} style={{ transitionDelay: `${col * 30}ms` }} />
@@ -175,6 +183,11 @@ export function ThresholdVeil(): JSX.Element | null {
 
       <section className="hero" aria-labelledby="veil-title">
         <header className="hero__head">
+          {halloween ? (
+            <div className="veil__crest">
+              <AstrolabeCrest />
+            </div>
+          ) : null}
           <h1 id="veil-title" className="hero__name">
             AUGERON
           </h1>
@@ -220,7 +233,8 @@ export function ThresholdVeil(): JSX.Element | null {
               if (!isRepeatClick(event.detail)) exhume();
             }}
           >
-            Open the workbench
+            {/* Plain text in halloween. It is not an Oberon token, so it is not passed through the renderer. */}
+            {halloween ? "Exhume.Workbench" : "Open the workbench"}
           </button>
           <span className="hero__enter">
             or press <kbd>Enter</kbd>
