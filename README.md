@@ -1,44 +1,89 @@
+<p align="center">
+  <img src="packages/web/public/brand/augeron-seal-512.png" alt="Augeron seal" width="160" />
+</p>
+
 # Augeron
 
-Augeron is a local-first workbench for reviewing AI-generated specs. A dense spec in a flat editor hides its structure, its contradictions, and its broken links. Two paragraphs can disagree on a retention period, and a `§` reference can point at a section that was renamed, and a reader will not see either without a careful read. Augeron parses the spec into numbered sections and paragraphs, then runs deterministic checks that point at those problems.
+Augeron resurrects Engelbart's 1968 NLS View-Specs and Wirth's 1987 Oberon text-as-command as a deterministic, offline auditor for bloated AI-generated Markdown specs.
 
-It borrows two interaction ideas from computing history:
+**Live demo:** [Live Demo URL] · **Demo video:** [YouTube Demo Video]
 
-- **Engelbart's NLS (1968)** inspired the view codes. Every section and paragraph gets a structural `§` coordinate (`§2.1b`). Coordinates are re-indexed on edit, so inserting a paragraph renumbers the ones after it. The view codes `a`, `h`, `f`, `u`, and `r` are Augeron's own, and they are not NLS's letters.
-- **Wirth's Oberon System (1987)** inspired the command model. There are no menus and no modal dialogs. Any `Module.Action` token that names a registered command is a live command.
+1,209 tests across 5 workspaces · 8 fast-check property invariants · MIT
 
-Every core command runs offline with deterministic analyzers. An optional OpenAI-compatible key, entered with `AI.Config(key)`, adds an advisory review after `Spec.Audit`. The review never changes the flags.
-An optional in-browser NLI pass, `AI.Nli`, is opt-in: the first run downloads the `Xenova/nli-deberta-v3-xsmall` model from Hugging Face, then it runs locally in the browser and is advisory only.
+<!-- Hero screenshot of the workbench UI goes here once captured, for example:
+<p align="center"><img src="packages/web/public/brand/workbench-hero.png" alt="Augeron workbench" width="900" /></p>
+-->
 
-- **Live demo:** TBD. Add the deployed URL here before submission.
-- **Demo video:** TBD. Add the public link (under 3 minutes) here before submission.
+A dense spec in a flat editor hides its structure, its contradictions, and its broken links. Two paragraphs can disagree on a retention period, or a `§` reference can point at a section that was renamed. Augeron parses the spec into numbered sections and paragraphs, then runs deterministic checks that point at those problems.
+
+## What it does
+
+- **`§` coordinates.** Every heading and paragraph gets a structural address such as `§2.1b`, inspired by NLS. Coordinates come from position and are re-indexed on edit. A `§` reference to an address that does not exist is flagged as `BROKEN_REF`.
+- **View-Specs `a`, `h`, `f`, `u`, `r`.** One key switches between all text, headings, first sentences, unverified claims, and requirements. Views are pure projections: they never change the text, and `View.Spec(a)` restores the document byte for byte. The letters are Augeron's own, not NLS's.
+- **`Module.Action` tokens and `->` pipelines.** As in Oberon, any registered token in text is a live command. Middle-click or Ctrl/Cmd-click runs it, and there are no menus. `Spec.Audit -> Outline.ExtractTasks` runs as one pipeline, and a failed stage rolls back the whole line.
+- **Deterministic offline auditing.** Contradictions, broken references, unverified claims, vague terms, and INCOSE-style requirement smells are found by TypeScript rules with no network and no API key. `AI.Config(key)` (an advisory review through an OpenAI-compatible API) and `AI.Nli` (a local NLI model downloaded from Hugging Face on first use) are opt-in and never change the flags.
 
 ## Quickstart
 
-Augeron needs Node.js 22.12.0 or later (see `.nvmrc`). On a fresh clone, this is the full sequence:
+Augeron needs Node.js 22.12.0 or later (see `.nvmrc`). On a fresh clone:
 
 ```bash
-npm ci && npm run build && npm test
+npm install --legacy-peer-deps && npm run build && npm test
+npm --workspace=packages/web run dev   # workbench at http://127.0.0.1:5173 (fails if the port is busy)
 ```
 
-Other commands:
+`npm run build` builds `packages/core` first, which the web dev server needs. `npm ci` also works and installs the exact versions in `package-lock.json`. `npm run dev` builds core and starts the same dev server, and `npm run test:pbt` runs only the property suite.
 
-```bash
-npm ci
-npm run build      # core, cli, web, mcp-server, and the VS Code extension bundle, in that order
-npm test           # builds core first (pretest), then runs every workspace's tests
-npm run test:pbt   # the 8 fast-check properties in core (INV-1 to INV-5, plus View.Brief and Spec.Ledger)
-npm run dev        # builds core, then starts the workbench at http://127.0.0.1:5173. It fails if that port is busy.
-npm run start:mcp  # stdio MCP server (run npm run build first)
-```
+Current test counts: core 726 tests in 54 files, cli 126 in 5, mcp-server 180 in 5, vscode 48 in 6, and web 129 in 14, for 1,209 in total. The fonts (Cormorant Garamond, DM Sans, and IBM Plex Mono) are self-hosted woff2 files in `packages/web/public/fonts`, loaded through `src/fonts.css`, so the app requests no fonts from a third party.
 
-Use `npm ci` on a clone. It installs the exact versions in the tracked `package-lock.json`. Run `npm install` only after you add or change a dependency in a `package.json`.
+## File I/O and core commands
 
-`npm test` runs `pretest` first, which builds `packages/core` so the other workspaces can resolve `@augeron/core`. Then it runs the `test` script of each workspace: `packages/core` (vitest unit tests and fast-check property tests), `packages/cli` (vitest tests for `check` and `diff`), `packages/mcp-server` (vitest tests for the MCP tool logic), `packages/vscode` (vitest tests for the diagnostic mapping, with no VS Code runtime), and `packages/web` (tests for the store, slash commands, persistence, and the Oberon renderer). Node.js 22 is the CI version.
+Run a command by middle-clicking or Ctrl/Cmd-clicking its token, by typing it in the command line (`/` then Enter), or with the buttons in the Scriptorium pad. A command acts on the selection, or on the whole document when nothing is selected.
 
-Current test counts: 722 core tests in 53 files, 115 cli tests in 5 files, 108 mcp-server tests in 4 files, 26 vscode tests in 2 files, and 65 web tests in 7 files. `npm --workspace=packages/core run test:pbt` runs the 8 tests in the property suite. The counts change as tests are added, so `npm test` prints the current totals. The fonts, IBM Plex Mono and IBM Plex Serif, are bundled from the `@fontsource` npm packages, so the app does not request fonts from Google.
+| Command | Mutates text | What it does |
+| --- | --- | --- |
+| `Doc.Open` | Yes | Opens a `.md`, `.markdown` or `.txt` file up to 200 KB from your computer. Undoable. |
+| Drag and drop | Yes | Dropping a Markdown file on the document runs `Doc.Open` on it. |
+| `Doc.Load(rfc\|brief\|prd)` | Yes | Loads one of the bundled showcase specs. Undoable. |
+| `Edit.Source` / `Edit.Done` | No / Yes | Opens the Markdown source for editing. `Edit.Done` re-parses it and replaces the tree. |
+| `Spec.Audit` | No | Flags contradictions, broken `§` references, unverified claims, vague terms, and requirement smells, and scores the document. |
+| `Spec.Tighten` | Yes | Removes filler phrases such as "basically" and "it is important to note that". Never changes modal verbs. |
+| `Outline.ExtractTasks` | No | Builds a prioritized checklist: P0 contradictions and broken references, P1 requirements, P2 other flags. |
+| `Doc.InjectFlaw` | Yes | Demo helper. Appends a latency conflict and a broken reference. |
+| `System.Export` | No | Downloads the audited Markdown as `augeron-audited-spec.md`. |
+| `System.Undo` / `System.Redo` | Yes | Steps through the in-memory history. Every mutating command is undoable. |
 
-## View codes
+The full catalog, the slash commands, and the audit rules are in the [Reference](#reference) section.
+
+## Built with Kiro
+
+This project was built with Kiro as a spec-driven workflow, and its Kiro artifacts are tracked at the repo root. [KIRO_USAGE.md](./KIRO_USAGE.md) maps each Kiro feature to its files and records the hook runs, preflight runs, and MCP calls, with evidence for each.
+
+- **`.kiro/specs/augeron-workbench/`:** `requirements.md`, `design.md`, `tasks.md` (the phase checklist), and `ui-design.md` (the design system and its three themes).
+- **`.kiro/steering/`:** `product.md` (zero-menu UX and scope), `architecture.md` (package boundaries and the deterministic-fallback rule), and `oberon-nls-grammar.md` (the `§` coordinate and command token grammar).
+- **`.kiro/hooks/`:** `verify-invariants.json` runs the 8 fast-check property invariants (INV-1 to INV-5, plus `View.Brief`, `Spec.Ledger`, and outline undo) when a file under `packages/core/src` is saved. `augeron-spec-check.json` runs the CLI gate on `.kiro/specs` when a spec is saved.
+- **`.kiro/skills/kiroween-preflight/`:** checks repo structure and submission readiness.
+- **`.kiro/settings/mcp.json`:** registers the local `augeron` stdio MCP server (`node packages/mcp-server/dist/index.js`, after `npm run build`).
+
+## Packages
+
+| Path | Purpose |
+| --- | --- |
+| `packages/core` | Domain engine: parser, `§` coordinates, View-Specs, analyzers, command tokenizer and registry, history. Pure TypeScript with no DOM, Node I/O, or network. |
+| `packages/web` | React and Vite workbench, fully offline. Owns DOM events, hotkeys, browser storage, and the optional AI adapters. |
+| `packages/cli` | `check` and `diff` commands that run the same audit over Markdown files, with text, JSON, and SARIF output. |
+| `packages/mcp-server` | Stdio MCP server that exposes the core engine to Kiro and other MCP clients as five tools. |
+| `packages/vscode` | VS Code extension that runs the audit in-process and shows findings as diagnostics. |
+| `crew-augeron/` | Kiro Crew App: a `spec-reviewer` agent, the Augeron MCP server entry, and two skills. |
+| `power-augeron/` | Kiro Power that bundles the MCP server with the `review-spec` and `kiro-specs` skills. |
+
+## Reference
+
+The sections below hold the detailed reference. Each one opens on click.
+
+<details>
+<summary><b>View codes and level clipping</b></summary>
+
 
 A `§` coordinate comes from position, not from numbers typed in heading text. The first top-level heading is `§1`, and its child headings count from 1 under it. So in `# Title`, then `## 1. Intro`, then `## 2. Performance`, Title is `§1`, Intro is `§1.1`, and Performance is `§1.2`. Body paragraphs add a letter, so the first paragraph under Performance is `§1.2a`. `node packages/cli/dist/index.js check` prints these coordinates.
 
@@ -54,7 +99,7 @@ Press a view key anywhere outside a text field. The keys do nothing while you ty
 
 View codes are projections. They never change the document text or the coordinate index.
 
-### Level clipping: `View.Level(n)`
+#### Level clipping: `View.Level(n)`
 
 `View.Level(n)` clips the view to heading depth `n`, as NLS level clipping does. A heading deeper than `n` is hidden with its whole subtree. Body text follows the heading that owns it, so `View.Level(1)` shows the top-level sections and their paragraphs only.
 
@@ -62,7 +107,11 @@ The clip layers on the active view code. `View.Level(1)` followed by `View.Spec(
 
 Level clipping is a projection. It does not change the tree, `rawText`, or the coordinates.
 
-## Oberon command catalog
+</details>
+
+<details>
+<summary><b>Oberon command catalog, audit rules, and scoring</b></summary>
+
 
 Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look like `Spec.Audit -> Outline.ExtractTasks`. The whole line is validated before any stage runs. The first error stops the chain, and the stages that already ran are rolled back, so a failed line changes nothing.
 
@@ -71,7 +120,7 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 | `View.Spec(a\|h\|f\|u\|r)` | No | Switches the view code. Same as the keys. `View.Spec(a)` also clears the level clip. |
 | `View.Level(n)` | No | Clips the view to heading depth `n`. See [Level clipping](#level-clipping-viewleveln). |
 | `View.Brief(n)` | No | Excerpt view. Keeps up to `n` whole sentences per section (default 2), picked by RFC 2119 keyword, then numbers and definitions, then words shared with the heading. Each sentence shows its `§` address. A footer gives the word counts. Any View-Spec or `View.Level` turns it off. |
-| `View.Theme(light\|dark\|halloween)` | No | Web only. Switches the theme. `light` is the default. The choice is saved in the browser. |
+| `View.Theme(light\|dark\|halloween)` | No | Web only. Switches the theme. `halloween` is the default. The choice is saved in the browser. |
 | `Spec.Audit` | No | Flags contradictions, broken `§` references, unverified claims, vague terms, and requirement smells, then gives the document a quality score. With a selection, it checks only the selected nodes. The rules and the score are in [Audit rules and scoring](#audit-rules-and-scoring). |
 | `Spec.Ledger(n)` | No | Lists every sentence with an RFC 2119 keyword: address, modal, condition or exception clause, and whether `View.Brief(n)` keeps it (default `n` is 2). Also checks that every row is in the brief or marked omitted. |
 | `Review.Mark(§x)` | No | Web only. Marks one `§` paragraph reviewed. The mark is kept in the browser, outside the text, and stops counting when that paragraph changes. |
@@ -89,6 +138,7 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 | `Doc.InjectFlaw` | Yes | Demo helper. Appends a latency conflict and a broken reference. |
 | `Doc.Load(rfc\|brief\|prd)` | Yes | Web only. Loads a showcase fixture. Undoable. |
 | `Doc.Open` | Yes | Web only. Opens a `.md`, `.markdown` or `.txt` file up to 200 KB from your computer. Dropping a file on the document does the same. Undoable. |
+| `Doc.Stats` | No | Counts headings, body paragraphs, words, and open flags. |
 | `Doc.Compare` | No | Web only. Asks for an earlier version of the spec, in a `.md`, `.markdown` or `.txt` file up to 200 KB, and logs how it differs from the current document: new and resolved flags, added, removed and changed paragraphs, and the score before and after. The document and its history do not change. The same comparison as `node packages/cli/dist/index.js diff`. |
 | `System.Undo` / `System.Redo` | Yes | Steps through the history stack. |
 | `System.ClearLog` | No | Clears the log and keeps the welcome block. |
@@ -106,7 +156,7 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 | `Edit.Source` | No | Web only. Opens the Markdown source for editing. The tree does not change until Done. |
 | `Edit.Done` | Yes | Web only. Re-parses the edited Markdown and replaces the document tree. |
 
-### Audit rules and scoring
+#### Audit rules and scoring
 
 `Spec.Audit` runs the checks below. They are deterministic text rules, so on real specs they can produce false positives. Treat each flag as a prompt to read the text again.
 
@@ -135,12 +185,16 @@ Tokens take the form `Module.Action` or `Module.Action(arg)`. Pipelines look lik
 
 Undo history lives in memory only. A reload keeps the saved document but starts the history fresh, and System.Log says so once per page load.
 
-## Using commands
+</details>
+
+<details>
+<summary><b>Using commands, slash commands, and suppressing findings</b></summary>
+
 
 - **Middle-click** or **Ctrl/Cmd-click** a token to run it. The target is the current selection. With no selection, every command acts on the full document. `Spec.Audit`, `Cite.Verify`, `Spec.Tighten`, and `Outline.ExtractTasks` narrow to the selection when one exists.
 - **Ctrl/Cmd+Enter** in System.Tool runs the command line at the cursor. A line with `->` runs as one pipeline, and a bad stage stops the whole line before anything runs. A line with several tokens runs the token under the cursor, or the nearest token before it.
-- **Plain clicks.** A plain click on a token shows a hint and does not run it, except on these surfaces: the status line's view and theme chips, `System.Undo`, `System.Redo`, and `System.Veil`; the document header's `Doc.Open`, `Edit.Source`, and `Edit.Done`; the empty-state links in the document; the review marks on paragraphs; the entry page's `Doc.Load` buttons; the `Spec.Audit` hint in an empty System.Log; and, on a touch screen, a tap in System.Tool. Ctrl/Cmd-click on a redline callout runs `Link.Back` on its paragraph.
-- **Keys.** Outside a text field, `a`, `h`, `f`, `u`, and `r` run `View.Spec` with that code. `/` focuses the command line. Escape clears the selection.
+- **Plain clicks.** A plain click on a token shows a hint and does not run it, except on these surfaces: the status line's view and theme chips, `System.Undo`, `System.Redo`, and `System.Veil`; the document header's `Doc.Open`, `Edit.Source`, and `Edit.Done`; the empty-state links in the document; the review marks on paragraphs; the entry page's `Doc.Load` buttons; the `Spec.Audit` hint in an empty System.Log; and, on a touch screen, a tap in System.Tool. The Scriptorium pad buttons, the Pinned rail, the header controls, and rendered command tokens in System.Tool also run on a plain click. `.kiro/steering/product.md` section 1a has the full list. Ctrl/Cmd-click on a redline callout runs `Link.Back` on its paragraph.
+- **Keys.** Outside a text field, `a`, `h`, `f`, `u`, and `r` run `View.Spec` with that code. `/` focuses the command line. Escape closes an open drawer first, and otherwise clears the selection.
 - **Command line.** Press `/` to focus it, then type a slash command or a `Module.Action` token and press Enter. A name that does not exist gets suggestions. The slash commands are:
 
 | Slash command | Runs |
@@ -158,7 +212,7 @@ Undo history lives in memory only. A reload keeps the saved document but starts 
 - Click a `§` coordinate to open that node in the split pane.
 - The workbench opens behind an entry page, shown once per browser session. Press Enter or Escape, or click its button, to close it. `System.Veil` brings it back.
 
-### Suppressing findings
+#### Suppressing findings
 
 To hide a finding you have reviewed, put an HTML comment on its own line, with a blank line above and below it. The comment must be a block by itself. A comment sharing a paragraph with text does nothing.
 
@@ -168,7 +222,11 @@ To hide a finding you have reviewed, put an HTML comment on its own line, with a
 
 Comments inside a fenced code block or inside a sentence do nothing. A suppressed flag disappears everywhere flags show: `Spec.Audit`, `Cite.Verify`, and the document view. Spec.Audit's log ends with a count of the flags it hid. The text itself never changes. With a CONTRADICTION pair, suppressing one paragraph leaves the other paragraph's flag, which still names the hidden coordinate.
 
-## Kiro
+</details>
+
+<details>
+<summary><b>Kiro integrations: spec-check hook, MCP server, MCPB bundle, and Power</b></summary>
+
 
 This repo ships two Kiro integrations for Augeron. Both need a build first:
 
@@ -177,7 +235,7 @@ npm ci
 npm run build
 ```
 
-### The spec-check hook
+#### The spec-check hook
 
 `.kiro/hooks/augeron-spec-check.json` runs when you save a Markdown file under `.kiro/specs/`. It runs:
 
@@ -189,7 +247,7 @@ The check is deterministic and needs no network or API key. It prints every find
 
 To run the same check by hand, use the same command. Add `--format json` or `--format sarif` for a machine-readable report.
 
-### Connecting Kiro to the MCP server
+#### Connecting Kiro to the MCP server
 
 The MCP server exposes Augeron's analyzers to Kiro as tools. This repo already has a server entry in `.kiro/settings/mcp.json`, and it uses a path relative to the repo root.
 
@@ -208,19 +266,19 @@ To set up the server yourself, add this under `mcpServers` in your Kiro MCP conf
 
 The server needs `npm run build` to have created `packages/mcp-server/dist/index.js`.
 
-### Install as an MCPB bundle
+#### Install as an MCPB bundle
 
 Download `augeron-mcp-<version>.mcpb` from the [Releases page](https://github.com/R-Hruthvik/kiroween/releases). Open it in a client that supports MCPB, such as Claude Desktop. The bundle runs the same five tools with its own Node.js entry point, so you need Node.js 20 or later and no clone of this repo. Check the file's SHA-256 against the value in the release notes.
 
 The server is also listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.R-Hruthvik/augeron`. Releases are cut by pushing a `v*` tag. The `.github/workflows/release-mcp.yml` workflow builds the bundle, checks that every versioned manifest matches the package version, validates `server.json` against the registry, and only then creates the GitHub Release. It then publishes `server.json` to the registry.
 
-### Two passes: Augeron and Analyze Requirements
+#### Two passes: Augeron and Analyze Requirements
 
 Augeron is the fast, deterministic pre-check. It finds mechanical problems: broken `§` references, paragraphs that contradict each other, and numeric claims with no citation. It gives the same output on every run.
 
 Kiro's Analyze Requirements is the slower pass that uses an LLM. Use it for the reading that needs judgment after the pre-check is clean. Run Augeron first, so the LLM pass does not spend time on problems a script can find.
 
-### Kiro Power
+#### Kiro Power
 
 `power-augeron/` is a Kiro Power. It bundles two skills: `review-spec`, which runs the audit and fixes flags through the MCP tools, and `kiro-specs`, which runs the CLI gate on `.kiro/specs` before Analyze Requirements. The power's `mcp.json` starts the same stdio server as the entry above.
 
@@ -251,11 +309,15 @@ The power does not install the `augeron-spec-check` hook into your project. Copy
 
 The power uses `node` and a path under `AUGERON_HOME`, not `npx`. The root `package.json` has no `bin`, the `augeron-mcp` bin is declared only in `packages/mcp-server`, and `dist/` is not committed. A GitHub install would not produce a runnable `augeron-mcp` command.
 
-## Kiro Crew
+</details>
+
+<details>
+<summary><b>Kiro Crew</b></summary>
+
 
 Kiro Crew is a separate Gateway that runs agents, apps, and hooks. Build the checkout first, as in the Kiro section above. The details below come from the Kiro Crew docs at https://kiro.dev/docs/crew.
 
-### MCP server
+#### MCP server
 
 Add the server under **Customize → MCP Servers** in the Crew dashboard. Earlier Crew versions call this panel **Agent Capabilities → Integrations (MCP)**. Use the absolute path to the built server:
 
@@ -265,7 +327,7 @@ node /absolute/path/to/augeron/packages/mcp-server/dist/index.js
 
 Crew runs this server through the Kiro CLI harness, so that harness must be set up. A Shared Crew also needs the **MCP tools** control turned on.
 
-### Skills
+#### Skills
 
 Copy the two skills into Crew's skills folder:
 
@@ -276,11 +338,11 @@ cp -R power-augeron/skills/* ~/.kiro/crew/skills/
 
 Crew reads the files on the next agent invocation.
 
-### Why the save hook does not run
+#### Why the save hook does not run
 
 `.kiro/hooks/augeron-spec-check.json` runs on `PostFileSave`. Crew's file events never fire, so that hook does nothing in Crew. The Stop hook and the PreToolUse gate below replace it.
 
-### Stop hook and PreToolUse gate
+#### Stop hook and PreToolUse gate
 
 `scripts/crew/augeron-gate.sh` serves both hooks. Create each hook under **Agent Capabilities → Hooks** in the dashboard, or in `~/.kiro/crew/hooks.json`. A hook needs a trigger, an optional matcher, and a command.
 
@@ -294,7 +356,7 @@ Keep these limits in mind:
 - The gate matches `git`, whitespace, and `commit`. It does not catch forms such as `git -C dir commit`.
 - Without a build, the gate blocks `git commit` calls with a message to run `npm run build`. Other calls still pass. A PreToolUse hook that crashes or times out blocks the call.
 
-### Crew App
+#### Crew App
 
 `crew-augeron/` is a Crew App. It bundles the two skills, an MCP server entry for Augeron, and a `spec-reviewer` agent. The agent reviews specs with the Augeron tools and does not edit files unless you ask it to.
 
@@ -308,11 +370,15 @@ These parts are unverified on a real Crew install:
 - Whether `spec-reviewer` gets the Augeron MCP tools. Its `tools` list names `@augeron`, the Kiro CLI form for all tools of one MCP server. The Crew agent docs do not show an MCP entry, so check the agent's tool list after install.
 - Whether `kirocrew` accepts this manifest. The CLI was not available when this was written.
 
-### Task Runner
+#### Task Runner
 
 To run the deterministic check from a Task Runner spec, put `node /absolute/path/to/augeron/packages/cli/dist/index.js check --fail-on CONTRADICTION,BROKEN_REF .kiro/specs` in the spec's acceptance criteria. The Task Runner docs do not say how to set the test command, so this is unverified. On a real install, confirm that a failing check stops the step. Do not pass `--no-test`, which skips test verification.
 
-## CLI
+</details>
+
+<details>
+<summary><b>CLI</b></summary>
+
 
 `node packages/cli/dist/index.js check` runs the same deterministic audit as the workbench over Markdown files, and prints the findings. It makes no network calls and needs no API key. Run `npm ci` and `npm run build` first. The examples below run from the repo root.
 
@@ -344,7 +410,7 @@ SARIF format prints a SARIF 2.1.0 log with one run. `CONTRADICTION` and `BROKEN_
 
 A file that fails with exit code 2 does not stop the run, so the other files are still checked and reported. Exit code 2 takes priority over exit code 1.
 
-### Configuration
+#### Configuration
 
 `node packages/cli/dist/index.js check` reads rule settings from a JSON file named by `--config`, or from `.augeron.json` in the working directory. Without either, every rule runs with its default settings and the output does not change. The VS Code extension reads the same keys from `.augeron.json` at the root of each workspace folder.
 
@@ -383,7 +449,7 @@ Disabled findings are left out of the report, the file score, and the `--fail-on
 | `INCOSE R40` | Bound number with no unit. |
 | `RFC 8174` | Requirement keyword in the wrong case, when the document cites BCP 14. |
 
-### Comparing two versions
+#### Comparing two versions
 
 `node packages/cli/dist/index.js diff <before.md> <after.md>` compares an earlier and a later version of one spec. It reads both files with the same rules as `check`. Each run prints a summary line, `N new flags, M resolved, A added, R removed, C changed paragraphs. Score B -> A.`, then a section for each non-empty list: new flags, resolved flags, and changed paragraphs.
 
@@ -398,7 +464,11 @@ Paragraphs are matched by their text first, so inserting a paragraph does not ma
 - `--config <path>` applies a rule config to both versions. Without it, `.augeron.json` in the working directory is loaded when it exists.
 - Exit code `0` means no flag is new. `1` means at least one flag is new. `2` means a usage error, or a file that cannot be read.
 
-## VS Code
+</details>
+
+<details>
+<summary><b>VS Code extension</b></summary>
+
 
 `packages/vscode` is a VS Code extension that runs the same audit in-process through `@augeron/core`. It has no language server. Each Markdown file is checked on open, on save, and 300 ms after an edit. Contradictions and broken `§` references show as errors. Other findings show as warnings. Set `augeron.enable` to `false` to turn it off.
 
@@ -414,17 +484,21 @@ code --install-extension augeron-vscode-0.1.0.vsix
 
 The first `npx` run downloads `@vscode/vsce` from npm. The `.vsix` is gitignored.
 
-## Architecture
+</details>
+
+<details>
+<summary><b>Architecture and MCP server details</b></summary>
+
 
 | Path | Purpose |
 | --- | --- |
 | `packages/core` | Domain engine: parser, view projections, level clip, analyzers, tokenizer, command registry, history. No DOM, React, `fs`, or network calls. |
-| `packages/cli` | `augeron` command-line checker over `@augeron/core`: text, JSON, and SARIF reports. See [CLI](#cli). |
+| `packages/cli` | `augeron` command-line checker over `@augeron/core`: text, JSON, and SARIF reports. See the CLI section above. |
 | `packages/web` | React and Vite workbench. Owns DOM events, hotkeys, localStorage, and the optional LLM adapter. |
 | `packages/mcp-server` | Stdio MCP server with five tools over `@augeron/core`: `augeron_parse_document`, `augeron_project_viewspec`, `augeron_run_pipeline`, `augeron_verify_audit`, and `augeron_patch_node`. |
-| `packages/vscode` | VS Code extension that runs the audit in-process over `@augeron/core` and shows its findings as diagnostics. See [VS Code](#vs-code). |
+| `packages/vscode` | VS Code extension that runs the audit in-process over `@augeron/core` and shows its findings as diagnostics. See the VS Code section above. |
 
-### MCP server
+#### MCP server
 
 - The server uses the MCP TypeScript SDK v2. It imports `McpServer` from `@modelcontextprotocol/server` 2.4.0 and serves stdio with `serveStdio` from the same package. Schemas use zod 4. `@modelcontextprotocol/client` 2.4.0 is a dev dependency, used by the tests. The server supports protocol revisions 2025-11-25 and 2026-07-28. A client that sends no version probe, or uses the default handshake, gets 2025-11-25. A client that probes with `server/discover` or pins 2026-07-28 gets 2026-07-28.
 - `augeron_run_pipeline` returns `logTitle`, `logBody`, `affectedCoordinates`, `mutated`, `totalFlags`, `returnedFlags`, and `truncated`. `response_format` defaults to `detailed`, which adds `flags`: every flag in the resulting document, in document order. `concise` adds `flagCounts` (the count per flag type), `topFindings` (at most 25 flags, CONTRADICTION first), `topFindingsLimit` (25), and `limitedToTopFindings`, and it has no `flags` array. `totalFlags` counts every flag in both formats. `limitedToTopFindings` is true when `totalFlags` is above 25, so `topFindings` leaves some findings out. That limit is not a truncation. `truncated` is true only when the 1 MiB cap cut the flags or the log. `returnedFlags` counts the entries sent in `flags` (detailed) or `topFindings` (concise). `updatedMarkdown` appears only when `mutated` is true. The full `updatedTree` is left out unless the caller passes `includeTree: true`. With `includeTree`, `updatedTree.rawText` is LF even when the input was CRLF, while `updatedMarkdown` is CRLF. A failed stage returns `isError: true` and only `error`, with no flags and no updated text.
@@ -437,7 +511,11 @@ The first `npx` run downloads `@vscode/vsce` from npm. The `.vsix` is gitignored
 - `System.Undo`, `System.Redo`, `System.ClearLog`, `System.History`, `Tool.Check`, `Review.Mark`, `Review.Clear`, `Review.Comment`, `Review.Resolve`, `Review.Reopen`, `Review.List`, and `Review.Export` are rejected, because they need browser state. The browser-only tokens are rejected too. `Find.Look`, `Link.Back`, and `Help.Show` run here.
 - `View.Level` is accepted and logs the clip. Within one `augeron_run_pipeline` call, stages share the full state, including the clip. Each call starts without a clip, so the clip does not carry into later calls.
 
-## Invariants
+</details>
+
+<details>
+<summary><b>Invariants</b></summary>
+
 
 `packages/core/tests/invariants.prop.test.ts` checks eight properties with fast-check. Most run 600 generated cases, and the outline-command property runs 200. Five cover INV-1 to INV-5, listed below. Two more cover `View.Brief` and `Spec.Ledger`: brief and ledger leave `rawText`, node ids, and `indexByCoord` unchanged, every ledger row is either in the brief or listed as omitted, and every keyword sentence in the brief has a ledger row. The last checks that undo and redo restore exact trees after `Outline.Promote`, `Outline.Demote`, and `Outline.Move`.
 
@@ -449,19 +527,32 @@ The first `npx` run downloads `@vscode/vsce` from npm. The `.vsix` is gitignored
 
 `View.Level` has unit tests in `packages/core/tests/view-level.test.ts`. It is not part of the property suite.
 
-## Continuous integration
+</details>
+
+<details>
+<summary><b>Continuous integration</b></summary>
+
 
 `.github/workflows/ci.yml` runs on every push and pull request. It uses Node.js 22 and runs `npm ci`, `node scripts/crew/sync-skills.mjs --check`, `npm run build`, `npm run typecheck --workspaces --if-present`, and `npm test`. The build runs first because the web and mcp-server typechecks resolve `@augeron/core` from its `dist` output.
 
-## Built with Kiro
+</details>
 
-This project was built with Kiro as a spec-driven workflow. The repository keeps its Kiro artifacts at the root, on purpose. [KIRO_USAGE.md](./KIRO_USAGE.md) maps each Kiro feature to its files and records the hook runs, preflight runs, and MCP calls, with the evidence for each.
+<details>
+<summary><b>npm scripts</b></summary>
 
-- **`.kiro/specs/augeron-workbench/`:** `requirements.md`, `design.md`, `tasks.md` (the phase checklist), and `ui-design.md` (the drafting-sheet design system and its three themes).
-- **`.kiro/steering/`:** `product.md` (zero-menu UX and scope), `architecture.md` (package boundaries and the deterministic-fallback rule), and `oberon-nls-grammar.md` (the `§` coordinate and command token grammar).
-- **`.kiro/hooks/verify-invariants.json`:** a PostFileSave hook named `verify-core-invariants`. It matches saves under `packages/core/src` and runs the fast-check suite.
-- **`.kiro/skills/kiroween-preflight/`:** checks repo structure and submission readiness.
-- **`.kiro/settings/mcp.json`:** registers the local `augeron` stdio server. Kiro starts it from the repo root with `node packages/mcp-server/dist/index.js`, which needs `npm run build` first. kiro-cli 3.5.0 loads it and lists the server.
+
+```bash
+npm ci
+npm run build      # core, cli, web, mcp-server, and the VS Code extension bundle, in that order
+npm test           # builds core first (pretest), then runs every workspace's tests
+npm run test:pbt   # the 8 fast-check properties in core (INV-1 to INV-5, plus View.Brief and Spec.Ledger)
+npm run dev        # builds core, then starts the workbench at http://127.0.0.1:5173. It fails if that port is busy.
+npm run start:mcp  # stdio MCP server (run npm run build first)
+```
+
+`npm test` runs `pretest` first, which builds `packages/core` so the other workspaces can resolve `@augeron/core`, then runs each workspace's vitest suite. Use `npm ci` on a clone to install the exact versions in `package-lock.json`, and `npm install` only after you change a dependency. Node.js 22 is the CI version.
+
+</details>
 
 ## License
 

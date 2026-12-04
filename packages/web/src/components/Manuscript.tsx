@@ -12,7 +12,8 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from 'react';
+import { loadDroppedFile } from '../state/useWorkbenchStore';
 import { FLAG_LABELS, VIEW_FILTERS, type Passage } from './passageModel';
 import { CompassRose } from './Engravings';
 
@@ -89,8 +90,21 @@ export function Manuscript({
   const headingNumbers = new Map<string, number>();
   passages.forEach((passage, index) => headingNumbers.set(passage.key, index + 1));
 
+  // A Markdown file dropped on the document opens through Doc.Open, the same path as the file picker.
+  const onDragOver = (event: DragEvent<HTMLElement>) => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  };
+  const onDrop = (event: DragEvent<HTMLElement>) => {
+    const file = event.dataTransfer.files[0];
+    if (!file) return;
+    event.preventDefault();
+    void loadDroppedFile(file);
+  };
+
   return (
-    <section className="manuscript-column" aria-label="Manuscript reader">
+    <section className="manuscript-column" aria-label="Manuscript reader" onDragOver={onDragOver} onDrop={onDrop}>
       <div className="manuscript-ribbon">
         <div className="manuscript-ribbon-top">
           <button

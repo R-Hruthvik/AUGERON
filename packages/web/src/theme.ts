@@ -1,5 +1,5 @@
 /**
- * Visual themes. The theme is a `data-theme` attribute on <html>; styles/tokens.css defines the colours for
+ * Visual themes. The theme is a `data-theme` attribute on <html>; src/index.css defines the colours for
  * each value. Halloween (the crypt scriptorium) is the default. Switched only by the View.Theme(name) text command or
  * the top-bar theme chips, never by a menu.
  */

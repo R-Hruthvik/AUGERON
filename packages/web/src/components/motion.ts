@@ -1,4 +1,4 @@
-/** Paragraphs fold out for this long before a new view replaces them. Matches --dur-slow in styles/tokens.css. */
+/** Paragraphs fold out for this long before a new view replaces them. */
 export const FOLD_MS = 280;
 
 /** True when the user asked the OS to reduce motion. Every JS-driven animation checks this first. */
