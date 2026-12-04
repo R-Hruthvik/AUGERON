@@ -3,7 +3,6 @@ import { scoreDocument } from "@augeron/core";
 import { useWorkbench } from "../state/useWorkbenchStore";
 import { useShell } from "../state/shellStore";
 import { ViewChip } from "./ViewChip";
-import { LanternRidge } from "./LanternRidge";
 import { conflictParagraphCount, flagsById } from "./lanternModel";
 import { isRepeatClick } from "./clickGuard";
 import { toggleDrawerFromHeader } from "./RightDrawer";
@@ -18,16 +17,15 @@ const THEME_CHOICES: readonly { name: ThemeName; tip: string }[] = [
 
 /** The specimens the header loads. Each button runs its command on a plain click. */
 const SPECIMENS: readonly { label: string; command: string }[] = [
-  { label: "rfc", command: "Doc.Load(rfc)" },
-  { label: "brief", command: "Doc.Load(brief)" },
-  { label: "prd", command: "Doc.Load(prd)" },
+  { label: "RFC", command: "Doc.Load(rfc)" },
+  { label: "Brief", command: "Doc.Load(brief)" },
+  { label: "PRD", command: "Doc.Load(prd)" },
   { label: "Open", command: "Doc.Open" },
   { label: "Edit.Source", command: "Edit.Source" },
 ];
 
 /**
- * The slim top bar of the workbench. Left: the Augeron sigil, the document title, and the specimen switcher. Centre: the
- * Lantern Ridge. Right: the health pill, the Grimoire and Chronicle drawer toggles, Audio, and the theme chips. Each
+ * The slim top bar of the workbench. Left: the Augeron sigil, the document title, and the specimen switcher. Right: the health pill, the Grimoire and Chronicle drawer toggles, Audio, and the theme chips. Each
  * control is a text command, so the header has no icon toolbar.
  */
 export function CryptHeader(): JSX.Element {
@@ -76,10 +74,6 @@ export function CryptHeader(): JSX.Element {
             </button>
           ))}
         </nav>
-      </div>
-
-      <div className="crypt-header__ridge">
-        <LanternRidge />
       </div>
 
       <div className="crypt-header__end">

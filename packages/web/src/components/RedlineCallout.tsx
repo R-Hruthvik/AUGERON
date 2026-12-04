@@ -1,5 +1,5 @@
 import type { CSSProperties, JSX, MouseEvent, ReactNode } from "react";
-import { dispatchLine, useWorkbench } from "../state/useWorkbenchStore";
+import { dispatchLine, openSplit, useWorkbench } from "../state/useWorkbenchStore";
 import { MOD_KEY } from "../platform";
 import { runsOnModifiedClick } from "./clickGuard";
 import { scallopPath } from "./sealModel";
@@ -20,6 +20,10 @@ interface Props {
    * callouts keep their flat look. The seal is decoration: the label and the reason stay the only text.
    */
   seal?: boolean;
+  /** critical: crimson bar (CONTRADICTION, BROKEN_REF). amber: brass bar (everything else). */
+  severity?: "critical" | "amber";
+  /** Address of the paragraph this flag conflicts with. Shows a compare trigger that opens it in the split pane. */
+  compareCoord?: string;
 }
 
 /** The seal outline: a 10-lobed scallop, drawn once. Its box is 28 units wide. */
@@ -53,7 +57,16 @@ function FractureHairline(): JSX.Element {
  * FlagLeader in the row, not here. Hovering the callout highlights the paragraph through a :has() rule in
  * index.css. Ctrl/Cmd-click runs Link.Back on the paragraph, because core has no Explain.Flag command yet.
  */
-export function RedlineCallout({ label, children, sourceCoord, delayMs = 0, noun = "flag", seal = false }: Props): JSX.Element {
+export function RedlineCallout({
+  label,
+  children,
+  sourceCoord,
+  delayMs = 0,
+  noun = "flag",
+  seal = false,
+  severity = "amber",
+  compareCoord,
+}: Props): JSX.Element {
   const theme = useWorkbench((s) => s.theme);
   const sealed = seal && theme === "halloween";
   const onClick = (event: MouseEvent<HTMLDivElement>): void => {
@@ -66,7 +79,13 @@ export function RedlineCallout({ label, children, sourceCoord, delayMs = 0, noun
   return (
     <div
       role="note"
-      className={sealed ? "redline redline--drop redline--sealed" : "redline redline--drop"}
+      className={[
+        "redline redline--drop",
+        `redline--${severity}`,
+        sealed ? "redline--sealed" : "",
+      ]
+        .filter((part) => part.length > 0)
+        .join(" ")}
       style={style}
       aria-label={`${label} ${noun}`}
       data-tip={sourceCoord ? `${MOD_KEY}-click to run Link.Back(${sourceCoord})` : undefined}
@@ -74,23 +93,23 @@ export function RedlineCallout({ label, children, sourceCoord, delayMs = 0, noun
     >
       {sealed ? <FractureHairline /> : null}
       {sealed ? <WaxSeal /> : null}
-      <p className="redline__label">{label}</p>
-      <p className="redline__reason">{children}</p>
-    </div>
-  );
-}
-
-/**
- * The leader from a paragraph's first line to its flag. It is a hairline in the gap between the text column
- * and the margin, on the first line's baseline. The row positions it absolutely, so it adds no vertical space.
- * The line is drawn left to right after the callout lands. The callout's label sits on the same baseline.
- */
-export function FlagLeader({ delayMs }: { delayMs: number }): JSX.Element {
-  const style = { "--leader-delay": `${delayMs}ms` } as CSSProperties;
-  return (
-    <div className="flag-leader" aria-hidden="true">
-      <span className="flag-leader__line" style={style} />
-      <span className="flag-leader__dot" style={style} />
+      <div className="redline__main">
+        <p className="redline__label">{label}</p>
+        <div className="redline__reason">{children}</div>
+        {compareCoord ? (
+          <button
+            type="button"
+            className="redline__compare"
+            data-tip={`Open ${compareCoord} beside this paragraph`}
+            onClick={(event) => {
+              event.stopPropagation();
+              openSplit(compareCoord);
+            }}
+          >
+            Compare {compareCoord}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

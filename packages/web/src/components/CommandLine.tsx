@@ -149,9 +149,6 @@ export function CommandLine(): JSX.Element {
             ) : null}
           </span>
         ) : null}
-        {!busy && parsed.kind === "empty" ? (
-          <span className="command-line__idle">Enter runs it. Tab completes. /help lists every command.</span>
-        ) : null}
       </div>
     </section>
   );

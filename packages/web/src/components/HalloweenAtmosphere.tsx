@@ -34,11 +34,11 @@ const MEASURE_MS = 500;
 const DRAWER_SLIDE_MS = 280;
 /** Opacity of the bat and moth silhouettes. They are faint so they never compete with the sheet. */
 const BAT_ALPHA = 0.35;
-const EMBER_ALPHA = 0.85;
+const EMBER_ALPHA = 1;
 /** The glow behind each ember: one pre-rendered sprite, HALO_PX square, with a 2px core and a 10px blur. */
-const HALO_PX = 40;
-const HALO_CORE_PX = 2;
-const HALO_BLUR_PX = 10;
+const HALO_PX = 48;
+const HALO_CORE_PX = 3;
+const HALO_BLUR_PX = 14;
 /** Bats cross the margins with a gap between crossings, in seconds. */
 const BAT_GAP_S = 14;
 const BAT_GAP_JITTER_S = 16;
@@ -58,9 +58,9 @@ interface MistLayer {
 
 /** Three layers of mist along the bottom quarter. Each layer rolls at its own pace. */
 const MIST_LAYERS: readonly MistLayer[] = [
-  { base: 0.8, amp: 14, speed: 0.2, phase: 0, alpha: 0.1 },
-  { base: 0.87, amp: 18, speed: 0.14, phase: 2.1, alpha: 0.07 },
-  { base: 0.93, amp: 10, speed: 0.09, phase: 4.2, alpha: 0.05 },
+  { base: 0.74, amp: 18, speed: 0.2, phase: 0, alpha: 0.2 },
+  { base: 0.83, amp: 22, speed: 0.14, phase: 2.1, alpha: 0.16 },
+  { base: 0.92, amp: 12, speed: 0.09, phase: 4.2, alpha: 0.12 },
 ];
 
 interface AtmosphereColors {

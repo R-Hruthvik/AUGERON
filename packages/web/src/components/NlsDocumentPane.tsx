@@ -25,11 +25,10 @@ import { BriefView } from "./BriefView";
 import { CryptSweep } from "./CryptSweep";
 import { HiddenFooter } from "./HiddenFooter";
 import { isRepeatActivation, isRepeatClick } from "./clickGuard";
-import { hasMarginCallouts } from "./marginLane";
 import { FOLD_MS, prefersReducedMotion } from "./motion";
 import { MarkdownBlock } from "./MarkdownBlock";
 import { OberonTextRenderer } from "./OberonTextRenderer";
-import { FlagLeader, RedlineCallout } from "./RedlineCallout";
+import { RedlineCallout } from "./RedlineCallout";
 import { SutureOverlay, drawnThreads, useSutureEnds } from "./SutureOverlay";
 import { sutureThreads, threadsVisible } from "./sutureModel";
 
@@ -130,7 +129,6 @@ function flagSlots(items: readonly ProjectedNode[], counter = { n: 0 }, out = ne
 /** Spec.Audit flags drop in one after another, 30ms apart, and the stagger stops at 12 slots. */
 const STAGGER_MS = 30;
 const STAGGER_CAP = 12;
-const LEADER_AFTER_MS = 180;
 
 function slotDelay(slot: number): number {
   return Math.min(slot, STAGGER_CAP) * STAGGER_MS;
@@ -176,8 +174,6 @@ function NodeTree({
     highlight.has(node.coordinate) ? "node--highlight" : "",
     pairs.has(node.coordinate) ? "node--suture-pair" : "",
     node.flags.length > 0 ? "node--flagged" : "",
-    // No margin callouts: the text takes the margin lane too, so unflagged prose runs at full sheet width.
-    hasMarginCallouts(node.flags.length, openHere.length) ? "" : "node--bare",
   ]
     .filter((part) => part.length > 0)
     .join(" ");
@@ -198,7 +194,6 @@ function NodeTree({
   // An undo or redo replays the text fade. Keying the text on the run nonce makes React remount it once.
   const fading = motion.undoRun > 0 && motion.fadeIds.has(node.id);
   const slot = motion.slots.get(node.id) ?? 0;
-  const firstDelay = slotDelay(slot);
   return (
     <section className={classes} data-coord={node.coordinate} data-node-id={node.id}>
       <div
@@ -208,9 +203,6 @@ function NodeTree({
         aria-label={`${node.coordinate} ${node.role}${selected ? ", selected" : ""}`}
         onKeyDown={onRowKeyDown}
       >
-        {node.flags.length > 0 ? (
-          <FlagLeader key={`leader-${motion.auditNonce}`} delayMs={firstDelay + LEADER_AFTER_MS} />
-        ) : null}
         <div className="node__side">
           <span className="node__gutter">{node.coordinate}</span>
           {tag ? <span className="node__role">{tag}</span> : null}
@@ -230,14 +222,17 @@ function NodeTree({
             </div>
           )}
         </div>
-        <div className="node__margin">
+        {node.flags.length + openHere.length > 0 ? (
+        <div className="node__flags">
           {node.flags.map((flag, index) => (
             <RedlineCallout
               key={`margin-${motion.auditNonce}-${flag.type}-${index}`}
               label={FLAG_LABELS[flag.type]}
               sourceCoord={node.coordinate}
               delayMs={slotDelay(slot + index)}
-              seal={flag.type === "CONTRADICTION" || flag.type === "BROKEN_REF"}
+              seal
+              severity={flag.type === "CONTRADICTION" || flag.type === "BROKEN_REF" ? "critical" : "amber"}
+              compareCoord={flag.type === "CONTRADICTION" ? flag.relatedCoordinate : undefined}
             >
               <OberonTextRenderer text={flag.message} idPrefix={`flag-${node.id}-${index}`} plainClickRuns={false} sourceCoord={node.coordinate} />
             </RedlineCallout>
@@ -253,6 +248,7 @@ function NodeTree({
             </RedlineCallout>
           ) : null}
         </div>
+        ) : null}
       </div>
       {item.children.length > 0 ? (
         <div className="node__children">

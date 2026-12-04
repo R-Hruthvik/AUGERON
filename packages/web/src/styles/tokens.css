@@ -121,7 +121,7 @@
   --ring-width: 4px; /* focus ring, drawn at 50% ink */
 
   /* Shell sizes. The header is one row, and the drawer is a slide-over that never exceeds the viewport. */
-  --header-h: 3.75rem; /* 60px */
+  --header-h: 3.25rem; /* 52px */
   --drawer-w: min(440px, 100vw);
 
   /* One shadow, used only by the floating command line. Three layers, shade at 6% to 8%. */

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 import { closeVeil, dispatchLine, useWorkbench } from "../state/useWorkbenchStore";
 import { isRepeatClick } from "./clickGuard";
 import { prefersReducedMotion } from "./motion";
-import { AstrolabeCrest, DoorwayFrame } from "./veilArt";
+import { RavenOrrery } from "./veilArt";
 
 /**
  * Veil-parting duration in milliseconds, by theme. Each value must match the .veil transition, which reads --dur-veil:
@@ -76,7 +76,9 @@ const COLUMNS = Array.from({ length: 12 }, (_, i) => i);
 export function ThresholdVeil(): JSX.Element | null {
   const theme = useWorkbench((s) => s.theme);
   const halloween = theme === "halloween";
-  const reduced = prefersReducedMotion();
+  const reducedMotion = prefersReducedMotion();
+  // The halloween hero has no timed sequence, so it starts on its final frame, like reduced motion.
+  const reduced = reducedMotion || halloween;
   const [phase, setPhase] = useState<number>(reduced ? DONE : 0);
   const [typed, setTyped] = useState<number>(reduced ? COMMAND.length : 0);
   const [parting, setParting] = useState(false);
@@ -159,6 +161,72 @@ export function ThresholdVeil(): JSX.Element | null {
   const typedText = COMMAND.slice(0, typed);
   const typing = typed > 0 && typed < COMMAND.length;
 
+  const specimenPills = (
+    <div className="hero__samples" role="group" aria-label="Try a sample document">
+      <span className="hero__samples-label">Try a sample:</span>
+      {SPECIMENS.map((s) => (
+        <button
+          key={s.arg}
+          type="button"
+          className="cmd-token hero__sample"
+          data-specimen={s.arg}
+          data-tip={`Load ${s.label}`}
+          onClick={(event) => {
+            if (!isRepeatClick(event.detail)) loadSpecimen(s.arg);
+          }}
+        >
+          Doc.Load({s.arg})
+        </button>
+      ))}
+    </div>
+  );
+
+  if (halloween) {
+    return (
+      <div
+        className={parting ? "veil veil--parting" : "veil"}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="veil-title"
+        aria-describedby="veil-thesis"
+      >
+        <span className="crypt-veil__cone" aria-hidden="true" />
+        <span className="crypt-veil__pool" aria-hidden="true" />
+        <span className="crypt-veil__mist crypt-veil__mist--far" aria-hidden="true" />
+        <span className="crypt-veil__mist crypt-veil__mist--near" aria-hidden="true" />
+        <span className="crypt-veil__vignette" aria-hidden="true" />
+
+        <section className="crypt-hero" aria-labelledby="veil-title">
+          <RavenOrrery />
+          <h1 id="veil-title" className="crypt-hero__name">
+            AUGERON
+          </h1>
+          <p id="veil-thesis" className="crypt-hero__line">
+            Read long specs by address. Check them by typing.
+          </p>
+          <div className="hero__actions">
+            <button
+              ref={primaryRef}
+              type="button"
+              className="veil__exhume"
+              onClick={(event) => {
+                if (!isRepeatClick(event.detail)) exhume();
+              }}
+            >
+              {/* Plain text. It is not an Oberon token, so it is not passed through the renderer. */}
+              Exhume.Workbench
+            </button>
+            <span className="hero__enter">
+              or press <kbd>Enter</kbd>
+            </span>
+          </div>
+          {specimenPills}
+          <p className="hero__lineage">After Engelbart&rsquo;s NLS (1968) and Wirth&rsquo;s Oberon (1987).</p>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div
       className={parting ? "veil veil--parting" : "veil"}
@@ -167,8 +235,6 @@ export function ThresholdVeil(): JSX.Element | null {
       aria-labelledby="veil-title"
       aria-describedby="veil-thesis"
     >
-      {halloween ? <DoorwayFrame /> : null}
-      {halloween ? <span className="veil__lamp" aria-hidden="true" /> : null}
       <div className="hero-grid" aria-hidden="true">
         {COLUMNS.map((col) => (
           <span key={col} className={phase >= 1 ? "hero-grid__col is-on" : "hero-grid__col"} style={{ transitionDelay: `${col * 30}ms` }} />
@@ -183,11 +249,6 @@ export function ThresholdVeil(): JSX.Element | null {
 
       <section className="hero" aria-labelledby="veil-title">
         <header className="hero__head">
-          {halloween ? (
-            <div className="veil__crest">
-              <AstrolabeCrest />
-            </div>
-          ) : null}
           <h1 id="veil-title" className="hero__name">
             AUGERON
           </h1>
@@ -233,31 +294,14 @@ export function ThresholdVeil(): JSX.Element | null {
               if (!isRepeatClick(event.detail)) exhume();
             }}
           >
-            {/* Plain text in halloween. It is not an Oberon token, so it is not passed through the renderer. */}
-            {halloween ? "Exhume.Workbench" : "Open the workbench"}
+            Open the workbench
           </button>
           <span className="hero__enter">
             or press <kbd>Enter</kbd>
           </span>
         </div>
 
-        <div className="hero__samples" role="group" aria-label="Try a sample document">
-          <span className="hero__samples-label">Try a sample:</span>
-          {SPECIMENS.map((s) => (
-            <button
-              key={s.arg}
-              type="button"
-              className="cmd-token hero__sample"
-              data-specimen={s.arg}
-              data-tip={`Load ${s.label}`}
-              onClick={(event) => {
-                if (!isRepeatClick(event.detail)) loadSpecimen(s.arg);
-              }}
-            >
-              Doc.Load({s.arg})
-            </button>
-          ))}
-        </div>
+        {specimenPills}
 
         <p className="hero__lineage">After Engelbart&rsquo;s NLS (1968) and Wirth&rsquo;s Oberon (1987).</p>
       </section>

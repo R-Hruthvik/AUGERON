@@ -13,9 +13,9 @@ const RUNES: readonly { code: ViewSpecCode; key: string; label: string; tip: str
 ];
 
 /**
- * The floating ritual dock under the manuscript. Row one is the command line, Spec.Audit, and Undo. Row two is the
- * View-Spec runes, each with its visible and total paragraph count, then the scope line. It is a flex sibling of the
- * manuscript, not an overlay, so it never covers a paragraph.
+ * The floating ritual dock under the manuscript: one slim bar with the command line, the View-Spec runes, Spec.Audit, and
+ * Undo. A scope chip appears only while a selection exists. It stacks to two rows below 768px. It is a flex sibling of
+ * the manuscript, not an overlay, so it never covers a paragraph.
  */
 export function RitualDock(): JSX.Element {
   const tree = useWorkbench((s) => s.wb.history.present);
@@ -33,41 +33,19 @@ export function RitualDock(): JSX.Element {
   return (
     <div className="ritual-dock-wrap">
       <section className="ritual-dock" aria-label="Ritual dock">
-        <div className="ritual-dock__commands">
-          <CommandLine />
-          <button
-            type="button"
-            className="ritual-dock__primary"
-            data-tip="Spec.Audit · check the document for contradictions, broken references, vague terms and uncited claims"
-            onClick={runOnClick("Spec.Audit")}
-          >
-            Spec.Audit
-          </button>
-          <button
-            type="button"
-            className="ritual-dock__quiet"
-            data-tip="System.Undo · restore the previous text"
-            onClick={runOnClick("System.Undo")}
-          >
-            Undo
-          </button>
-        </div>
-
+        <CommandLine />
         <div className="ritual-dock__runes" role="group" aria-label="View-Spec runes">
-          {RUNES.map(({ code, key, label, tip }) => (
+          {RUNES.map(({ code, label, tip }) => (
             <button
               key={code}
               type="button"
               className="rune"
               aria-pressed={brief === undefined && view === code}
-              data-tip={tip}
+              aria-label={`${label}, ${visible.get(code) ?? 0} of ${total} paragraphs`}
+              data-tip={`${tip} · ${visible.get(code) ?? 0}/${total}`}
               onClick={runOnClick(`View.Spec(${code})`)}
             >
-              <span className="rune__key">{key}</span>
-              <span className="rune__label">{label}</span>
-              <span className="rune__count">
-                {visible.get(code) ?? 0}/{total}
-              </span>
+              <span className="rune__key">{code}</span>
             </button>
           ))}
           <button
@@ -80,26 +58,32 @@ export function RitualDock(): JSX.Element {
             <span className="rune__label">Brief</span>
           </button>
         </div>
-
-        <p className="ritual-dock__scope">
-          {selectedCount === 0 ? (
-            <span>Scope: whole document</span>
-          ) : (
-            <span className="ritual-dock__scope-active">
-              Scope: selection, {selectedCount} {selectedCount === 1 ? "paragraph" : "paragraphs"}
-            </span>
-          )}
-          {selectedCount > 0 ? (
-            <button
-              type="button"
-              className="plain-button"
-              data-tip="Clear the selection. Commands then act on the whole document. Escape does the same."
-              onClick={clearSelection}
-            >
-              clear
-            </button>
-          ) : null}
-        </p>
+        {selectedCount > 0 ? (
+          <button
+            type="button"
+            className="ritual-dock__scope"
+            data-tip="Clear the selection. Commands then act on the whole document. Escape does the same."
+            onClick={clearSelection}
+          >
+            {selectedCount} selected · clear
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="ritual-dock__primary"
+          data-tip="Spec.Audit · check the document for contradictions, broken references, vague terms and uncited claims"
+          onClick={runOnClick("Spec.Audit")}
+        >
+          Spec.Audit
+        </button>
+        <button
+          type="button"
+          className="ritual-dock__quiet"
+          data-tip="System.Undo · restore the previous text"
+          onClick={runOnClick("System.Undo")}
+        >
+          Undo
+        </button>
       </section>
     </div>
   );

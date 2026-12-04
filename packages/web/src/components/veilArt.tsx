@@ -2,163 +2,94 @@ import type { JSX } from "react";
 
 /*
  * Halloween-only art for the entry veil. Stateless and presentational. Every mark is an inline SVG built from path,
- * circle, line, and g elements, with no external file and no raw colour. Strokes and fills use currentColor or a CSS
- * class, and index.css (halloween scope) sets the colour. ThresholdVeil renders both components only in halloween.
+ * circle, ellipse, and line elements, with no external file. Strokes and fills use currentColor or a CSS class, and
+ * index.css (halloween scope) sets the colour. The orrery rings follow the engraved celestial dial of the umbra
+ * reference: a hairline ring, a dotted ring, a tilted orbit, cardinal ticks, and a compass star.
  */
 
-/*
- * Doorway geometry, in a 1000 x 1000 box. The SVG uses preserveAspectRatio "none" so the frame fills the viewport.
- * A "slice" fit would crop the arch apex and the top corners on a 16:9 screen (about 270px off each edge at 1440 x 900).
- */
-const LEFT = 60;
-const RIGHT = 940;
-const APEX_X = 500;
-const SPRING_Y = 822;
-const BOTTOM = 1000;
-const SPAN = RIGHT - LEFT;
-const HALF_SPAN = SPAN / 2;
+const TAU = Math.PI * 2;
 
-/** One pointed arch side pair. Each side is an arc of radius SPAN - inset, centred on the opposite springer. */
-function archPath(inset: number): string {
-  const r = SPAN - inset;
-  const left = LEFT + inset;
-  const right = RIGHT - inset;
-  const apexY = SPRING_Y - Math.sqrt(r * r - HALF_SPAN * HALF_SPAN);
-  return [
-    `M ${left} ${BOTTOM}`,
-    `L ${left} ${SPRING_Y}`,
-    `A ${r} ${r} 0 0 1 ${APEX_X} ${apexY.toFixed(1)}`,
-    `A ${r} ${r} 0 0 1 ${right} ${SPRING_Y}`,
-    `L ${right} ${BOTTOM}`,
-  ].join(" ");
+/** A point on a circle of radius r about (cx, cy), at an angle in radians clockwise from twelve o'clock. */
+function polar(cx: number, cy: number, r: number, angle: number): { x: string; y: string } {
+  return { x: (cx + r * Math.sin(angle)).toFixed(2), y: (cy - r * Math.cos(angle)).toFixed(2) };
 }
 
-/** Thorns along the left side of the outer arch. Each one points into the doorway. The right side mirrors them. */
-const THORN_COUNT = 5;
-const THORNS = Array.from({ length: THORN_COUNT }, (_, i) => {
-  // The arc runs from the springer (angle pi) to the apex (angle 4pi/3) about the right springer.
-  const angle = Math.PI + ((i + 1) / (THORN_COUNT + 1)) * (Math.PI / 3);
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const px = RIGHT + SPAN * cos;
-  const py = SPRING_Y + SPAN * sin;
-  const inX = -cos; // unit vector from the arc toward its centre, which is the inside of the doorway
-  const inY = -sin;
-  const sideX = sin; // perpendicular to the inward direction
-  const sideY = -cos;
-  const base = 5;
-  const reach = 16;
-  const a = `${(px + sideX * base).toFixed(1)} ${(py + sideY * base).toFixed(1)}`;
-  const b = `${(px - sideX * base).toFixed(1)} ${(py - sideY * base).toFixed(1)}`;
-  const tip = `${(px + inX * reach).toFixed(1)} ${(py + inY * reach).toFixed(1)}`;
-  return `M ${a} L ${tip} L ${b} Z`;
-}).join(" ");
+const CX = 230;
+const CY = 270;
+const TICKS = 60;
 
-/** The corner scroll. It sits in the top-left corner and is mirrored into the other three. */
-const SCROLL = "M 8 40 C 8 22 22 8 40 8 C 30 14 24 24 24 34 C 24 40 30 42 34 38";
-
-const SPOKE_COUNT = 7;
-const SPOKE_LENGTH = 150;
-const WEB_RADII = [56, 98, 140] as const;
-
-/** A cobweb in the top-left corner: spokes from the corner, and three quarter arcs crossing them. */
-function Cobweb(): JSX.Element {
-  const spokes = Array.from({ length: SPOKE_COUNT }, (_, i) => {
-    const angle = (i / (SPOKE_COUNT - 1)) * (Math.PI / 2);
-    return (
-      <line
-        key={`spoke-${i}`}
-        x1={0}
-        y1={0}
-        x2={(SPOKE_LENGTH * Math.cos(angle)).toFixed(1)}
-        y2={(SPOKE_LENGTH * Math.sin(angle)).toFixed(1)}
-      />
-    );
+/** The orrery: rings, tick marks, a tilted orbit with two planets, and a compass star at the hub. */
+function Orrery(): JSX.Element {
+  const ticks = Array.from({ length: TICKS }, (_, i) => {
+    const angle = (i / TICKS) * TAU;
+    const long = i % 5 === 0;
+    const a = polar(CX, CY, 171, angle);
+    const b = polar(CX, CY, long ? 158 : 164, angle);
+    return <line key={`tick-${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth={long ? 0.9 : 0.5} />;
   });
   return (
-    <g className="veil__etch">
-      {spokes}
-      {WEB_RADII.map((r) => (
-        <path key={`web-${r}`} d={`M ${r} 0 A ${r} ${r} 0 0 1 0 ${r}`} />
-      ))}
+    <g className="raven-orrery__rings" fill="none" stroke="currentColor">
+      <circle cx={CX} cy={CY} r={171} strokeWidth={0.9} />
+      <circle cx={CX} cy={CY} r={180} strokeWidth={0.5} strokeDasharray="1 13" />
+      <circle cx={CX} cy={CY} r={134} strokeWidth={0.45} />
+      <circle cx={CX} cy={CY} r={96} strokeWidth={0.45} strokeDasharray="2 5" />
+      <g>{ticks}</g>
+      <g className="raven-orrery__orbit">
+        <ellipse cx={CX} cy={CY} rx={210} ry={88} transform={`rotate(-29 ${CX} ${CY})`} strokeWidth={0.55} />
+        <circle cx={79} cy={192} r={3.2} fill="currentColor" stroke="none" />
+        <circle cx={377} cy={365} r={2.6} fill="currentColor" stroke="none" />
+      </g>
+      <path d={`M${CX} 100V ${CY - 150}M${CX} ${CY + 150}V440M60 ${CY}H80M380 ${CY}H400`} strokeWidth={0.7} />
+      <g transform={`translate(${CX} ${CY})`} strokeWidth={0.6}>
+        <path d="M0 -62L9 -9L62 0L9 9L0 62L-9 9L-62 0L-9 -9Z" />
+        <path d="M0 -96V96M-96 0H96M-68 -68L68 68M68 -68L-68 68" strokeWidth={0.4} />
+        <circle r={12} />
+        <circle r={4} fill="currentColor" stroke="none" />
+      </g>
     </g>
   );
 }
 
-const CORNERS = [
-  { key: "tl", transform: undefined, web: true },
-  { key: "tr", transform: "translate(1000 0) scale(-1 1)", web: true },
-  { key: "bl", transform: "translate(0 1000) scale(1 -1)", web: false },
-  { key: "br", transform: "translate(1000 1000) scale(-1 -1)", web: false },
-] as const;
-
 /**
- * A full-viewport arched doorway: a pointed-arch hairline, a second inset hairline, thorns along the arch, a cobweb in
- * each top corner, and a scroll in each corner. It is decorative, so it is hidden from assistive technology.
+ * A raven in woodcut silhouette, perched on the top of the orrery ring. The body is one filled shape with a rim stroke,
+ * an eye, a few engraved feather hatches on the wing and tail, and two feet gripping the ring.
  */
-export function DoorwayFrame(): JSX.Element {
+function Raven(): JSX.Element {
   return (
-    <svg
-      className="veil__frame"
-      viewBox="0 0 1000 1000"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d={archPath(0)} />
-      <path d={archPath(18)} />
-      <path className="veil__thorns" d={THORNS} />
-      <path className="veil__thorns" d={THORNS} transform="translate(1000 0) scale(-1 1)" />
-      {CORNERS.map((corner) => (
-        <g key={corner.key} transform={corner.transform}>
-          {corner.web ? <Cobweb /> : null}
-          <path d={SCROLL} />
-        </g>
-      ))}
-    </svg>
+    <g className="raven-orrery__bird" transform="translate(240 90) scale(1.12)">
+      <path
+        className="raven-orrery__body"
+        d="M 56 -70 C 46 -73 40 -77 34 -79 C 22 -86 6 -80 -2 -66 C -26 -60 -42 -38 -38 -12 L -74 14 L -62 16 L -68 26 L -30 6 C -18 8 0 4 10 -4 C 20 -16 22 -32 26 -44 C 32 -52 38 -60 40 -64 C 46 -64 52 -66 56 -70 Z"
+      />
+      <g className="raven-orrery__hatch" fill="none" strokeLinecap="round">
+        <path d="M -30 -40 C -22 -34 -16 -24 -14 -10" />
+        <path d="M -22 -48 C -12 -40 -6 -28 -4 -12" />
+        <path d="M -12 -54 C -2 -46 4 -34 5 -16" />
+        <path d="M -34 -24 L -52 2" />
+        <path d="M -30 -16 L -62 12" />
+        <path d="M 4 -64 C 12 -58 16 -50 16 -42" />
+      </g>
+      <circle className="raven-orrery__eye" cx={30} cy={-69} r={2.1} />
+      <path className="raven-orrery__beak" d="M 44 -70 C 50 -70 54 -70 56 -70 C 52 -67 48 -66 42 -65 Z" />
+      <path className="raven-orrery__foot" d="M -6 0 L -6 12 M 4 -2 L 4 12 M -12 12 H 2 M -2 12 H 10" fill="none" strokeLinecap="round" />
+    </g>
   );
 }
 
-/** A point on a circle of radius r at angle (radians, clockwise from twelve o'clock). */
-function polar(r: number, angle: number): { x: string; y: string } {
-  return { x: (r * Math.sin(angle)).toFixed(2), y: (-r * Math.cos(angle)).toFixed(2) };
-}
-
-const TICK_COUNT = 72;
-
-/** An astrolabe: outer and inner rings, 72 ticks (every fifth tick is long), an orbiting planet, and a raven on the rim. */
-export function AstrolabeCrest(): JSX.Element {
-  const ticks = Array.from({ length: TICK_COUNT }, (_, i) => {
-    const angle = (i / TICK_COUNT) * Math.PI * 2;
-    const outer = polar(46, angle);
-    const inner = polar(i % 6 === 0 ? 36 : 42, angle);
-    return <line key={`tick-${i}`} x1={outer.x} y1={outer.y} x2={inner.x} y2={inner.y} />;
-  });
+/**
+ * The raven on the orrery. It sits at the head of the entry hero. It is decorative, so it is hidden from assistive
+ * technology, and the wordmark under it carries the name.
+ */
+export function RavenOrrery(): JSX.Element {
   return (
     <svg
-      className="veil__crest-art"
-      viewBox="-56 -56 112 112"
-      width={96}
-      height={96}
+      className="raven-orrery"
+      viewBox="0 0 460 460"
       aria-hidden="true"
       focusable="false"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1}
     >
-      <circle r={46} />
-      <circle r={34} strokeWidth={0.6} />
-      <g>{ticks}</g>
-      <circle r={22} strokeWidth={0.6} strokeDasharray="1 3" />
-      <g className="veil__orbit">
-        <circle cx={0} cy={-22} r={2.6} fill="currentColor" stroke="none" />
-      </g>
-      <circle r={4} fill="currentColor" />
-      <g fill="currentColor" stroke="none">
-        <circle cx={3} cy={-52} r={4} />
-        <path d="M -1 -53.5 L -13 -50 L -1 -49 Z" />
-      </g>
-      <path d="M 2 -48 C 6 -46 8 -42 6 -38" strokeWidth={2.2} strokeLinecap="round" />
+      <Orrery />
+      <Raven />
     </svg>
   );
 }

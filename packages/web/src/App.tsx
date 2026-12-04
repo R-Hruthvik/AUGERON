@@ -53,8 +53,8 @@ export function App(): JSX.Element {
   const drawer = useShell((s) => s.drawer);
   const pinned = useShell((s) => s.pinned);
   const benchRef = useRef<HTMLDivElement | null>(null);
-  // A pinned drawer reserves its width on wide screens (see .stage--pinned in index.css). An open drawer, pinned or not,
-  // is kept clear of the ritual dock on mid-width screens (see .stage--drawer-open in index.css).
+  // On screens 1024px and wider the drawer is a flex sibling of .stage__main, so it never covers the manuscript. Below
+  // that it overlays the stage under a dark scrim (see .stage--drawer-open in index.css).
   const drawerOpen = drawer !== "closed";
   const stageClass = ["stage", pinned && drawerOpen ? "stage--pinned" : "", drawerOpen ? "stage--drawer-open" : ""]
     .filter((part) => part.length > 0)
@@ -125,13 +125,15 @@ export function App(): JSX.Element {
         <h1 className="visually-hidden">Augeron workbench</h1>
         <CryptHeader />
         <div className={stageClass}>
-          <div className={splitCoord ? "stage__body stage__body--split" : "stage__body"}>
-            <div className="stage__manuscript">
-              <NlsDocumentPane />
+          <div className="stage__main">
+            <div className={splitCoord ? "stage__body stage__body--split" : "stage__body"}>
+              <div className="stage__manuscript">
+                <NlsDocumentPane />
+              </div>
+              {splitCoord ? <CoordinateSplitPane key={splitCoord} coord={splitCoord} /> : null}
             </div>
-            {splitCoord ? <CoordinateSplitPane key={splitCoord} coord={splitCoord} /> : null}
+            <RitualDock />
           </div>
-          <RitualDock />
           <RightDrawer />
         </div>
         <ObsidianTooltip />
