@@ -11,7 +11,7 @@ Apply these rules to all generated UI, copy, and code.
 - Layout is two tracks. Left is the NLS Document Track. Right is the command line, then `System.Tool` (editable command pad), then `System.Log` (append-only output).
 - Single-key shortcuts work anywhere outside a text field. `a`, `h`, `f`, `u`, and `r` run `View.Spec` with that code. `/` moves the cursor to the command line, which may show a keyboard-accessible suggestion list (section 5.2). Escape closes an open drawer first (section 5.4). With the drawer closed, Escape clears the selection.
 - Do not add a settings panel, a file menu, or a confirmation modal. For destructive intent, use `System.Undo` instead of a confirmation dialog.
-- One allowed exception: the entry page (`ThresholdVeil`) covers the workbench once per browser session. It closes on Enter, Escape, or its button, and `System.Veil` brings it back. It is a threshold, not a confirmation step, and no command depends on it. While it is up, the workbench is `inert`. The veil uses `aria-modal="true"` because it holds focus. Do not add any other overlay that blocks the workbench. In halloween mode the veil button is labelled `Exhume.Workbench`. That label is plain text. It closes the veil and adds no command (section 5.5).
+- One allowed exception: the entry page (`ThresholdVeil`) covers the workbench once per browser session. It closes on Enter, Escape, or its button, and `System.Veil` brings it back. It is a threshold, not a confirmation step, and no command depends on it. While it is up, the workbench is `inert`. The veil uses `aria-modal="true"` because it holds focus. Do not add any other overlay that blocks the workbench. In halloween mode the veil button shows the label `Exhume.Workbench` as plain text. That name is an existing web-only token that closes the veil, the same action as Enter, Escape, and the button (section 5.5). It adds no new command.
 
 ### 1a. Plain-click surfaces
 
@@ -87,7 +87,7 @@ The theme switch offers three themes: `halloween` (the default), `light`, and `d
 
 ### 5.5 Veil button label
 
-In halloween mode, the entry veil button is labelled `Exhume.Workbench`. This label is plain text. It is not an Oberon token, it has no entry in the command registry, and it runs no command. Pressing it closes the veil in the same way as Enter, Escape, and the existing button. The other themes do not use this label.
+`Exhume.Workbench` is an existing web-only token. It is listed with the other web-only tokens in the web layer, not in the core command registry, and running it closes the veil. In halloween mode, the entry veil button shows the same name as plain text. The veil does not pass that text through the token renderer, so the button is not a command token by itself. Its click runs the same veil-close action as Enter, Escape, and the other veil controls. The other themes keep the label `Open the workbench`. This design adds no new command.
 
 ### 5.6 Superseded rules
 
