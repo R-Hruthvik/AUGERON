@@ -395,6 +395,7 @@ node packages/cli/dist/index.js diff --format json docs/spec-v1.md docs/spec-v2.
 Paragraphs are matched by their text first, so inserting a paragraph does not mark every later paragraph as changed. The rest are matched by coordinate and role. A flag is the same flag in both versions when its type and message match. The message quotes the text it flags, so rewording a flagged phrase counts as one new flag and one resolved flag.
 
 - `--format text|json` picks the output. `text` is the summary and sections. `json` prints the comparison object, with `added`, `removed`, `changed`, `newFlags`, `resolvedFlags`, `beforeScore`, and `afterScore`.
+- `--config <path>` applies a rule config to both versions. Without it, `.augeron.json` in the working directory is loaded when it exists.
 - Exit code `0` means no flag is new. `1` means at least one flag is new. `2` means a usage error, or a file that cannot be read.
 
 ## VS Code
