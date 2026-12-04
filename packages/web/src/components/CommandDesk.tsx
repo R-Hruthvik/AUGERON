@@ -22,6 +22,8 @@ import { parseCommandLine } from '../state/slashCommands';
 import { rejectLine } from '../state/useWorkbenchStore';
 import { isRepeatClick } from './clickGuard';
 import type { Echo } from './passageModel';
+import { PaneSplitter } from './PaneSplitter';
+import { PINNED, pinnedLine } from '../state/pinnedCommands';
 
 interface CommandDeskProps {
   /** Runs one Oberon line (a command, a slash form already expanded, or a "->" pipeline) and fires the ember beam. */
@@ -34,6 +36,11 @@ interface CommandDeskProps {
   soundEnabled: boolean;
   light: boolean;
   scanning: boolean;
+  pad: number;
+  padRange: { readonly min: number; readonly max: number };
+  onPad: (pad: number) => void;
+  onPadReset: () => void;
+  padFromY: (y: number, top: number, height: number, offset: number) => number;
 }
 
 interface PadCommand {
@@ -116,7 +123,14 @@ export function CommandDesk({
   soundEnabled,
   light,
   scanning,
+  pad,
+  padRange,
+  onPad,
+  onPadReset,
+  padFromY,
 }: CommandDeskProps) {
+  const columnRef = useRef<HTMLElement>(null);
+  const padRef = useRef<HTMLElement>(null);
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [selected, setSelected] = useState(0);
@@ -245,7 +259,7 @@ export function CommandDesk({
   };
 
   return (
-    <section className="command-column" aria-label="Command desk and event stream">
+    <section className="command-column" ref={columnRef} aria-label="Command desk and event stream">
       <div className="quick-command" ref={searchRef}>
         <span className="command-slash">/</span>
         <input
@@ -324,7 +338,37 @@ export function CommandDesk({
         </AnimatePresence>
       </div>
 
-      <section className="scriptorium" aria-label="Editable command pad">
+      <nav className="pin-rail" aria-label="Pinned commands">
+        <span className="pin-rail-label" aria-hidden="true">
+          PINNED
+        </span>
+        {PINNED.map((pin) => {
+          const line = pinnedLine(pin, { soundEnabled, light });
+          return (
+            <button
+              key={pin.id}
+              className={`pin-token ${pin.tier === 'primary' ? 'is-primary' : ''} ${pin.id === 'Spec.Audit' && scanning ? 'is-scanning' : ''}`}
+              title={`${line}: ${pin.hint}`}
+              disabled={pin.id === 'Spec.Audit' && scanning}
+              onMouseDown={(event: MouseEvent<HTMLButtonElement>) => {
+                if (event.button !== 1) return;
+                event.preventDefault();
+                if (!isRepeatClick(event.detail)) onCommand(line, event.currentTarget);
+              }}
+              onAuxClick={(event) => {
+                if (event.button === 1) event.preventDefault();
+              }}
+              onClick={(event) => {
+                if (!isRepeatClick(event.detail)) onCommand(line, event.currentTarget);
+              }}
+            >
+              {line}
+            </button>
+          );
+        })}
+      </nav>
+
+      <section className="scriptorium" ref={padRef} aria-label="Editable command pad">
         <div className="desk-pane-heading">
           <div>
             <Feather size={13} strokeWidth={1.4} />
@@ -447,6 +491,21 @@ export function CommandDesk({
           <span className="pad-filetype">augeron / system.tool</span>
         </div>
       </section>
+
+      <PaneSplitter
+        orientation="horizontal"
+        label="Resize the pad and the echoes"
+        value={pad}
+        min={padRange.min}
+        max={padRange.max}
+        fromPointer={(e) => {
+          const column = columnRef.current?.getBoundingClientRect();
+          const top = padRef.current?.getBoundingClientRect().top ?? 0;
+          return column ? padFromY(e.clientY, top, column.height, 0) : pad;
+        }}
+        onChange={onPad}
+        onReset={onPadReset}
+      />
 
       <section className="event-pane" aria-label="Chronological event stream">
         <div className="desk-pane-heading">

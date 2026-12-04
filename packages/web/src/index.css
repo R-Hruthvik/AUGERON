@@ -569,7 +569,7 @@ svg {
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
+  grid-template-columns: minmax(0, var(--col-main, 62fr)) minmax(0, var(--col-side, 38fr));
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -1263,7 +1263,7 @@ svg {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  flex: 0 0 63.5%;
+  flex: 0 0 var(--pad-basis, 63.5%);
   overflow: hidden;
 }
 .desk-pane-heading {
@@ -2378,3 +2378,107 @@ svg {
   display: flex;
   gap: 18px;
 }
+
+/* Pinned command rail: plain text tokens, no icons. Primary pins carry an ember underline. */
+.pin-rail {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 9px 26px 10px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.pin-rail-label {
+  font: 9px/1 var(--mono);
+  letter-spacing: 1.6px;
+  color: var(--faint);
+}
+.pin-token {
+  font: 13px/22px var(--mono);
+  color: var(--muted);
+  padding: 0;
+  white-space: nowrap;
+  transition: color 0.2s;
+}
+.pin-token:hover,
+.pin-token:focus-visible {
+  color: var(--ember-bright);
+}
+.pin-token.is-primary {
+  color: var(--ember);
+  box-shadow: inset 0 -1px 0 var(--ember);
+}
+.pin-token.is-scanning {
+  opacity: 0.55;
+}
+
+/* Cursor-adjustable panes. */
+.pane-splitter {
+  position: relative;
+  z-index: 30;
+  flex-shrink: 0;
+  touch-action: none;
+  background: transparent;
+  outline: none;
+}
+.pane-splitter::after {
+  content: '';
+  position: absolute;
+  background: var(--ember);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.pane-splitter:hover::after,
+.pane-splitter:focus-visible::after,
+.pane-splitter:active::after {
+  opacity: 0.75;
+}
+.pane-splitter--vertical {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--main-pct, 62%);
+  width: 11px;
+  margin-left: -5px;
+  cursor: col-resize;
+}
+.pane-splitter--vertical::after {
+  top: 0;
+  bottom: 0;
+  left: 5px;
+  width: 1px;
+}
+.pane-splitter--horizontal {
+  height: 9px;
+  margin: -4px 0;
+  cursor: row-resize;
+}
+.pane-splitter--horizontal::after {
+  left: 0;
+  right: 0;
+  top: 4px;
+  height: 1px;
+}
+@media (max-width: 900px) {
+  .pane-splitter {
+    display: none;
+  }
+}
+
+/* Larger type in the command column. The base sizes were 7 to 11px, too small to read. */
+.command-column .quick-command > input { font-size: 14px; }
+.command-column .quick-command > input::placeholder { font-size: 14px; }
+.command-column .ember-command { font-size: 14px; line-height: 24px; }
+.command-column .command-comment { font-size: 12px; }
+.command-column .field-notes { font-size: 14px; line-height: 24px; }
+.command-column .pad-section-label { font-size: 12px; }
+.command-column .pad-row-line, .command-column .line-number { font-size: 11px; }
+.command-column .desk-pane-heading h2 { font-size: 11px; }
+.command-column .event-message > p { font-size: 13px; line-height: 1.55; }
+.command-column .event-entry > time { font-size: 11px; }
+.command-column .event-count { font-size: 10px; }
+.command-column .pad-caption { font-size: 11px; }
+.command-column .suggestions-label, .command-column .suggestions-help { font-size: 11px; }
+.command-column .command-suggestions button { font-size: 13px; }
+.command-column .listening-indicator span { font-size: 11px; }

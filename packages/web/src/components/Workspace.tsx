@@ -1,7 +1,7 @@
 import { flattenNodes, projectTree, scoreDocument } from '@augeron/core';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { playCue } from '../audio/soundscape';
 import {
   cancelSourceEdit,
@@ -19,6 +19,17 @@ import {
   useWorkbench,
 } from '../state/useWorkbenchStore';
 import { CommandArcs, type Arc } from './CommandArc';
+import { PaneSplitter } from './PaneSplitter';
+import {
+  DEFAULT_PANES,
+  MAIN_RANGE,
+  PAD_RANGE,
+  loadPanes,
+  mainFromPointer,
+  padFromPointer,
+  savePanes,
+  type PaneSizes,
+} from '../state/paneSizes';
 import { CommandDesk } from './CommandDesk';
 import { Manuscript } from './Manuscript';
 import { flagsById } from './lanternModel';
@@ -63,6 +74,16 @@ export function Workspace({ onExit, light }: WorkspaceProps) {
   const [arcs, setArcs] = useState<Arc[]>([]);
   const [mobileDesk, setMobileDesk] = useState(false);
   const workspaceRef = useRef<HTMLElement>(null);
+  const [panes, setPanes] = useState<PaneSizes>(() =>
+    loadPanes(typeof localStorage === 'undefined' ? undefined : localStorage),
+  );
+  useEffect(() => {
+    const timer = setTimeout(
+      () => savePanes(typeof localStorage === 'undefined' ? undefined : localStorage, panes),
+      250,
+    );
+    return () => clearTimeout(timer);
+  }, [panes]);
   const readerRef = useRef<HTMLDivElement>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
@@ -196,6 +217,14 @@ export function Workspace({ onExit, light }: WorkspaceProps) {
           setMobileDesk((workspaceRef.current?.scrollLeft || 0) > window.innerWidth * 0.3)
         }
         className="workspace"
+        style={
+          {
+            '--col-main': `${panes.main}fr`,
+            '--col-side': `${100 - panes.main}fr`,
+            '--main-pct': `${panes.main}%`,
+            '--pad-basis': `${panes.pad}%`,
+          } as CSSProperties
+        }
         initial={reducedMotion ? false : { opacity: 0, filter: 'blur(9px)', scale: 0.99 }}
         animate={{ opacity: 1, filter: 'blur(0px)', scale: 1 }}
         exit={{ opacity: 0, filter: 'blur(8px)' }}
@@ -227,7 +256,26 @@ export function Workspace({ onExit, light }: WorkspaceProps) {
           onSourceDone={finishSourceEdit}
           onSourceCancel={cancelSourceEdit}
         />
+        <PaneSplitter
+          orientation="vertical"
+          label="Resize the manuscript and the command desk"
+          value={panes.main}
+          min={MAIN_RANGE.min}
+          max={MAIN_RANGE.max}
+          fromPointer={(e) => {
+            const box = workspaceRef.current?.getBoundingClientRect();
+            return box ? mainFromPointer(e.clientX, box.left, box.width) : panes.main;
+          }}
+          onChange={(main) => setPanes((p) => ({ ...p, main }))}
+          onReset={() => setPanes((p) => ({ ...p, main: DEFAULT_PANES.main }))}
+          className="pane-splitter--main"
+        />
         <CommandDesk
+          pad={panes.pad}
+          padRange={PAD_RANGE}
+          onPad={(pad) => setPanes((p) => ({ ...p, pad }))}
+          onPadReset={() => setPanes((p) => ({ ...p, pad: DEFAULT_PANES.pad }))}
+          padFromY={padFromPointer}
           onCommand={runCommand}
           echoes={echoes}
           onReference={openReference}

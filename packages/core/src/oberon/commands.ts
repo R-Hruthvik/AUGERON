@@ -53,6 +53,27 @@ function failure(tree: DocumentTree, logTitle: string, error: string): CommandOu
   return { ...noChange(tree, logTitle, ""), error };
 }
 
+/**
+ * The fast path for a new read-only command. Give the token, scope and description, and a function that turns the
+ * tree (and the argument, if any) into log text. Throw an Error or return a string. The result never changes the
+ * tree, so it needs no history snapshot. Add the result to BUILTIN_ENTRIES and it shows up in Help.Show, Tool.Check,
+ * the MCP server, the suggestion list, and the Command Rail once it is listed in the web pin list.
+ */
+export function readCommand(
+  spec: Pick<CommandEntry, "token" | "scope" | "description" | "argument" | "example">,
+  render: (tree: DocumentTree, arg: string | undefined) => string,
+): CommandEntry {
+  const handler: CommandHandler = (ctx, arg) => {
+    const title = arg === undefined ? spec.token : `${spec.token}(${arg})`;
+    try {
+      return noChange(ctx.tree, title, render(ctx.tree, arg));
+    } catch (error) {
+      return failure(ctx.tree, title, error instanceof Error ? error.message : String(error));
+    }
+  };
+  return { ...spec, mutatesTree: false, handler };
+}
+
 function countByType(flags: readonly NodeFlag[]): Map<string, number> {
   const counts = new Map<string, number>();
   for (const flag of flags) counts.set(flag.type, (counts.get(flag.type) ?? 0) + 1);
@@ -723,6 +744,19 @@ export const toolCheck: CommandHandler = (ctx) => {
 };
 
 const BUILTIN_ENTRIES: readonly CommandEntry[] = [
+  readCommand(
+    { token: "Doc.Stats", scope: "Full Doc", description: "Count headings, body paragraphs, words, and open flags. Never changes the text." },
+    (tree) => {
+      const nodes = flattenNodes(tree);
+      const headings = nodes.filter((node) => node.role === "Heading").length;
+      const words = nodes.reduce((sum, node) => {
+        const text = node.rawText.replace(/^#+\s*/, "").trim();
+        return sum + (text === "" ? 0 : text.split(/\s+/).length);
+      }, 0);
+      const flags = nodes.reduce((sum, node) => sum + node.flags.length, 0);
+      return `${headings} headings, ${nodes.length - headings} paragraphs, ${words} words, ${flags} flags.`;
+    },
+  ),
   { token: "View.Spec", mutatesTree: false, scope: "Full Doc", argument: "one of a, h, f, u, r", example: "View.Spec(u)", description: "Switch the View-Spec filter. View.Spec(a) also clears the View.Level clip. Any View.Spec turns off View.Brief.", handler: viewSpec },
   { token: "View.Level", mutatesTree: false, scope: "Full Doc", argument: "a positive heading depth n", example: "View.Level(1)", description: "Clip the view to heading depth n, as NLS level clipping does. Combines with the active view code. Turns off View.Brief.", handler: viewLevel },
   { token: "View.Brief", mutatesTree: false, scope: "Full Doc", argument: "sentences per section n, default 2", example: "View.Brief(2)", description: "Excerpt view. Keeps up to n whole sentences per section (default 2), picked by RFC 2119 keyword, then numbers and definitions, then heading words. Each sentence shows its § address. Never changes the text.", handler: viewBrief },

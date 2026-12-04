@@ -6,6 +6,50 @@ import { AI_CONFIG_REFUSAL, isAiConfigForm, isRunnableToken, mentionsAiConfig } 
  * shorthand for existing commands. Nothing here adds a command or changes engine behaviour.
  */
 
+/**
+ * One row per extra slash command. This table is the fast path for a new shortcut: add a row, and the name,
+ * the argument check, the suggestion list, and the error text all follow. `arg` says what follows the name:
+ * none, text (required), address (a § address), number (a whole number), or choice (one of `choices`).
+ * AI.Config has no row on purpose: its key must never pass through a generic parser.
+ */
+type SlashArg = "none" | "text" | "address" | "number" | "choice";
+interface SlashRow {
+  readonly token: string;
+  readonly arg: SlashArg;
+  readonly choices?: readonly string[];
+  readonly usage: string;
+}
+export const SLASH_TABLE: Readonly<Record<string, SlashRow>> = {
+  cite: { token: "Cite.Verify", arg: "none", usage: "/cite" },
+  tasks: { token: "Outline.ExtractTasks", arg: "none", usage: "/tasks" },
+  promote: { token: "Outline.Promote", arg: "none", usage: "/promote" },
+  demote: { token: "Outline.Demote", arg: "none", usage: "/demote" },
+  move: { token: "Outline.Move", arg: "address", usage: "/move §2.1" },
+  inject: { token: "Doc.InjectFlaw", arg: "none", usage: "/inject" },
+  level: { token: "View.Level", arg: "number", usage: "/level 2" },
+  export: { token: "System.Export", arg: "none", usage: "/export" },
+  clear: { token: "System.ClearLog", arg: "none", usage: "/clear" },
+  history: { token: "System.History", arg: "none", usage: "/history" },
+  check: { token: "Tool.Check", arg: "none", usage: "/check" },
+  stats: { token: "Doc.Stats", arg: "none", usage: "/stats" },
+  open: { token: "Doc.Open", arg: "none", usage: "/open" },
+  load: { token: "Doc.Load", arg: "choice", choices: ["rfc", "brief", "prd"], usage: "/load rfc" },
+  compare: { token: "Doc.Compare", arg: "none", usage: "/compare" },
+  source: { token: "Edit.Source", arg: "none", usage: "/source" },
+  done: { token: "Edit.Done", arg: "none", usage: "/done" },
+  theme: { token: "View.Theme", arg: "choice", choices: ["halloween", "light", "dark"], usage: "/theme dark" },
+  sound: { token: "Audio", arg: "choice", choices: ["on", "off"], usage: "/sound on" },
+  veil: { token: "System.Veil", arg: "none", usage: "/veil" },
+  mark: { token: "Review.Mark", arg: "address", usage: "/mark §4.3a" },
+  unmark: { token: "Review.Clear", arg: "address", usage: "/unmark §4.3a" },
+  comment: { token: "Review.Comment", arg: "text", usage: "/comment needs a source" },
+  resolve: { token: "Review.Resolve", arg: "text", usage: "/resolve c3" },
+  reopen: { token: "Review.Reopen", arg: "text", usage: "/reopen c3" },
+  reviews: { token: "Review.List", arg: "none", usage: "/reviews" },
+  reviewexport: { token: "Review.Export", arg: "none", usage: "/reviewexport" },
+  nli: { token: "AI.Nli", arg: "none", usage: "/nli" },
+};
+
 /** Slash names in the order the brief lists them. Suggestions for an unknown name come from this list. */
 export const SLASH_NAMES = [
   "audit",
@@ -18,7 +62,8 @@ export const SLASH_NAMES = [
   "undo",
   "redo",
   "help",
-] as const;
+  ...(Object.keys(SLASH_TABLE) as string[]),
+] as readonly string[];
 
 /** Address validity from the Oberon NLS grammar, section 1.1: §0a, §1, §1.2, §1.2a, §1.1aa. */
 const ADDRESS = /^§(0[a-z]+|[1-9]\d*(\.[1-9]\d*)*([a-z]+)?)$/;
@@ -78,6 +123,30 @@ function fail(message: string): ParseResult {
   return { kind: "error", message, suggestions: [] };
 }
 
+function fromTable(name: string, rest: string): ParseResult {
+  const row = SLASH_TABLE[name];
+  if (row === undefined) return fail(`No command named /${name}.`);
+  const bad = (): ParseResult => fail(`Use ${row.usage}.`);
+  switch (row.arg) {
+    case "none":
+      return rest === "" ? run(row.token) : fail(`/${name} takes no argument.`);
+    case "text":
+      if (rest === "" || rest.includes(")")) return bad();
+      return run(`${row.token}(${rest})`);
+    case "number":
+      return /^[1-9]\d*$/.test(rest) ? run(`${row.token}(${rest})`) : bad();
+    case "address": {
+      const address = rest.startsWith("§") ? rest : `§${rest}`;
+      return ADDRESS.test(address) ? run(`${row.token}(${address})`) : bad();
+    }
+    case "choice": {
+      const pick = rest.toLowerCase();
+      if (!(row.choices ?? []).includes(pick)) return fail(`${row.usage}. Choices: ${(row.choices ?? []).join(", ")}.`);
+      return run(row.token === "Audio" ? `Audio.${pick === "on" ? "On" : "Off"}` : `${row.token}(${pick})`);
+    }
+  }
+}
+
 /** Builds the token for one slash command from its argument text (the text after the name). */
 function fromSlash(name: string, rest: string): ParseResult {
   const noArgument = (token: string): ParseResult => (rest === "" ? run(token) : fail(`/${name} takes no argument.`));
@@ -117,7 +186,7 @@ function fromSlash(name: string, rest: string): ParseResult {
     case "help":
       return rest === "" ? run("Help.Show") : run(`Help.Show(${rest})`);
     default:
-      return fail(`No command named /${name}.`);
+      return fromTable(name, rest);
   }
 }
 

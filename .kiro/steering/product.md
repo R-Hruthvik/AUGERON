@@ -27,8 +27,11 @@ A plain click runs a command only on these surfaces. Everywhere else, a plain cl
 - Header controls: the `System.Veil` sigil, the specimen loaders (`Doc.Load(rfc)`, `Doc.Load(brief)`, `Doc.Load(prd)`, `Doc.Open`, and `Edit.Source`), `Audio.On` and `Audio.Off`, and the theme chips (`View.Theme`). The Grimoire and Chronicle toggles open or close the drawer and run no command.
 - Lantern Ridge lanterns: a plain click selects the section and scrolls the sheet to it. When the current view or Brief mode does not draw that section, the click runs `View.Spec(a)` first (section 5.7).
 - Ritual Dock runes and buttons: `View.Spec(a)`, `View.Spec(h)`, `View.Spec(f)`, `View.Spec(u)`, `View.Spec(r)`, `View.Brief(2)`, `Spec.Audit`, and `System.Undo`. The scope clear control clears the selection.
+- Pinned rail: every command token in the Pinned rail above the Scriptorium pad (`Doc.Open`, `System.Export`, `Spec.Audit`, and the rest of `PINNED` in `pinnedCommands.ts`). Plain text tokens, no icons.
 - Split-view Jump: the `Jump to` control in the split pane runs the same jump as a lantern.
 - Rendered System.Tool command tokens: a plain click on a command in the pad's rendered view runs it. A click on blank space in the pad opens the raw editor instead.
+
+The pane splitters (document and command desk, pad and echoes) are drag handles, not menus or dialogs. They change layout only, take arrow keys, and reset on double-click.
 
 A plain click on a `§` coordinate opens the split pane. A plain click on a paragraph selects it.
 

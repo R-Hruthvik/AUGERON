@@ -31,7 +31,7 @@ export {
   type WorkbenchState,
   type LogEntry,
 } from "./oberon/registry.js";
-export { BUILTIN_REGISTRY, auditScope, buildAuditedExport, type AuditedExport } from "./oberon/commands.js";
+export { BUILTIN_REGISTRY, readCommand, auditScope, buildAuditedExport, type AuditedExport } from "./oberon/commands.js";
 export { excerptAround, findLiteral, linksTo } from "./analyzers/lookup.js";
 export { BROWSER_TOKENS, checkToolText, renderToolCheck } from "./oberon/toolCheck.js";
 export { createHistory, commit, undo, redo, replacePresent, type History } from "./history/stack.js";
