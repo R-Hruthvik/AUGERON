@@ -1,7 +1,7 @@
 /*
- * Design tokens for Augeron, "drafting sheet and redline".
- * Light is the default theme. `View.Theme(dark)` and `View.Theme(halloween)` set data-theme on <html>.
- * Every other stylesheet reads these names. Raw values live in this file only.
+ * Design tokens for Augeron, the Haunted Crypt Scriptorium.
+ * Halloween is the default theme. `View.Theme(light)` and `View.Theme(dark)` set data-theme on <html>, and the top-bar
+ * theme chips do the same. Every other stylesheet reads these names. Raw values live in this file only.
  */
 
 /* Light: drafting film. */
@@ -17,6 +17,7 @@
   --ink: #1f3fbf; /* commands, links, focus ring */
   --redline: #c8321e; /* flags, broken references, errors */
   --shade: #1e262e; /* shadow tone: the floating command line only */
+  --shadow-sheet: none; /* the sheet has no elevation shadow on the drafting film */
   color-scheme: light;
 }
 
@@ -31,24 +32,29 @@
   --ink: #7c97ff;
   --redline: #ff7a62;
   --shade: #000000; /* a light shadow reads as glow on a dark sheet, so shadows here are dark */
+  --shadow-sheet: none; /* the sheet has no elevation shadow on the night sheet */
   color-scheme: dark;
 }
 
 /*
- * Halloween: the same drafting sheet at night. Aubergine and ink surfaces, bone-white text, moonlit ink for
- * commands and pumpkin for redline. The contrast target for text is WCAG AA, 4.5:1.
+ * Halloween (default): the crypt scriptorium. A void backdrop, an obsidian manuscript surface, moon-ivory prose,
+ * pumpkin-ember commands, ectoplasm teal for scope and verified states, arterial crimson for contradictions and
+ * broken references, and tarnished brass for headings and section signs. Text pairs meet WCAG AA (4.5:1) or better.
  */
 :root[data-theme="halloween"] {
-  --sheet: #14101d; /* night sheet: deep aubergine ink */
-  --paper: #1e1729; /* the document sheet surface */
-  --graphite: #efe6d4; /* bone-white text */
-  --lead: #b2a7c2; /* addresses and secondary text */
-  --grid: #3e3352; /* hairlines */
-  --mark: #8a7da0; /* bat registration marks, non-text */
-  --ink: #a9bdf5; /* moonlit ink: commands, links, focus */
-  --redline: #ff9b4a; /* pumpkin: flags and broken references */
-  --on-ink: #14101d; /* text on an ink fill */
+  --sheet: #07060B; /* the void crypt backdrop */
+  --paper: #100E17; /* floating manuscript surface */
+  --graphite: #F3EFE6; /* moon-ivory primary prose ink, above 12:1 on --paper */
+  --lead: #A39BB5; /* muted ink for addresses and secondary text, above 5.5:1 on --paper */
+  --grid: #2A2438; /* etched hairline */
+  --mark: #8A7DA0; /* bat registration marks, non-text */
+  --ink: #FF6B1A; /* pumpkin-ember: commands, the active lantern, the primary call to action */
+  --redline: #EF4444; /* arterial crimson: CONTRADICTION and BROKEN_REF flags, suture accents */
+  --brass: #D9A441; /* tarnished brass: headings, section signs, gothic dividers */
+  --scope: #2EE59D; /* ectoplasm teal: active selection and scope, verified states */
+  --on-ink: #07060B; /* text on a pumpkin fill */
   --shade: #000000;
+  --coord: var(--brass); /* the section sign gutter */
   color-scheme: dark;
 }
 
@@ -58,6 +64,14 @@
   --ink-ring: color-mix(in srgb, var(--ink) 50%, transparent);
   --redline-wash: color-mix(in srgb, var(--redline) 8%, transparent);
   --on-ink: var(--paper);
+
+  /*
+   * Roles that only halloween sets. Light and dark fall back to a role they already have, so their look is unchanged.
+   * --coord is the gutter tone of the section sign, and light and dark keep the secondary tone for it.
+   */
+  --brass: var(--graphite);
+  --scope: var(--ink);
+  --coord: var(--lead);
 
   /* Type families. Serif carries document text. Mono carries literal code: addresses and commands. */
   --font-serif: "IBM Plex Serif", Georgia, serif;
@@ -80,6 +94,10 @@
   --lh-ui: 1.4;
   --lh-tight: 1.15;
 
+  /* Manuscript body: 17.5px serif with 1.7 leading, the reading size of the floating sheet. */
+  --fs-doc: 1.09375rem;
+  --lh-doc: 1.7;
+
   --measure: 68ch; /* longest comfortable line for serif body */
   --tracking-head: -0.01em;
 
@@ -101,11 +119,23 @@
   --reg-size: 4px; /* registration cross arm length */
   --ring-width: 4px; /* focus ring, drawn at 50% ink */
 
+  /* Shell sizes. The header is one row, and the drawer is a slide-over that never exceeds the viewport. */
+  --header-h: 3.75rem; /* 60px */
+  --drawer-w: min(440px, 100vw);
+
   /* One shadow, used only by the floating command line. Three layers, shade at 6% to 8%. */
   --shadow-float:
     0 1px 1px color-mix(in srgb, var(--shade) 6%, transparent),
     0 4px 8px color-mix(in srgb, var(--shade) 6%, transparent),
     0 16px 32px color-mix(in srgb, var(--shade) 8%, transparent);
+
+  /*
+   * Elevation of the floating manuscript. Dark obsidian layers only: a hard 1px edge and a long, tight drop.
+   * Light and dark set this to none, so their sheets keep their current flat look.
+   */
+  --shadow-sheet:
+    0 1px 0 color-mix(in srgb, #000000 60%, transparent),
+    0 18px 40px -12px color-mix(in srgb, #000000 85%, transparent);
 
   /* Motion. Answers an action and shows what changed. */
   --dur-fast: 100ms;

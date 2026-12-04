@@ -25,7 +25,7 @@ function chainProblem(line: string): JSX.Element | null {
 }
 
 /** One pad line. A command followed by a note renders with the note in lead colour, on the same line. */
-function PadLine({ line, index, onPlainClick }: { line: string; index: number; onPlainClick: (command: string) => void }): JSX.Element {
+function PadLine({ line, index }: { line: string; index: number }): JSX.Element {
   const note = COMMAND_WITH_NOTE.exec(line);
   const blank = line.trim().length === 0;
   if (note && TOKEN_LIKE.test(note[1] ?? "") && !line.includes("->")) {
@@ -34,10 +34,9 @@ function PadLine({ line, index, onPlainClick }: { line: string; index: number; o
         <OberonTextRenderer
           text={note[1] ?? ""}
           idPrefix={`tool-${index}`}
-          plainClickRuns={false}
+          plainClickRuns={true}
           tapRuns={true}
           pipelines={true}
-          onPlainClick={onPlainClick}
         />
         <span className="tool-pane__note">{note[2]}</span>
       </div>
@@ -48,10 +47,9 @@ function PadLine({ line, index, onPlainClick }: { line: string; index: number; o
       <OberonTextRenderer
         text={line}
         idPrefix={`tool-${index}`}
-        plainClickRuns={false}
+        plainClickRuns={true}
         tapRuns={true}
         pipelines={true}
-        onPlainClick={onPlainClick}
         className={blank ? "tool-pane__line tool-pane__line--blank" : "tool-pane__line"}
       />
       {chainProblem(line)}
@@ -62,7 +60,7 @@ function PadLine({ line, index, onPlainClick }: { line: string; index: number; o
 /** The default hint in the pad header. A coarse pointer is told to tap, since a tap runs a pad command there. */
 function paneHint(): string {
   if (isCoarsePointer()) return "Tap a command to run it. Tap blank space to edit the pad.";
-  return `Middle-click or ${MOD_KEY}-click a command. ${MOD_KEY}+Enter runs the line at the cursor.`;
+  return `Click a command to run it. Middle-click or ${MOD_KEY}-click also run it. ${MOD_KEY}+Enter runs the line at the cursor.`;
 }
 
 /** The pad line at the caret, when it holds AI.Config. Such a line runs whole, so a key that contains ")" is never cut short. */
@@ -74,15 +72,16 @@ function aiConfigLineAt(text: string, caret: number): string | null {
 }
 
 /**
- * System.Tool is the command pad under the command line. Two modes. The rendered mode keeps every token live,
- * grouped by what the command does, with a one-line note after each command. A click on blank space or on a
- * line without a token switches to the editor. Blur switches back. Lines starting with "#" are group headings.
+ * System.Tool is the command pad in the drawer. Two modes. The rendered mode keeps every command a live token, grouped
+ * by what it does, with a one-line note after each command. A plain click on a command runs it. A click on blank
+ * space, or the Edit pad toggle, opens the raw editor, and Escape or blur returns to the rendered pad. Lines
+ * starting with "#" are group headings.
  */
 export function SystemToolPane(): JSX.Element {
   const text = useWorkbench((s) => s.toolText);
   const [editing, setEditing] = useState(false);
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
-  const { nudge, showNudge, flash } = usePaneNudge();
+  const { nudge, flash } = usePaneNudge();
 
   useEffect(() => {
     if (editing) areaRef.current?.focus();
@@ -102,11 +101,20 @@ export function SystemToolPane(): JSX.Element {
           <span className={nudge ? "pane-hint pane-hint--nudge" : "pane-hint"} role="status" aria-live="polite">
             {nudge ?? paneHint()}
           </span>
-          {editing ? null : (
-            <button type="button" className="plain-button" onClick={() => setEditing(true)}>
-              Edit pad
-            </button>
-          )}
+          <button
+            type="button"
+            className="plain-button"
+            aria-pressed={editing}
+            data-tip="Edit the raw command text. Click again to return to the rendered pad."
+            // While editing, keep focus in the editor on mousedown, so the click toggles the pad back instead of
+            // the blur returning it first and the click reopening it.
+            onMouseDown={(event) => {
+              if (editing) event.preventDefault();
+            }}
+            onClick={() => setEditing(!editing)}
+          >
+            Edit pad
+          </button>
         </span>
       </header>
       {editing ? (
@@ -142,7 +150,7 @@ export function SystemToolPane(): JSX.Element {
                   {line.replace(/^\s*#+\s*/, "")}
                 </h3>
               ) : (
-                <PadLine key={index} line={line} index={index} onPlainClick={showNudge} />
+                <PadLine key={index} line={line} index={index} />
               ),
             )}
           </div>

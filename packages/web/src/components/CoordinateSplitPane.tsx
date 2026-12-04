@@ -1,6 +1,7 @@
 import type { JSX } from "react";
 import { flattenNodes, type FlagType } from "@augeron/core";
-import { closeSplit, useWorkbench } from "../state/useWorkbenchStore";
+import { closeSplit, setSelection, useWorkbench } from "../state/useWorkbenchStore";
+import { focusCoordRow, scrollToCoord } from "./scrollToCoord";
 import { MarkdownBlock } from "./MarkdownBlock";
 import { OberonTextRenderer } from "./OberonTextRenderer";
 import { RedlineCallout } from "./RedlineCallout";
@@ -14,12 +15,20 @@ const FLAG_LABELS: Record<FlagType, string> = {
 };
 
 /**
- * Companion pane pinned to one § address, below the sheet. It shows that paragraph, its redline callouts,
- * and links to related addresses. Its address outlines in ink when the pane opens on it, so the reader sees the target.
+ * The Dual-Manuscript mirror: the paragraph at one § address, pinned beside the main sheet. Its header holds a
+ * "Jump to" control that scrolls the sheet to the paragraph and selects it. The body keeps the paragraph's text and
+ * its redline callouts. The pane fills its stage cell and scrolls on its own.
  */
 export function CoordinateSplitPane({ coord }: { coord: string }): JSX.Element {
   const tree = useWorkbench((s) => s.wb.history.present);
   const node = flattenNodes(tree).find((candidate) => candidate.coordinate === coord) ?? null;
+
+  const jump = (): void => {
+    if (!node) return;
+    scrollToCoord(coord);
+    setSelection([node.id], "");
+    focusCoordRow(coord);
+  };
 
   return (
     <div className="split-pane" data-split-coord={coord}>
@@ -27,9 +36,16 @@ export function CoordinateSplitPane({ coord }: { coord: string }): JSX.Element {
         <span>
           Following <span className="coord-ref coord-ref--static split-pane__target">{coord}</span>
         </span>
-        <button type="button" className="plain-button" onClick={closeSplit}>
-          close
-        </button>
+        <span className="split-pane__actions">
+          {node ? (
+            <button type="button" className="plain-button" data-tip={`Scroll the sheet to ${coord} and select it`} onClick={jump}>
+              Jump to {coord}
+            </button>
+          ) : null}
+          <button type="button" className="plain-button" onClick={closeSplit}>
+            close
+          </button>
+        </span>
       </header>
       {node ? (
         <div className="split-pane__body">

@@ -348,8 +348,8 @@ function countNodes(tree: DocumentTree): number {
 }
 
 /**
- * The Document Track sheet: registration marks at the corners, a small header with the node count and
- * Edit.Source, and the document body in three columns (address, text, redline margin).
+ * The Document Track sheet: registration marks at the corners, a small head with the node count, and the document
+ * body in three columns (address, text, redline margin). Document commands live in the crypt header.
  */
 /** Paragraphs fold out for this long before the new view replaces them. Matches --dur-slow. */
 const FOLD_MS = 280;
@@ -447,10 +447,6 @@ export function NlsDocumentPane(): JSX.Element {
 
       <header className="sheet-head">
         <span className="sheet-head__meta">{countNodes(tree)} nodes</span>
-        <span className="sheet-head__actions">
-          <OberonTextRenderer text="Doc.Open" idPrefix="doc-open" plainClickRuns={true} />
-          <OberonTextRenderer text="Edit.Source" idPrefix="doc-edit" plainClickRuns={true} />
-        </span>
       </header>
 
       {sourceEdit ? (
@@ -475,6 +471,7 @@ export function NlsDocumentPane(): JSX.Element {
       ) : (
         <div
           ref={bodyRef}
+          data-doc-scroll
           className={leaving ? "doc-body doc-body--folding" : "doc-body"}
           onMouseUp={onDocMouseUp}
           onKeyUp={onDocKeyUp}

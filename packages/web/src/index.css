@@ -122,7 +122,7 @@ kbd {
   right: var(--reg-offset);
 }
 
-/* ---------- Shell: bench, status line, two tracks ---------- */
+/* ---------- Shell: the crypt header, the stage, the ritual dock, and the drawer ---------- */
 
 .bench {
   display: flex;
@@ -131,80 +131,537 @@ kbd {
   overflow: hidden;
 }
 
-.status-line {
+/* The crypt header: one row at --header-h. It wraps only when the window is too narrow for one row. */
+.crypt-header {
   flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-5);
+  gap: var(--space-2) var(--space-4);
+  min-height: var(--header-h);
   padding: var(--space-2) var(--space-5);
   border-bottom: var(--hairline) solid var(--grid);
   background: var(--paper);
   font-size: var(--fs-14);
 }
 
-.status-line__mark {
+.crypt-header__start,
+.crypt-header__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.crypt-header__end {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.crypt-header__sigil {
   padding: 0;
   background: none;
   border: 0;
   font-family: var(--font-serif);
+  font-size: var(--fs-14);
   font-weight: 600;
-  font-size: var(--fs-18);
-  letter-spacing: var(--tracking-head);
-  color: var(--graphite);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--brass);
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.status-line__doc {
-  color: var(--lead);
-  max-width: 28ch;
+.crypt-header__title {
+  min-width: 0;
+  max-width: 22ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.status-line__group {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.status-line__group--end {
-  margin-left: auto;
-}
-
-.status-line__label {
   color: var(--lead);
 }
 
-.status-line__note,
-.status-line__scope {
-  color: var(--graphite);
+.crypt-header__specimens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
 }
 
-.status-line__scope {
-  color: var(--graphite);
-}
-
-.status-item {
+.crypt-header__specimen,
+.crypt-header__tool {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
   background: none;
   border: 0;
   border-radius: var(--radius-chip);
-  color: var(--ink);
+  box-shadow: inset 0 0 0 var(--hairline) transparent;
+  color: var(--graphite);
   font-size: var(--fs-14);
-  text-decoration: underline dotted;
-  text-underline-offset: 0.2em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    box-shadow var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.crypt-header__specimen:hover,
+.crypt-header__tool:hover {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 var(--hairline) var(--ink);
+}
+
+/* An open drawer tab and an active audio toggle read as pressed: ink text under an ink rule. */
+.crypt-header__tool[aria-expanded="true"],
+.crypt-header__tool[aria-pressed="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+
+.crypt-header__badge {
+  min-width: 1.25em;
+  padding: 0 var(--space-1);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  line-height: var(--lh-tight);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.crypt-header__ridge {
+  flex: 1 1 12rem;
+  min-width: 8rem;
+  height: 2.25rem;
+}
+
+.crypt-header__health {
+  padding: var(--space-1) var(--space-3);
+  border: var(--hairline) solid var(--grid);
+  border-radius: var(--radius-chip);
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  letter-spacing: 0.04em;
+  color: var(--lead);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.crypt-header__health--conflict {
+  border-color: var(--redline);
+  color: var(--redline);
+}
+
+.crypt-header__themes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* The Lantern Ridge: a slim hairline with one lantern per section, placed by its percentage left offset. */
+.lantern-ridge {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 1.5rem;
+}
+
+.lantern-ridge__line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: var(--hairline);
+  background: color-mix(in srgb, var(--brass) 55%, var(--grid));
+  transform: translateY(-50%);
+}
+
+.lantern {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  cursor: pointer;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+.lantern:hover {
+  box-shadow: 0 0 0 var(--hairline) var(--paper), 0 0 0 calc(var(--hairline) * 3) var(--ink);
+}
+
+/* A contradiction: a solid crimson dot with a 2px crimson ring that breathes. The ring is off under reduced motion. */
+.lantern--contradiction {
+  background: var(--redline);
+  outline: 2px solid var(--redline);
+  outline-offset: 2px;
+}
+
+.lantern--contradiction::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border: 2px solid var(--redline);
+  border-radius: 50%;
+  animation: lantern-ring 2.4s var(--ease-out) infinite;
+}
+
+/* A broken reference: a hollow crimson ring with a dashed edge, so it reads as fractured. */
+.lantern--broken {
+  background: transparent;
+  border: var(--hairline) dashed var(--redline);
+}
+
+.lantern--dimmed {
+  opacity: 0.3;
+}
+
+@keyframes lantern-ring {
+  from {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lantern--contradiction::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* The stage holds the manuscript column, the optional split, the ritual dock, and the drawer. */
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.stage__body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  padding: var(--space-5) var(--space-4) 0;
+  overflow: hidden;
+}
+
+/* The centred floating sheet. Its column is 820px at most, so the haunted margins show on wide screens. */
+.stage__manuscript {
+  container: manuscript / inline-size;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Split: the manuscript and its pinned target share the stage, side by side from 900px and stacked below it. A single
+   hairline divides them. Neither cell is a box, so the split reads as one page. */
+.stage__body--split {
+  gap: 0;
+  transition: grid-template-columns var(--dur-slow) var(--ease-out);
+}
+
+@media (min-width: 900px) {
+  .stage__body--split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.stage__body--split > .stage__manuscript {
+  max-width: none;
+  margin: 0;
+}
+
+.stage__body--split .doc-pane {
+  border: 0;
+  box-shadow: none;
+}
+
+.stage__body--split .split-pane {
+  margin: 0;
+  border: 0;
+  border-left: var(--hairline) solid var(--grid);
+}
+
+.stage__body--split {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+@media (max-width: 899.98px) {
+  .stage__body--split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .stage__body--split .split-pane {
+    border-left: 0;
+    border-top: var(--hairline) solid var(--grid);
+  }
+}
+
+/* The ritual dock: a centred glass bar below the manuscript. A flex sibling, so it never covers a paragraph. */
+.ritual-dock-wrap {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+.ritual-dock {
+  width: 100%;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  border: var(--hairline) solid var(--grid);
+  border-top-color: color-mix(in srgb, var(--ink) 60%, var(--grid));
+  box-shadow: var(--shadow-sheet);
+  backdrop-filter: blur(8px);
+}
+
+.ritual-dock__commands {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.ritual-dock__commands .command-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.ritual-dock__primary,
+.ritual-dock__quiet {
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-14);
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.status-item:hover {
-  text-decoration-style: solid;
+.ritual-dock__primary {
+  background: var(--ink);
+  border: 0;
+  color: var(--on-ink);
+  font-family: var(--font-mono);
 }
 
-.status-item--coord {
+.ritual-dock__quiet {
+  background: none;
+  border: var(--hairline) solid var(--grid);
+  color: var(--graphite);
+}
+
+.ritual-dock__runes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.rune {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-chip);
+  box-shadow: inset 0 0 0 var(--hairline) var(--grid);
+  color: var(--graphite);
+  font-size: var(--fs-14);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rune:hover {
+  box-shadow: inset 0 0 0 var(--hairline) var(--ink);
+}
+
+.rune[aria-pressed="true"] {
+  background: var(--ink-wash);
+  box-shadow: inset 0 0 0 var(--hairline) var(--ink);
+}
+
+.rune__key {
   font-family: var(--font-mono);
+  color: var(--ink);
+}
+
+.rune__count {
+  font-family: var(--font-mono);
+  font-size: var(--fs-12);
+  color: var(--lead);
+  font-variant-numeric: tabular-nums;
+}
+
+.ritual-dock__scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  color: var(--lead);
+  font-size: var(--fs-14);
+}
+
+.ritual-dock__scope-active {
+  color: var(--scope);
+}
+
+/* The right drawer: a full-height slide-over. Closed, it is off-canvas and hidden from focus. No backdrop, no modal. */
+.right-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  width: var(--drawer-w);
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
+  backdrop-filter: blur(10px);
+  border-left: var(--hairline) solid var(--grid);
+  transform: translateX(100%);
+  visibility: hidden;
+  transition:
+    transform var(--dur-slow) var(--ease-out),
+    visibility var(--dur-slow) var(--ease-out);
+}
+
+.right-drawer--open {
+  transform: none;
+  visibility: visible;
+}
+
+.right-drawer__head {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-right: var(--space-2);
+  border-bottom: var(--hairline) solid var(--grid);
+}
+
+.right-drawer__tabs {
+  display: flex;
+  min-width: 0;
+}
+
+.right-drawer__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--lead);
+  font-size: var(--fs-14);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.right-drawer__tab--active {
+  color: var(--graphite);
+  border-bottom-color: var(--brass);
+}
+
+.right-drawer__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.right-drawer__pin,
+.right-drawer__close {
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-chip);
+  color: var(--lead);
+  font-size: var(--fs-14);
+  cursor: pointer;
+}
+
+.right-drawer__pin[aria-pressed="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+
+.right-drawer__close {
+  font-size: var(--fs-24);
+  line-height: var(--lh-tight);
+}
+
+.right-drawer__panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.right-drawer__panel > .tool-pane,
+.right-drawer__panel > .log-pane {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Pinned and wide: the drawer reserves its width, so the stage content stops short of it. */
+@media (min-width: 1100px) {
+  .stage--pinned .stage__body,
+  .stage--pinned .ritual-dock-wrap {
+    padding-right: calc(var(--drawer-w) + var(--space-4));
+  }
+}
+
+/* A narrow window: the header takes two rows, with the lantern ridge on its own full-width row. */
+@media (max-width: 719.98px) {
+  .crypt-header {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .crypt-header__ridge {
+    order: 3;
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+
+  .crypt-header__title,
+  .crypt-header__health {
+    display: none;
+  }
+
+  .crypt-header__end {
+    margin-left: 0;
+  }
 }
 
 .view-chip {
@@ -229,78 +686,10 @@ kbd {
   box-shadow: inset 0 0 0 var(--hairline) var(--ink);
 }
 
-.view-chip__code {
-  font-family: var(--font-mono);
-  color: var(--ink);
-}
-
 .view-chip--active {
   background: var(--ink);
   box-shadow: none;
   color: var(--on-ink);
-}
-
-.view-chip--active .view-chip__code {
-  color: var(--on-ink);
-}
-
-.tracks {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 5fr 3fr;
-}
-
-.track {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.track--doc {
-  padding: var(--space-4);
-  background: var(--sheet);
-}
-
-.track--system {
-  border-left: var(--hairline) solid var(--grid);
-  background: var(--paper);
-}
-
-.track__tool {
-  /* Its height is its content, up to 42% of the track. Past that, the pane scrolls and nothing else does. */
-  flex: 0 1 auto;
-  min-height: 0;
-  max-height: 42%;
-  display: flex;
-  flex-direction: column;
-  border-bottom: var(--hairline) solid var(--grid);
-}
-
-.track__log {
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.left-track {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.left-track__doc {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.left-track__doc--split {
-  flex: 3 1 0;
 }
 
 .pane-header {
@@ -356,12 +745,7 @@ kbd {
   flex-direction: column;
   background: var(--paper);
   border: var(--hairline) solid var(--grid);
-}
-
-.sheet-head__actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
+  box-shadow: var(--shadow-sheet);
 }
 
 /* A file is being dragged over the sheet: a dashed focus-ring outline inside the edge, no overlay. */
@@ -416,7 +800,7 @@ kbd {
  */
 .node {
   position: relative;
-  --base-top: calc(var(--fs-18) * 1.167);
+  --base-top: calc(var(--fs-doc) * 1.182);
 }
 
 .node--depth-1 {
@@ -444,8 +828,17 @@ kbd {
   padding-top: var(--space-7);
 }
 
+/* Depth-2 sections sit apart by space-5, and depth-1 sections by space-7. */
+.node--depth-2 > .node__row {
+  padding-top: var(--space-5);
+}
+
 .node--depth-1 + .node--depth-1 > .node__row {
   border-top: var(--hairline) solid var(--grid);
+}
+
+:root[data-theme="halloween"] .node--depth-1 + .node--depth-1 > .node__row {
+  border-top-color: var(--brass);
 }
 
 .node__side {
@@ -455,17 +848,27 @@ kbd {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-1);
-  /* The address sits on the same baseline as the paragraph's first line. A 14px mono line puts its baseline 14px down. */
-  padding-top: calc(var(--base-top) - var(--fs-14));
+  /* The address sits on the same baseline as the paragraph's first line. The tombstone badge adds 3px above its text. */
+  padding-top: calc(var(--base-top) - var(--fs-14) - 3px);
   min-width: 0;
 }
 
+/* A carved § tombstone: a recessed badge with a dark inset edge. Its address stays on one line. */
 .node__gutter {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px var(--space-2);
+  border: var(--hairline) solid var(--grid);
+  border-radius: var(--radius-chip);
+  background: var(--sheet);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--shade) 60%, transparent);
   font-family: var(--font-mono);
   font-size: var(--fs-14);
   font-variant-numeric: tabular-nums;
-  color: var(--lead);
+  color: var(--coord);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .node__role {
@@ -509,8 +912,8 @@ kbd {
 
 .node__text {
   font-family: var(--font-serif);
-  font-size: var(--fs-18);
-  line-height: var(--lh-body);
+  font-size: var(--fs-doc);
+  line-height: var(--lh-doc);
   color: var(--graphite);
   max-width: var(--measure);
 }
@@ -520,6 +923,12 @@ kbd {
   line-height: var(--lh-tight);
   letter-spacing: var(--tracking-head);
   margin: 0;
+}
+
+/* Brass for the two top heading levels. In light and dark, --brass falls back to the body ink. */
+.node--depth-1 .node__text--heading,
+.node--depth-2 .node__text--heading {
+  color: var(--brass);
 }
 
 .node--depth-1 .node__text--heading {
@@ -901,6 +1310,12 @@ strong {
   border-bottom: var(--hairline) solid var(--grid);
   color: var(--lead);
   font-size: var(--fs-14);
+}
+
+.split-pane__actions {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
 }
 
 .split-pane__body {
@@ -1576,47 +1991,11 @@ strong {
 
 /* ---------- Responsive ---------- */
 
-/* Below 1024px the tracks stack. The redline margin moves under each paragraph, and the command line stays pinned. */
-@media (max-width: 1023.98px) {
-  .bench {
-    height: auto;
-    min-height: 100dvh;
-    overflow: visible;
-  }
-
-  .tracks {
-    grid-template-columns: 1fr;
-  }
-
-  .track--doc {
-    padding: var(--space-2);
-  }
-
-  .track--system {
-    border-left: 0;
-    border-top: var(--hairline) solid var(--grid);
-    /* Room for the pinned command line, so it never covers the last log line. */
-    padding-bottom: 6rem;
-  }
-
-  .track__tool,
-  .track__log {
-    flex: none;
-    max-height: 50dvh;
-  }
-
-  .track__log {
-    min-height: 12rem;
-  }
-
-  .doc-pane {
-    flex: none;
-  }
-
-  .doc-body {
-    overflow: visible;
-  }
-
+/*
+ * A narrow sheet stacks the redline margin under each paragraph. The rule follows the manuscript column's width, so it
+ * also applies when a 50/50 split narrows the sheet on a wide window.
+ */
+@container manuscript (max-width: 640px) {
   .node__body {
     grid-column: 3 / span 10;
     grid-row: 1;
@@ -1641,33 +2020,10 @@ strong {
   .node__side {
     grid-row: 1;
   }
-
-  .node__margin {
-    grid-row: 2;
-  }
-
-  .command-line {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 40;
-    border-top: var(--hairline) solid var(--grid);
-    border-bottom: 0;
-    box-shadow: var(--shadow-float);
-  }
 }
 
-/* Below 600px addresses sit above each paragraph and the text runs full width. */
-@media (max-width: 599.98px) {
-  .doc-body {
-    padding: var(--space-4) var(--space-4) var(--space-6);
-  }
-
-  .sheet-head {
-    padding: var(--space-2) var(--space-4);
-  }
-
+/* A very narrow sheet, about a phone: addresses sit above each paragraph and the text runs full width. */
+@container manuscript (max-width: 420px) {
   .node__row {
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--space-1);
@@ -1691,6 +2047,17 @@ strong {
     grid-column: 1;
     grid-row: 3;
     padding: var(--space-1) 0 0;
+  }
+}
+
+/* Below 600px the sheet keeps its padding tight, and the entry page and brief keep their phone rules. */
+@media (max-width: 599.98px) {
+  .doc-body {
+    padding: var(--space-4) var(--space-4) var(--space-8);
+  }
+
+  .sheet-head {
+    padding: var(--space-2) var(--space-4);
   }
 
   .specimen__row {
@@ -1731,81 +2098,6 @@ strong {
   .brief__text,
   .brief__tag {
     grid-column: 1;
-  }
-
-  .status-line {
-    padding: var(--space-2) var(--space-4);
-  }
-
-  .status-line__group--end {
-    margin-left: 0;
-  }
-}
-
-/* Phones: the top bar is two rows. Row 1 holds the wordmark, the themes, and undo. Row 2 holds the view chips.
-   The document title, the Focus and Scope labels, and the Focus and Scope values are hidden to keep two rows. */
-@media (max-width: 599.98px) {
-  .status-line {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-1) var(--space-2);
-    padding: var(--space-1) var(--space-2);
-    font-size: var(--fs-12);
-  }
-
-  .status-line__mark {
-    grid-row: 1;
-    grid-column: 1;
-    font-size: var(--fs-14);
-    min-height: 24px;
-  }
-
-  .status-line__doc,
-  .status-line__group--focus,
-  .status-line__group--scope,
-  .status-line__label {
-    display: none;
-  }
-
-  .status-line__group--theme {
-    grid-row: 1;
-    grid-column: 2;
-    justify-self: end;
-    gap: 0;
-  }
-
-  .status-line__group--end {
-    grid-row: 1;
-    grid-column: 3;
-    gap: 0;
-  }
-
-  .status-line__group--view {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    flex-wrap: nowrap;
-    gap: var(--space-1);
-  }
-
-  .status-line button,
-  .status-line .view-chip {
-    min-height: 24px;
-    padding-block: 2px;
-  }
-
-  /* The chip words are visually hidden, so the chips show their letters and keep their accessible names. */
-  .status-line .view-chip {
-    padding-inline: var(--space-2);
-  }
-
-  .status-line .view-chip__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 }
 

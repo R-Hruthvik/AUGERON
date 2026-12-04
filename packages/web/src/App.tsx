@@ -1,14 +1,13 @@
 import { useEffect, useRef, type JSX } from "react";
-import { CommandLine } from "./components/CommandLine";
 import { CoordinateSplitPane } from "./components/CoordinateSplitPane";
+import { CryptHeader } from "./components/CryptHeader";
 import { NlsDocumentPane } from "./components/NlsDocumentPane";
 import { ObsidianTooltip } from "./components/ObsidianTooltip";
-import { SystemLogPane } from "./components/SystemLogPane";
-import { StatusLine } from "./components/StatusLine";
-import { SystemToolPane } from "./components/SystemToolPane";
+import { RightDrawer, closeDrawerKeepingFocus } from "./components/RightDrawer";
+import { RitualDock } from "./components/RitualDock";
 import { ThresholdVeil } from "./components/ThresholdVeil";
-import { TrackLayout } from "./components/TrackLayout";
 import { clearSelection, dispatchLine, getState, useWorkbench } from "./state/useWorkbenchStore";
+import { getShell, useShell } from "./state/shellStore";
 
 const VIEW_KEYS = new Set(["a", "h", "f", "u", "r"]);
 /** Physical keys for the view letters. A non-Latin layout reports other characters, so the key position decides instead. */
@@ -47,7 +46,11 @@ function viewLetter(event: KeyboardEvent): string | null {
 export function App(): JSX.Element {
   const splitCoord = useWorkbench((s) => s.splitCoord);
   const veilOpen = useWorkbench((s) => s.veilOpen);
+  const drawer = useShell((s) => s.drawer);
+  const pinned = useShell((s) => s.pinned);
   const benchRef = useRef<HTMLDivElement | null>(null);
+  // A pinned drawer reserves its width on wide screens (see .stage--pinned in index.css).
+  const stageClass = pinned && drawer !== "closed" ? "stage stage--pinned" : "stage";
 
   // While the veil is down the workbench is inert: no focus, no clicks, hidden from assistive tech.
   useEffect(() => {
@@ -64,6 +67,11 @@ export function App(): JSX.Element {
       if (getState().veilOpen) return;
       if (isTyping(event.target) || isTyping(document.activeElement)) return;
       if (event.key === "Escape") {
+        // Escape shuts an open drawer first. Only with the drawer closed does it clear the selection.
+        if (getShell().drawer !== "closed") {
+          closeDrawerKeepingFocus();
+          return;
+        }
         clearSelection();
         return;
       }
@@ -86,20 +94,17 @@ export function App(): JSX.Element {
     <>
       <main ref={benchRef} className="bench">
         <h1 className="visually-hidden">Augeron workbench</h1>
-        <StatusLine />
-        <TrackLayout
-          left={
-            <div className="left-track">
-              <div className={splitCoord ? "left-track__doc left-track__doc--split" : "left-track__doc"}>
-                <NlsDocumentPane />
-              </div>
-              {splitCoord ? <CoordinateSplitPane key={splitCoord} coord={splitCoord} /> : null}
+        <CryptHeader />
+        <div className={stageClass}>
+          <div className={splitCoord ? "stage__body stage__body--split" : "stage__body"}>
+            <div className="stage__manuscript">
+              <NlsDocumentPane />
             </div>
-          }
-          command={<CommandLine />}
-          tool={<SystemToolPane />}
-          log={<SystemLogPane />}
-        />
+            {splitCoord ? <CoordinateSplitPane key={splitCoord} coord={splitCoord} /> : null}
+          </div>
+          <RitualDock />
+          <RightDrawer />
+        </div>
         <ObsidianTooltip />
       </main>
       {veilOpen ? <ThresholdVeil /> : null}

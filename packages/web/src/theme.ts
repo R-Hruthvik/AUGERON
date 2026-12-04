@@ -1,12 +1,13 @@
 /**
  * Visual themes. The theme is a `data-theme` attribute on <html>; styles/tokens.css defines the colours for
- * each value. Light is the default. Switched only by the View.Theme(name) text command, never by a toggle or menu.
+ * each value. Halloween (the crypt scriptorium) is the default. Switched only by the View.Theme(name) text command or
+ * the top-bar theme chips, never by a menu.
  */
 export const THEMES = ["light", "dark", "halloween"] as const;
 export type ThemeName = (typeof THEMES)[number];
 
 const THEME_KEY = "augeron.theme";
-const DEFAULT_THEME: ThemeName = "light";
+const DEFAULT_THEME: ThemeName = "halloween";
 
 export function isThemeName(value: string): value is ThemeName {
   return (THEMES as readonly string[]).includes(value);
