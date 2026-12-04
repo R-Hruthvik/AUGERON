@@ -5,6 +5,7 @@ import {
   checkCoordinateBijection,
   computeAuditFlags,
   flattenNodes,
+  parseAuditConfig,
   parseDocument,
   patchNode,
   serializeTree,
@@ -44,7 +45,7 @@ describe("augeron_patch_node on a paragraph", () => {
 
     const { payload } = patchNodeTool({ markdown: SPEC_FIXTURE, coord: PARAGRAPH, replacement: NEW_PARAGRAPH });
     const result = payload as { updatedMarkdown: string; affectedCoordinates: string[]; flags: unknown };
-    expect(result.updatedMarkdown).toBe(serializeTree(core.tree));
+    expect(result.updatedMarkdown).toBe(`${serializeTree(core.tree)}\n`);
     expect(result.affectedCoordinates).toEqual([...core.affectedCoordinates]);
     expect(result.flags).toEqual(listFlags(core.tree));
   });
@@ -190,5 +191,117 @@ describe("augeron_patch_node description", () => {
     expect(PATCH_NODE_DESCRIPTION).toContain("re-audit");
     expect(PATCH_NODE_DESCRIPTION).toContain("updatedMarkdown");
     expect(PATCH_NODE_DESCRIPTION).toContain("affectedCoordinates");
+  });
+
+  it("describes the line-ending rule and the normalizations that remain", () => {
+    expect(PATCH_NODE_DESCRIPTION).toContain("CRLF");
+    expect(PATCH_NODE_DESCRIPTION).toContain("ends with a newline only when the input did");
+    expect(PATCH_NODE_DESCRIPTION).toContain("blank lines");
+    expect(PATCH_NODE_DESCRIPTION).toContain("byte-order mark");
+  });
+});
+
+describe("augeron_patch_node config", () => {
+  /** The §1.3a replacement from the re-audit test above. Without a config it creates a CONTRADICTION with §1.2a. */
+  const CONTRADICTING = "The team MUST keep personal data retention at 60 days.";
+  const raw = { disable: ["CONTRADICTION"] };
+
+  it("applies the config to the re-audit, so a disabled flag type is absent from flags", () => {
+    const withoutConfig = patchNodeTool({ markdown: SPEC_FIXTURE, coord: "§1.3a", replacement: CONTRADICTING });
+    expect((withoutConfig.payload as { flags: { type: string }[] }).flags.some((flag) => flag.type === "CONTRADICTION")).toBe(true);
+
+    const { payload, isError } = patchNodeTool({ markdown: SPEC_FIXTURE, coord: "§1.3a", replacement: CONTRADICTING, config: raw });
+    expect(isError).toBe(false);
+    expect((payload as { flags: { type: string }[] }).flags.some((flag) => flag.type === "CONTRADICTION")).toBe(false);
+  });
+
+  it("matches core's patchNode with the same config, in updatedMarkdown, affected coordinates, and flags", () => {
+    const core = patchNode(parseDocument(SPEC_FIXTURE), "§1.3a", CONTRADICTING, parseAuditConfig(raw).config);
+    if (!core.ok) throw new Error(`core refused the reference patch: ${core.error}`);
+
+    const { payload } = patchNodeTool({ markdown: SPEC_FIXTURE, coord: "§1.3a", replacement: CONTRADICTING, config: raw });
+    const result = payload as { updatedMarkdown: string; affectedCoordinates: string[]; flags: unknown[] };
+    expect(result.updatedMarkdown).toBe(`${serializeTree(core.tree)}\n`);
+    expect(result.affectedCoordinates).toEqual([...core.affectedCoordinates]);
+    expect(result.flags).toEqual(listFlags(core.tree));
+  });
+
+  it("with no config, the result is the same as before the config input existed", () => {
+    const plain = patchNodeTool({ markdown: SPEC_FIXTURE, coord: PARAGRAPH, replacement: NEW_PARAGRAPH });
+    const explicit = patchNodeTool({ markdown: SPEC_FIXTURE, coord: PARAGRAPH, replacement: NEW_PARAGRAPH, config: undefined });
+    expect(explicit).toEqual(plain);
+  });
+
+  it("returns isError with each config problem, and the document is not patched", () => {
+    const { payload, isError } = patchNodeTool({
+      markdown: SPEC_FIXTURE,
+      coord: "§1.3a",
+      replacement: CONTRADICTING,
+      config: { disable: ["NOPE"], bogus: 1 },
+    });
+    expect(isError).toBe(true);
+    expect(payload).toEqual({
+      error:
+        'config: unknown key "bogus". The keys are disable, disableRules, glossary, and severity.\n' +
+        'config: disable[0] "NOPE" is not a flag type. Use one of: UNVERIFIED_CLAIM, CONTRADICTION, AMBIGUOUS_TERM, REQUIREMENT_SMELL, BROKEN_REF.',
+    });
+  });
+
+  it("accepts the config on the schema, and the description names it and the 64 KiB limit", () => {
+    expect(patchSchema.safeParse({ markdown: SPEC_FIXTURE, coord: PARAGRAPH, replacement: NEW_PARAGRAPH, config: raw }).success).toBe(true);
+    expect(PATCH_NODE_DESCRIPTION).toContain("config is the client's parsed .augeron.json");
+    expect(PATCH_NODE_DESCRIPTION).toContain("64 KiB");
+    expect(PATCH_NODE_DESCRIPTION).toContain("includeTree");
+  });
+});
+
+describe("augeron_patch_node line endings", () => {
+  const crlfFixture = SPEC_FIXTURE.replace(/\n/g, "\r\n");
+  /** A line feed that is not part of a CRLF. */
+  const bareLf = /(?<!\r)\n/;
+
+  it("CRLF input: updatedMarkdown uses CRLF throughout, keeps the final CRLF, and matches core in CRLF", () => {
+    const core = corePatch(PARAGRAPH, NEW_PARAGRAPH);
+    if (!core.ok) throw new Error(`core refused the reference patch: ${core.error}`);
+
+    const { payload, isError } = patchNodeTool({ markdown: crlfFixture, coord: PARAGRAPH, replacement: NEW_PARAGRAPH });
+    expect(isError).toBe(false);
+    const { updatedMarkdown } = payload as { updatedMarkdown: string };
+    expect(updatedMarkdown).not.toMatch(bareLf);
+    expect(updatedMarkdown).toBe(`${serializeTree(core.tree).replace(/\n/g, "\r\n")}\r\n`);
+  });
+
+  it("CRLF input: the same edit gives the same flags and affected coordinates as LF input", () => {
+    const lf = patchNodeTool({ markdown: SPEC_FIXTURE, coord: PARAGRAPH, replacement: NEW_PARAGRAPH }).payload as {
+      affectedCoordinates: string[];
+      flags: unknown[];
+    };
+    const crlf = patchNodeTool({ markdown: crlfFixture, coord: PARAGRAPH, replacement: NEW_PARAGRAPH }).payload as {
+      affectedCoordinates: string[];
+      flags: unknown[];
+    };
+    expect(crlf.affectedCoordinates).toEqual(lf.affectedCoordinates);
+    expect(crlf.flags).toEqual(lf.flags);
+  });
+
+  it("LF input with a final newline keeps one, and writes no CR", () => {
+    const { payload } = patchNodeTool({ markdown: SPEC_FIXTURE, coord: PARAGRAPH, replacement: NEW_PARAGRAPH });
+    const { updatedMarkdown } = payload as { updatedMarkdown: string };
+    expect(updatedMarkdown.endsWith("\n")).toBe(true);
+    expect(updatedMarkdown).not.toContain("\r");
+  });
+
+  it("LF input without a final newline gets none", () => {
+    const markdown = SPEC_FIXTURE.replace(/\n$/, "");
+    const { payload } = patchNodeTool({ markdown, coord: PARAGRAPH, replacement: NEW_PARAGRAPH });
+    const { updatedMarkdown } = payload as { updatedMarkdown: string };
+    expect(updatedMarkdown.endsWith("\n")).toBe(false);
+  });
+
+  it("mixed line endings are written as LF", () => {
+    const markdown = SPEC_FIXTURE.replace("\n", "\r\n");
+    const { payload } = patchNodeTool({ markdown, coord: PARAGRAPH, replacement: NEW_PARAGRAPH });
+    const { updatedMarkdown } = payload as { updatedMarkdown: string };
+    expect(updatedMarkdown).not.toContain("\r");
   });
 });

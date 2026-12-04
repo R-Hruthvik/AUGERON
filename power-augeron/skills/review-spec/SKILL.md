@@ -20,18 +20,18 @@ Augeron's audit is deterministic and offline. It needs no network and no API key
 2. Run the audit. Call `augeron_run_pipeline` with:
    - `markdown`: the working text
    - `pipeline`: `"Spec.Audit"`
-   - `response_format`: `"concise"`
+   - `response_format`: `"detailed"`
 
-   Read the `flags` array. Each flag has `coordinate`, `type`, `message`, and `relatedCoordinate` when the flag names another paragraph. If `error` is set or the call returns `isError`, the audit did not run. Fix the input and call again. Do not treat that result as clean.
+   Use `detailed`. Read the `flags` array. Each flag has `coordinate`, `type`, `message`, and `relatedCoordinate` when the flag names another paragraph. `concise` returns only counts and the top findings, with no `flags` array, so it cannot show every finding. If `error` is set or the call returns `isError`, the audit did not run. Fix the input and call again. Do not treat that result as clean.
 
 3. Sort the flags into this order:
    1. `CONTRADICTION`: two paragraphs conflict. `relatedCoordinate` names the other paragraph. Decide which paragraph is wrong from the rest of the spec. If the spec does not settle it, leave both paragraphs as they are and report both coordinates to the user.
-   2. `BROKEN_REF`: a `§` reference points to a coordinate that does not exist. Call `augeron_parse_document` with the working text and read `indexByCoord`. Point the reference at the right coordinate, or remove it if no target fits.
+   2. `BROKEN_REF`: a `§` reference points to a coordinate that does not exist. Call `augeron_parse_document` with the working text. The result is a tree of `rootNodes`, and each node has a `coordinate`. Read the coordinates from that tree, not from a top-level index, which the tool does not send. Point the reference at the right coordinate, or remove it if no target fits. If `truncated` is true, the tree is cut and may not list every node. Split the document to see the rest.
    3. `REQUIREMENT_SMELL`: the sentence breaks an INCOSE or RFC 2119 rule. The message names the phrase. Common cases: a placeholder such as TBD, an open-ended clause, an "and/or" combinator, more than one SHALL or MUST in one requirement, an absolute such as "100%" or "always", or an escape clause such as "if possible". Rewrite the sentence so it has one requirement, a measurable bound, and an explicit condition.
    4. `AMBIGUOUS_TERM`: a vague word such as "fast", "as appropriate", or "where possible". Replace it with a measurable term, or define the term in the spec.
    5. `UNVERIFIED_CLAIM`: a number or claim with no citation. Add a source, or mark it as an assumption. This is the lowest priority.
 
-4. Patch one node at a time. For each fix, call `augeron_patch_node` with:
+4. Patch one node at a time. Call `augeron_patch_node` only when patching tools are enabled and the user explicitly asked for a fix in that message; otherwise output the suggested replacement text for the user, labeled with its coordinate, and do not call it. Each suggestion follows the same rules as a patch: one node at a time, exactly one paragraph or one heading, and coordinates taken from the newest flags. When both conditions hold, call `augeron_patch_node` for each fix with:
    - `markdown`: the current working text
    - `coord`: the flag's `coordinate`
    - `replacement`: the new text for that node
@@ -40,7 +40,7 @@ Augeron's audit is deterministic and offline. It needs no network and no API key
 
    On success, `updatedMarkdown` is the whole document after the change. Use it as the new working text. Read the coordinates from the newest `flags` before the next patch. Coordinates change when a heading is added or renamed.
 
-5. Re-audit after the last patch. Call `augeron_run_pipeline` with `Spec.Audit` again, on the newest working text. Do not reuse the flags from step 4 as the final result.
+5. Re-audit after the last patch. Call `augeron_run_pipeline` with `Spec.Audit` and `response_format` `"detailed"` again, on the newest working text. Do not reuse the flags from step 4 as the final result.
 
 6. Stop when the fresh audit shows zero `CONTRADICTION` and zero `BROKEN_REF`. Only then may you say the spec passes the gate. If `REQUIREMENT_SMELL`, `AMBIGUOUS_TERM`, or `UNVERIFIED_CLAIM` flags remain, list them with their coordinates. Do not call the spec clean while any of those remain without saying so.
 

@@ -1,6 +1,7 @@
 import type { AuditConfig } from "@augeron/core";
+import { MAX_FILE_BYTES } from "@augeron/core";
 import { describe, expect, it } from "vitest";
-import { MAX_FILE_BYTES, toDiagnostics, type AugeronDiagnostic } from "../src/diagnostics.js";
+import { toDiagnostics, type AugeronDiagnostic } from "../src/diagnostics.js";
 
 // Line 3 has a broken § reference (BROKEN_REF). Line 5 has a vague term (AMBIGUOUS_TERM, "fast" and "as needed")
 // and a placeholder (REQUIREMENT_SMELL, "TBD").

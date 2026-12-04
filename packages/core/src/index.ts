@@ -48,7 +48,7 @@ export { buildBrief, renderBrief, parseSentenceCount, DEFAULT_BRIEF_SENTENCES, F
 export { buildLedger, renderLedger } from "./analyzers/ledger.js";
 export { buildTaskChecklist } from "./analyzers/extractor.js";
 export { computeAuditFlags, applyFlags, flagCount } from "./analyzers/audit.js";
-export { parseAuditConfig } from "./analyzers/auditConfig.js";
+export { parseAuditConfig, MAX_CONFIG_BYTES, MAX_FILE_BYTES, DEFAULT_AUDIT_SEVERITIES } from "./analyzers/auditConfig.js";
 export { CONTRADICTION_SCORE_CAP, scoreDocument } from "./analyzers/score.js";
 export { compareDocuments, renderComparison } from "./analyzers/compare.js";
 export {

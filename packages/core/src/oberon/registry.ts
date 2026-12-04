@@ -90,7 +90,7 @@ async function runStage(
   state: WorkbenchState,
   command: ParsedCommand,
   entry: CommandEntry,
-  padText: string | undefined,
+  options: RunOptions,
 ): Promise<StageResult> {
   const title = formatCommand(command);
 
@@ -135,7 +135,8 @@ async function runStage(
     activeBrief: state.activeBrief,
     reviews: state.reviews,
     comments: state.comments,
-    padText,
+    padText: options.padText,
+    config: options.config,
   };
   const outcome = await entry.handler(ctx, command.arg);
 
@@ -241,7 +242,7 @@ export async function runPipeline(
   const seen = new Set<string>();
   let error: string | undefined;
   for (const { command, entry } of checked.stages) {
-    const result = await runStage(current, command, entry, options.padText);
+    const result = await runStage(current, command, entry, options);
     current = result.state;
     sections.push(result.section);
     for (const coordinate of result.affectedCoordinates ?? []) {

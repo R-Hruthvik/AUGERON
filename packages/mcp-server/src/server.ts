@@ -3,6 +3,7 @@
  * tests can connect a client to it through an in-memory transport.
  */
 import { McpServer } from "@modelcontextprotocol/server";
+import { readFileSync } from "node:fs";
 import { z } from "zod";
 import {
   PARSE_DOCUMENT_DESCRIPTION,
@@ -36,8 +37,22 @@ const READ_ONLY_HINTS = {
   openWorldHint: false,
 } as const;
 
+/**
+ * The version in packages/mcp-server/package.json. The path is one level above this module both in src/ (tests) and
+ * dist/ (build), and in the MCPB stage, where pack.mjs copies dist into server/ and writes package.json beside it.
+ */
+function readServerVersion(): string {
+  const parsed: unknown = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  if (typeof parsed === "object" && parsed !== null && "version" in parsed && typeof parsed.version === "string") {
+    return parsed.version;
+  }
+  throw new Error("packages/mcp-server/package.json has no string version field.");
+}
+
+export const SERVER_VERSION = readServerVersion();
+
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "augeron", version: "0.1.0" });
+  const server = new McpServer({ name: "augeron", version: SERVER_VERSION });
 
   server.registerTool(
     "augeron_parse_document",

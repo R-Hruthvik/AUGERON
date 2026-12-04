@@ -11,6 +11,7 @@ import {
   coordinatesMentioned,
   createWorkbenchState,
   flattenNodes,
+  MAX_FILE_BYTES,
   nliCandidatePairs,
   parseCommand,
   parseDocument,
@@ -57,8 +58,14 @@ export const STORAGE_BACKUP_KEY = "augeron.workbench.v1.backup";
 export const IDB_BACKUP_KEY = "workbench.v1.backup";
 /** How many backup keys are tried before a backup is given up. */
 const MAX_BACKUPS = 50;
-/** The sessionStorage key of an unsaved source draft. The draft never goes into the persisted payload. */
+/** The sessionStorage key of an unsaved source draft: the raw Markdown the reader typed. It is rewritten on each change. */
 export const SOURCE_DRAFT_KEY = "augeron.sourceDraft.v1";
+/**
+ * The sessionStorage key of the serialized document that the stored draft was started against. It is written once,
+ * when the source editor opens, so a keystroke never writes the document again. A draft is restored only when this
+ * value equals the document that is open.
+ */
+export const SOURCE_DRAFT_BASE_KEY = "augeron.sourceDraftBase.v1";
 /** A change is written to storage this many milliseconds after the last change, so a burst becomes one write. */
 export const PERSIST_DEBOUNCE_MS = 400;
 /** The most entries System.Log keeps. The first entry, the welcome block, always stays. */
@@ -115,8 +122,6 @@ export const AI_CONFIG_REFUSAL = "AI.Config expects one line in the form AI.Conf
 const THEME_TOKEN = /^View\.Theme\(([^)]*)\)$/;
 export const EXPORT_FILENAME = "augeron-audited-spec.md";
 export const REVIEW_EXPORT_FILENAME = "augeron-review.md";
-/** The largest file Doc.Open or a drop will load. It matches the MCP server's 200 KB input cap. */
-export const MAX_OPEN_BYTES = 200 * 1024;
 const OPEN_ACCEPT = ".md,.markdown,.mdown,.txt,text/markdown,text/plain";
 const OPENABLE_NAME = /\.(md|markdown|mdown|txt)$/i;
 
@@ -924,36 +929,62 @@ export function closeSplit(): void {
   setState({ splitCoord: null });
 }
 
-/** The draft kept for this tab, or null when none is stored. It lives in sessionStorage and never in the payload. */
-export function readStoredSourceDraft(): string | null {
+/** An unsaved source draft and the serialized document it was written against. */
+export interface StoredSourceDraft {
+  readonly base: string;
+  readonly draft: string;
+}
+
+/**
+ * The draft kept for this tab, or null when either key is missing. The draft and the base it was written against are in
+ * sessionStorage, never in the payload. A value left by an older build (raw draft text with no base) has no base, so it
+ * is not returned.
+ */
+export function readStoredSourceDraft(): StoredSourceDraft | null {
   try {
-    return window.sessionStorage.getItem(SOURCE_DRAFT_KEY);
+    const base = window.sessionStorage.getItem(SOURCE_DRAFT_BASE_KEY);
+    const draft = window.sessionStorage.getItem(SOURCE_DRAFT_KEY);
+    return base === null || draft === null ? null : { base, draft };
   } catch {
+    // Blocked storage means there is no stored draft to restore.
     return null;
   }
 }
 
-function writeStoredSourceDraft(text: string): void {
+/** Writes the base once, when the editor opens. Blocked storage only means no draft can be restored after a reload. */
+function writeStoredSourceBase(base: string): void {
   try {
-    window.sessionStorage.setItem(SOURCE_DRAFT_KEY, text);
+    window.sessionStorage.setItem(SOURCE_DRAFT_BASE_KEY, base);
+  } catch {
+    // The draft still lives in memory for this editing session.
+  }
+}
+
+/** Writes the draft text. This runs on each change, so it writes the draft only, never the base. */
+function writeStoredDraftText(draft: string): void {
+  try {
+    window.sessionStorage.setItem(SOURCE_DRAFT_KEY, draft);
   } catch {
     // Blocked storage only means the draft is lost on reload. The draft still lives in memory.
   }
 }
 
-/** Removes the stored draft. Used after Edit.Done, and when Escape closes an editor with no changes. */
+/** Removes the stored draft and its base. Used after Edit.Done, when Escape closes an editor with no changes, and when a new document loads. */
 export function clearStoredSourceDraft(): void {
-  try {
-    window.sessionStorage.removeItem(SOURCE_DRAFT_KEY);
-  } catch {
-    // Nothing is stored when storage is blocked, so there is nothing to remove.
+  for (const key of [SOURCE_DRAFT_KEY, SOURCE_DRAFT_BASE_KEY]) {
+    try {
+      window.sessionStorage.removeItem(key);
+    } catch {
+      // Nothing is stored when storage is blocked, so there is nothing to remove.
+    }
   }
 }
 
 /**
- * Opens the source editor. A draft kept in sessionStorage from an earlier edit that differs from the document is
- * restored, with one log note. Otherwise the editor starts from the document text. A call while the editor is open
- * does nothing, so it never replaces the draft in progress.
+ * Opens the source editor. A draft kept in sessionStorage is restored only when its base equals the document that is open
+ * now, with one log note. A draft written against another document (for example before System.Undo moved to this one) is
+ * discarded, and its base with it. Otherwise the base is stored once for this editing session and the editor starts from
+ * the document text. A call while the editor is open does nothing, so it never replaces the draft in progress.
  */
 export function startSourceEdit(): void {
   if (state.sourceEdit) {
@@ -962,16 +993,24 @@ export function startSourceEdit(): void {
   }
   const current = serializeTree(state.wb.history.present);
   const stored = readStoredSourceDraft();
-  const draft = stored !== null && stored !== current ? stored : current;
+  const restorable = stored !== null && stored.base === current ? stored.draft : null;
+  let draft = current;
+  if (restorable === null) {
+    // A draft for another document, or one in an older form, is discarded so it cannot come back later.
+    clearStoredSourceDraft();
+    writeStoredSourceBase(current);
+  } else if (restorable !== current) {
+    draft = restorable;
+  }
   setState({ sourceEdit: true, sourceDraft: draft });
   if (draft !== current) appendLog(stamp({ title: "Edit.Source", body: "Restored your unsaved source draft." }));
 }
 
-/** Records the draft as the reader types. While the editor is open, the draft is also kept in sessionStorage. */
+/** Records the draft as the reader types. While the editor is open, the draft text is also kept in sessionStorage. */
 export function setSourceDraft(text: string): void {
   if (!state.sourceEdit) return;
   setState({ sourceDraft: text });
-  writeStoredSourceDraft(text);
+  writeStoredDraftText(text);
 }
 
 /**
@@ -1017,7 +1056,7 @@ export function finishSourceEdit(): void {
 export function cancelSourceEdit(): void {
   if (!state.sourceEdit) return;
   const dirty = state.sourceDraft !== serializeTree(state.wb.history.present);
-  if (dirty) writeStoredSourceDraft(state.sourceDraft);
+  if (dirty) writeStoredDraftText(state.sourceDraft);
   else clearStoredSourceDraft();
   setState({ sourceEdit: false, sourceDraft: "" });
   if (dirty) {
@@ -1140,6 +1179,8 @@ function loadFixture(arg: string): void {
     title,
     body: `${fixture.title}. ${flattenNodes(tree).length} node(s) loaded. System.Undo restores the previous document.`,
   });
+  // The document is about to change, so a draft stored for the old text must not come back through Edit.Source.
+  clearStoredSourceDraft();
   setState({
     wb: {
       ...wb,
@@ -1158,15 +1199,15 @@ function loadFixture(arg: string): void {
 
 /**
  * Reads a file that Doc.Open and Doc.Compare accept. It returns the text, or the error to log. Refuses files that
- * are not Markdown or plain text, empty files, and files over MAX_OPEN_BYTES.
+ * are not Markdown or plain text, empty files, and files over MAX_FILE_BYTES.
  */
 async function readOpenableFile(file: File): Promise<{ ok: true; markdown: string } | { ok: false; error: string }> {
   const typeOk = OPENABLE_NAME.test(file.name) || file.type === "text/markdown" || file.type === "text/plain";
   if (!typeOk) {
     return { ok: false, error: `${file.name} is not a Markdown or text file. Open a .md, .markdown or .txt file.` };
   }
-  if (file.size > MAX_OPEN_BYTES) {
-    return { ok: false, error: `${file.name} is ${formatBytes(file.size)}. The limit is ${formatBytes(MAX_OPEN_BYTES)}.` };
+  if (file.size > MAX_FILE_BYTES) {
+    return { ok: false, error: `${file.name} is ${formatBytes(file.size)}. The limit is ${formatBytes(MAX_FILE_BYTES)}.` };
   }
   const markdown = await file.text();
   if (markdown.trim().length === 0) return { ok: false, error: `${file.name} is empty.` };
@@ -1175,7 +1216,7 @@ async function readOpenableFile(file: File): Promise<{ ok: true; markdown: strin
 
 /**
  * Replaces the document with a file's text, as one history snapshot, so System.Undo restores the previous text.
- * Refuses files that are not Markdown or plain text, empty files, and files over MAX_OPEN_BYTES.
+ * Refuses files that are not Markdown or plain text, empty files, and files over MAX_FILE_BYTES.
  */
 export async function openMarkdownFile(file: File): Promise<void> {
   const title = "Doc.Open";
@@ -1204,6 +1245,8 @@ export async function openMarkdownFile(file: File): Promise<void> {
     title,
     body: `${file.name}. ${flattenNodes(tree).length} node(s) loaded. System.Undo restores the previous document.`,
   });
+  // The document is about to change, so a draft stored for the old text must not come back through Edit.Source.
+  clearStoredSourceDraft();
   setState({
     wb: {
       ...wb,
@@ -1382,6 +1425,33 @@ function setThemeCommand(arg: string): void {
 }
 
 /**
+ * Runs a task and rejects with timeoutMessage if it has not settled within timeoutMs. The timer is cleared when the
+ * task settles, whether it resolves or rejects, so a finished task leaves no timer behind. A late result is ignored.
+ */
+export async function runWithTimeout<T>(
+  task: () => Promise<T>,
+  timeoutMs: number,
+  timeoutMessage = `Timed out after ${timeoutMs} ms.`,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
+  });
+  try {
+    return await Promise.race([task(), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The longest AI.Nli may wait for the model. scoreNliPairs has its own 180 s bound, so this is a backstop that is set
+ * above it. It fires only when scoreNliPairs itself never settles, and then the AI.Nli guard is released.
+ */
+export const NLI_TIMEOUT_MS = 190_000;
+const NLI_TIMEOUT_MESSAGE = "AI.Nli timed out. The model did not answer in time, so the run was stopped. AI.Nli can run again.";
+
+/**
  * AI.Nli: scores the candidate pairs that core picks with the in-browser NLI model, then logs the advisory list. The
  * first run downloads the model, and the log says so. The document and its flags do not change.
  */
@@ -1396,8 +1466,10 @@ async function runNliCommand(): Promise<void> {
       }),
     );
   }
-  const result = await scoreNliPairs(
-    pairs.map((pair) => ({ premise: pair.premise.text, hypothesis: pair.hypothesis.text })),
+  const result = await runWithTimeout(
+    () => scoreNliPairs(pairs.map((pair) => ({ premise: pair.premise.text, hypothesis: pair.hypothesis.text }))),
+    NLI_TIMEOUT_MS,
+    NLI_TIMEOUT_MESSAGE,
   );
   if (!result.ok) {
     appendLog(stamp({ title: "AI.Nli", body: `Advisory note. ${result.reason}` }));
@@ -1408,21 +1480,22 @@ async function runNliCommand(): Promise<void> {
 
 /**
  * Starts AI.Nli outside the command queue, so a slow model run does not hold back System.Undo or other commands.
- * A second request while one run is in flight gets a log note and does not start another run.
+ * A second request while one run is in flight gets a log note and does not start another run. The guard is released in
+ * finally, on every path, so a run that fails or times out does not block the next AI.Nli.
  */
-function runNliInBackground(): void {
+async function runNliInBackground(): Promise<void> {
   if (nliRunning) {
     appendLog(stamp({ title: "AI.Nli", body: "", error: "AI.Nli is already running. Wait for the current run." }));
     return;
   }
   nliRunning = true;
-  void runNliCommand()
-    .catch((error: unknown) => {
-      appendLog(stamp({ title: "AI.Nli", body: "", error: error instanceof Error ? error.message : "AI.Nli failed." }));
-    })
-    .finally(() => {
-      nliRunning = false;
-    });
+  try {
+    await runNliCommand();
+  } catch (error: unknown) {
+    appendLog(stamp({ title: "AI.Nli", body: "", error: error instanceof Error ? error.message : "AI.Nli failed." }));
+  } finally {
+    nliRunning = false;
+  }
 }
 
 /**
@@ -1491,7 +1564,7 @@ export function dispatchLine(line: string, options: { commandId?: string; source
   }
   if (trimmed === "AI.Nli") {
     // Not queued, so a slow model run does not hold back other commands. Returns at once; the run logs its own result.
-    runNliInBackground();
+    void runNliInBackground();
     return Promise.resolve();
   }
   if (trimmed === "Audio.On" || trimmed === "Audio.Off") {

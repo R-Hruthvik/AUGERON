@@ -1,4 +1,4 @@
-import type { DocumentTree, NodeFlag } from "../types.js";
+import type { AuditConfig, DocumentTree, NodeFlag } from "../types.js";
 import { COORDINATE_PATTERN } from "../ast/coordinate.js";
 import { flattenNodes } from "../ast/flatten.js";
 import { applyFlags, computeAuditFlags } from "./audit.js";
@@ -93,9 +93,9 @@ function toItems(
  * Full audit check for one document: coordinate bijection, plus every CONTRADICTION and
  * BROKEN_REF flag from a fresh Spec.Audit pass. Does not mutate the input tree.
  */
-export function verifyAudit(tree: DocumentTree): AuditVerification {
+export function verifyAudit(tree: DocumentTree, config?: AuditConfig): AuditVerification {
   const bijection = checkCoordinateBijection(tree);
-  const audited = applyFlags(tree, computeAuditFlags(tree));
+  const audited = applyFlags(tree, computeAuditFlags(tree, config));
   const contradictions = toItems(audited, "CONTRADICTION");
   const brokenReferences = toItems(audited, "BROKEN_REF");
   return {

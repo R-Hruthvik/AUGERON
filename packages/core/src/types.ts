@@ -96,11 +96,15 @@ export interface CommandContext {
   comments?: readonly ReviewComment[];
   /** System.Tool text. Undefined outside the browser, so Tool.Check refuses to run there. */
   padText?: string;
+  /** Rule config from .augeron.json. Undefined applies none, as in the browser. */
+  config?: AuditConfig;
 }
 
 /** Options for runLine. padText is the System.Tool text, which only Tool.Check reads. */
 export interface RunOptions {
   padText?: string;
+  /** Rule config applied by every command that sets audit flags. Undefined applies none. */
+  config?: AuditConfig;
 }
 
 /** A paragraph or heading address with a short excerpt of its text. Used by Find.Look and Link.Back. */

@@ -133,6 +133,18 @@ describe("compareDocuments", () => {
     expect(renderComparison(second)).toBe(renderComparison(first));
   });
 
+  it("applies an optional config to both versions, so a disabled flag type is absent from the result", () => {
+    const before = "# Speed\n\nThe service MUST answer within 200 ms.\n";
+    const after = `${before}\nThe UI MUST feel intuitive.\n`;
+    expect(compareDocuments(before, after).newFlags.map((flag) => flag.type)).toEqual(["AMBIGUOUS_TERM"]);
+
+    const configured = compareDocuments(before, after, { disable: ["AMBIGUOUS_TERM"] });
+    expect(configured.added.map((node) => node.coordinate)).toEqual(["§1b"]);
+    expect(configured.newFlags).toEqual([]);
+    expect(configured.resolvedFlags).toEqual([]);
+    expect(configured.afterScore).toBe(configured.beforeScore);
+  });
+
   it("sorts every list by after-document order", () => {
     const before = "# A\n\nKeep this.\n\n# B\n\nSpeed MUST stay fast here.\n\nRoutes MUST stay quick.\n";
     const after = "# A\n\nThe UI MUST feel intuitive.\n\n# B\n\nSpeed MUST stay fast here.\n\nEase MUST stay simple.\n";

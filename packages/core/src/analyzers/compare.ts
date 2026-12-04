@@ -1,6 +1,7 @@
 import { flattenNodes } from "../ast/flatten.js";
 import { parseDocument } from "../ast/parser.js";
 import type {
+  AuditConfig,
   ChangedNode,
   ComparedFlag,
   ComparedNode,
@@ -116,16 +117,21 @@ function matchNodes(before: readonly DocNode[], after: readonly DocNode[]): Map<
 
 /**
  * Compares two Markdown versions of one document. Both are parsed and audited, nodes are matched across them, and the
- * result lists what was added, removed, or changed, and which audit flags are new or resolved. Pure: the inputs are read
- * and nothing is kept. The same inputs always give the same result.
+ * result lists what was added, removed, or changed, and which audit flags are new or resolved. `config` is applied to
+ * both audits the same way computeAuditFlags applies it, so a disabled flag type is absent from the flags and the scores.
+ * Pure: the inputs are read and nothing is kept. The same inputs always give the same result.
  */
-export function compareDocuments(beforeMarkdown: string, afterMarkdown: string): DocumentComparison {
+export function compareDocuments(
+  beforeMarkdown: string,
+  afterMarkdown: string,
+  config?: AuditConfig,
+): DocumentComparison {
   const beforeTree = parseDocument(beforeMarkdown);
   const afterTree = parseDocument(afterMarkdown);
   const before = flattenNodes(beforeTree);
   const after = flattenNodes(afterTree);
-  const beforeFlags = computeAuditFlags(beforeTree);
-  const afterFlags = computeAuditFlags(afterTree);
+  const beforeFlags = computeAuditFlags(beforeTree, config);
+  const afterFlags = computeAuditFlags(afterTree, config);
 
   const matches = matchNodes(before, after);
   const afterOfBefore = new Map<number, number>();

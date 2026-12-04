@@ -1,6 +1,6 @@
 import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { AuditConfig, AuditSeverity, FlagType } from "@augeron/core";
+import { DEFAULT_AUDIT_SEVERITIES, type AuditConfig, type AuditSeverity, type FlagType } from "@augeron/core";
 
 /** The severity a config gives each flag type. */
 export type SeverityMap = NonNullable<AuditConfig["severity"]>;
@@ -13,13 +13,12 @@ const SARIF_LEVEL: Readonly<Record<AuditSeverity, "error" | "warning" | "note">>
 };
 
 /**
- * The severity of a flag type. A severity from the config wins. Otherwise contradictions and broken references are
- * errors, and every other flag type is a warning.
+ * The severity of a flag type. A severity from the config wins. Otherwise the default from core applies.
  */
 export function severityOf(type: FlagType, severity?: SeverityMap): AuditSeverity {
   const configured = severity?.[type];
   if (configured !== undefined) return configured;
-  return type === "CONTRADICTION" || type === "BROKEN_REF" ? "error" : "warning";
+  return DEFAULT_AUDIT_SEVERITIES[type];
 }
 
 /**

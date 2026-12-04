@@ -1,4 +1,4 @@
-import type { DocNode, DocumentTree, FlagType } from "../types.js";
+import type { AuditConfig, DocNode, DocumentTree, FlagType } from "../types.js";
 import { flattenNodes } from "../ast/flatten.js";
 import { hasModalKeyword, isCodeFence, splitSentences } from "../ast/classifier.js";
 import { computeAuditFlags } from "./audit.js";
@@ -33,8 +33,8 @@ export function flaggedExcerpt(node: DocNode, flagTypes: ReadonlySet<FlagType>, 
  * shows all of them. A node with no modal sentence shows its flagged sentence, as before.
  * Ties keep document order.
  */
-export function buildTaskChecklist(tree: DocumentTree, scopeIds?: ReadonlySet<string>): string {
-  const flags = computeAuditFlags(tree);
+export function buildTaskChecklist(tree: DocumentTree, scopeIds?: ReadonlySet<string>, config?: AuditConfig): string {
+  const flags = computeAuditFlags(tree, config);
   const items = flattenNodes(tree)
     .map((node, order) => ({ node, order, flags: flags.get(node.id) ?? [] }))
     .filter(({ node, flags: nodeFlags }) => {

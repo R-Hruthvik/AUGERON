@@ -1,20 +1,20 @@
 import {
   computeAuditFlags,
+  DEFAULT_AUDIT_SEVERITIES,
   flattenNodes,
+  MAX_FILE_BYTES,
   parseDocument,
   type AuditConfig,
+  type AuditSeverity,
   type DocNode,
   type FlagType,
 } from "@augeron/core";
 
-/** Files over this many UTF-8 bytes get one info diagnostic instead of an audit. Same limit as the CLI and MCP server. */
-export const MAX_FILE_BYTES = 204_800;
-
-/** Severity names match VS Code's. This module does not import vscode, so the extension maps them to VS Code values. */
-export type AugeronSeverity = "error" | "warning" | "info";
-
-/** A core flag type, or FILE_TOO_LARGE for a file over the size limit. */
-export type AugeronDiagnosticCode = FlagType | "FILE_TOO_LARGE";
+/**
+ * A core flag type, FILE_TOO_LARGE for a file over the size limit, or CONFIG_INVALID for a .augeron.json that could not
+ * be applied.
+ */
+export type AugeronDiagnosticCode = FlagType | "FILE_TOO_LARGE" | "CONFIG_INVALID";
 
 /**
  * One finding in editor terms. Lines and characters are 0-based, as VS Code positions are. The end is exclusive.
@@ -25,24 +25,15 @@ export interface AugeronDiagnostic {
   startCharacter: number;
   endLine: number;
   endCharacter: number;
-  severity: AugeronSeverity;
+  severity: AuditSeverity;
   code: AugeronDiagnosticCode;
   message: string;
   source: "augeron";
 }
 
-/** The default severity of each flag type. Typed as a Record, so a new core flag type fails the build until it has a severity. */
-const SEVERITY: Record<FlagType, AugeronSeverity> = {
-  UNVERIFIED_CLAIM: "warning",
-  CONTRADICTION: "error",
-  AMBIGUOUS_TERM: "warning",
-  REQUIREMENT_SMELL: "warning",
-  BROKEN_REF: "error",
-};
-
-/** The severity of a flag type. The config's severity for that type wins over the default. */
-function severityOf(type: FlagType, config: AuditConfig | undefined): AugeronSeverity {
-  return config?.severity?.[type] ?? SEVERITY[type];
+/** The severity of a flag type. The config's severity for that type wins over the default in core. */
+function severityOf(type: FlagType, config: AuditConfig | undefined): AuditSeverity {
+  return config?.severity?.[type] ?? DEFAULT_AUDIT_SEVERITIES[type];
 }
 
 type Range = Pick<AugeronDiagnostic, "startLine" | "startCharacter" | "endLine" | "endCharacter">;

@@ -1,7 +1,7 @@
 import { readdir, realpath, stat, writeFile } from "node:fs/promises";
 import { extname, join, relative, resolve, sep } from "node:path";
 import { parseArgs, TextDecoder } from "node:util";
-import { computeAuditFlags, flattenNodes, parseDocument, scoreDocument, type AuditConfig, type FlagType } from "@augeron/core";
+import { computeAuditFlags, flattenNodes, MAX_FILE_BYTES, parseDocument, scoreDocument, type AuditConfig, type FlagType } from "@augeron/core";
 import { readRegularFile } from "./bounded-read.js";
 import { CONFIG_FILE_NAME, loadAuditConfig } from "./config.js";
 import {
@@ -13,9 +13,6 @@ import {
   type FileReport,
   type Finding,
 } from "./format.js";
-
-/** Files over this many UTF-8 bytes are refused. This is the same 200 KB limit the MCP server applies. */
-export const MAX_FILE_BYTES = 204_800;
 
 export const EXIT_CLEAN = 0;
 export const EXIT_FINDINGS = 1;

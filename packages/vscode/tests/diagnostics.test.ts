@@ -1,5 +1,6 @@
+import { MAX_FILE_BYTES } from "@augeron/core";
 import { describe, expect, it } from "vitest";
-import { MAX_FILE_BYTES, toDiagnostics, type AugeronDiagnostic } from "../src/diagnostics.js";
+import { toDiagnostics, type AugeronDiagnostic } from "../src/diagnostics.js";
 
 // Line numbers in the comments are 1-based, as an editor shows them.
 const SPEC_LINES = [

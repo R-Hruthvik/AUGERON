@@ -29,7 +29,7 @@
   "tools": [
     {
       "name": "augeron_parse_document",
-      "description": "Parse Markdown into an Augeron DocumentTree. Returns each node's § coordinate, semantic role, depth, citations, flags, and the indexByCoord map. The Markdown is limited to 200 KB."
+      "description": "Parse Markdown into an Augeron DocumentTree, sent as nested nodes. Each node has its § coordinate, id, semantic role, depth, citations, flags, and source, which is a six-number array. Breaking change from earlier builds: source is now that array, and firstSentence and the top-level indexByCoord map are no longer sent. The Markdown is limited to 200 KB. A response over 1 MiB is truncated to the nodes that fit, which can happen with a document of many short headings."
     },
     {
       "name": "augeron_project_viewspec",
@@ -37,11 +37,11 @@
     },
     {
       "name": "augeron_run_pipeline",
-      "description": "Run an Oberon command chain such as 'Spec.Audit -> Outline.ExtractTasks' against a Markdown document. All stages are validated first. Stages run left to right, and the first error stops the chain. A call takes at most 10 stages and a document at most 200 KB."
+      "description": "Run an Oberon command chain such as 'Spec.Audit -> Outline.ExtractTasks' against a Markdown document. All stages are validated first. Stages run left to right, and the first error stops the chain. A call takes at most 10 stages and a document at most 200 KB. response_format defaults to detailed, which returns every flag. concise returns flag counts, the top 25 findings, topFindingsLimit (25), and limitedToTopFindings (true when totalFlags is above 25). That limit is not a truncation. truncated is true only when the 1 MiB cap cut the flags or the log. An optional config (at most 64 KiB) applies disable, disableRules, and glossary. With includeTree, updatedTree.rawText is LF even when the input was CRLF."
     },
     {
       "name": "augeron_patch_node",
-      "description": "Replace one paragraph or one heading in a Markdown document, then re-parse and re-audit the result. The replacement must be exactly one paragraph, or one heading of the same kind as the target. Limits: markdown 200 KB, replacement 20 KB, and a response of at most 1 MiB."
+      "description": "Replace one paragraph or one heading in a Markdown document, then re-parse and re-audit the result. The replacement must be exactly one paragraph, or one heading of the same kind as the target. An optional config (at most 64 KiB) applies the same rules as augeron_run_pipeline. Limits: markdown 200 KB, replacement 20 KB, config 64 KiB, and a response of at most 1 MiB."
     },
     {
       "name": "augeron_verify_audit",

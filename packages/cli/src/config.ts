@@ -1,12 +1,12 @@
 import { relative, resolve, sep } from "node:path";
-import { parseAuditConfig, type AuditConfig } from "@augeron/core";
+import { MAX_CONFIG_BYTES, parseAuditConfig, type AuditConfig } from "@augeron/core";
 import { readRegularFile } from "./bounded-read.js";
 
 /** The rule config that `augeron check` reads when --config is not given. It is looked up in the working directory. */
 export const CONFIG_FILE_NAME = ".augeron.json";
 
-/** A config file over this many bytes is refused before it is parsed. */
-export const MAX_CONFIG_BYTES = 64 * 1024;
+/** A config file over MAX_CONFIG_BYTES (64 KiB) is refused before it is parsed. The value is shared with the MCP server and VS Code. */
+export { MAX_CONFIG_BYTES };
 
 /** The config to apply, or the messages to print on stderr when the file cannot be read, is not JSON, or is not valid. */
 export type ConfigLoad = { ok: true; config: AuditConfig | undefined } | { ok: false; messages: string[] };

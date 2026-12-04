@@ -1,11 +1,11 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { compareDocuments, renderComparison } from "@augeron/core";
+import { compareDocuments, MAX_FILE_BYTES, renderComparison } from "@augeron/core";
+import { loadAuditConfig } from "./config.js";
 import {
   EXIT_CLEAN,
   EXIT_ERROR,
   EXIT_FINDINGS,
-  MAX_FILE_BYTES,
   readSource,
   type CheckIO,
 } from "./check.js";
@@ -17,6 +17,10 @@ function isDiffFormat(value: string): value is DiffFormat {
   return (FORMATS as readonly string[]).includes(value);
 }
 
+/**
+ * The usage text. --config works like `augeron check`: without it, .augeron.json in the working directory is applied
+ * when it exists. A config error exits 2 before any file is read.
+ */
 export const DIFF_USAGE = `Usage: augeron diff [options] <before.md> <after.md>
 
 Compares two versions of one spec. Reports the flags that are new or resolved, the paragraphs that were
@@ -24,16 +28,19 @@ added, removed, or changed, and the quality score of each version. Makes no netw
 
 Options:
   --format <text|json>  Output format (default: text). JSON is the comparison object itself.
+  --config <file>       Rule config as JSON, applied to both versions. Same keys as check.
+                        Without it, .augeron.json in the working directory is used when it exists.
   -h, --help            Show this help.
 
 Exit codes:
   0  No new flags.
   1  At least one new flag.
-  2  Usage error, or a file that cannot be read as UTF-8 or is over ${MAX_FILE_BYTES} bytes.
+  2  Usage error, an invalid or unreadable config file, or a file that cannot be read as UTF-8 or is over
+     ${MAX_FILE_BYTES} bytes.
 `;
 
 export type ParsedDiffArgv =
-  | { kind: "diff"; format: DiffFormat; before: string; after: string }
+  | { kind: "diff"; format: DiffFormat; config?: string; before: string; after: string }
   | { kind: "help" }
   | { kind: "usage"; message: string };
 
@@ -48,6 +55,7 @@ function parseFlags(args: readonly string[]) {
         strict: true,
         options: {
           format: { type: "string" },
+          config: { type: "string" },
           help: { type: "boolean", short: "h" },
         },
       }),
@@ -68,6 +76,7 @@ export function parseDiffArgv(argv: readonly string[]): ParsedDiffArgv {
   if (!isDiffFormat(format)) {
     return { kind: "usage", message: `--format must be one of: text, json. Got "${format}".` };
   }
+  if (values.config === "") return { kind: "usage", message: "--config needs a file name." };
   if (positionals.length !== 2) {
     return {
       kind: "usage",
@@ -75,12 +84,19 @@ export function parseDiffArgv(argv: readonly string[]): ParsedDiffArgv {
     };
   }
   const [before = "", after = ""] = positionals;
-  return { kind: "diff", format, before, after };
+  return {
+    kind: "diff",
+    format,
+    ...(values.config !== undefined ? { config: values.config } : {}),
+    before,
+    after,
+  };
 }
 
 /**
- * Runs `augeron diff` and returns the exit code. Both files are read as UTF-8 with the same size limit as `check`.
- * Exit 2 means a usage or read error, so no comparison is printed. Exit 1 means at least one flag is new.
+ * Runs `augeron diff` and returns the exit code. The config is loaded first, the same way `check` loads it. Both files
+ * are read as UTF-8 with the same size limit as `check`. Exit 2 means a usage, config, or read error, so no comparison
+ * is printed. Exit 1 means at least one flag is new.
  */
 export async function runDiff(argv: readonly string[], cwd: string, io: CheckIO): Promise<number> {
   const parsed = parseDiffArgv(argv);
@@ -93,6 +109,14 @@ export async function runDiff(argv: readonly string[], cwd: string, io: CheckIO)
     return EXIT_ERROR;
   }
 
+  const loaded = await loadAuditConfig(parsed.config, cwd);
+  if (!loaded.ok) {
+    for (const message of loaded.messages) {
+      io.stderr(`augeron: ${message}\n`);
+    }
+    return EXIT_ERROR;
+  }
+
   const before = await readSource(resolve(cwd, parsed.before));
   const after = await readSource(resolve(cwd, parsed.after));
   if (!before.ok || !after.ok) {
@@ -101,7 +125,7 @@ export async function runDiff(argv: readonly string[], cwd: string, io: CheckIO)
     return EXIT_ERROR;
   }
 
-  const comparison = compareDocuments(before.text, after.text);
+  const comparison = compareDocuments(before.text, after.text, loaded.config);
   const report =
     parsed.format === "json" ? `${JSON.stringify(comparison, null, 2)}\n` : `${renderComparison(comparison)}\n`;
   io.stdout(report);

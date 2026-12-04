@@ -1,5 +1,6 @@
 import type {
   AddressExcerpt,
+  AuditConfig,
   CommandContext,
   CommandHandler,
   CommandOutcome,
@@ -11,6 +12,7 @@ import type {
   ViewSpecCode,
 } from "../types.js";
 import { flattenNodes } from "../ast/flatten.js";
+import { applyAuditConfig } from "../analyzers/auditConfig.js";
 import { branchRange, planDemote, planMove, planPromote, type BranchRange, type OutlinePlan } from "../ast/structure.js";
 import { appendMarkdown, parseDocument, rebuildDocument } from "../ast/parser.js";
 import { brokenRefFlags, isCodeFence } from "../ast/classifier.js";
@@ -229,11 +231,17 @@ function scopedFlags(
   return flags;
 }
 
+/** The flags with the rule config applied, as computeAuditFlags applies it. Without a config they come back unchanged. */
+function withConfig(flags: Map<string, NodeFlag[]>, config: AuditConfig | undefined): Map<string, NodeFlag[]> {
+  return config === undefined ? flags : applyAuditConfig(flags, config);
+}
+
 export const specAudit: CommandHandler = (ctx) => {
   const scope = auditScope(ctx.tree, ctx.selectedNodeIds);
   const nodes = flattenNodes(ctx.tree);
-  const raw = rawAuditFlags(ctx.tree);
-  const filtered = suppressFlags(nodes, raw);
+  const raw = rawAuditFlags(ctx.tree, ctx.config);
+  const suppressedFlags = suppressFlags(nodes, raw);
+  const filtered = withConfig(suppressedFlags, ctx.config);
   const updatedTree = applyFlags(ctx.tree, scopedFlags(ctx.tree, filtered, scope));
   const covered = flattenNodes(updatedTree).filter((node) => inScope(scope, node));
   const lines: string[] = [];
@@ -247,7 +255,8 @@ export const specAudit: CommandHandler = (ctx) => {
   const summary = lines.length > 0 ? auditSummary(covered) : "No flags.";
   const score = scoreLine(scoreDocument(ctx.tree, filtered, scope));
   const body = [[summary, score, ...lines].join("\n")];
-  const suppressed = countSuppressed(covered, raw, filtered);
+  // Only comment suppression is counted here. Config-disabled flags are not reported as suppressed.
+  const suppressed = countSuppressed(covered, raw, suppressedFlags);
   if (suppressed > 0) body.push(`${suppressed} ${suppressed === 1 ? "flag" : "flags"} suppressed by augeron-disable comments.`);
   return {
     updatedTree,
@@ -276,9 +285,9 @@ function hasAuditFlags(tree: DocumentTree): boolean {
  * REQUIREMENT_SMELL, so a tree that carried one of them gets a fresh audit, and the flags survive the rewrite.
  * An unaudited tree stays unaudited. INV-5 still holds for Doc.InjectFlaw, because INV-5 runs Spec.Audit after the injection.
  */
-function rebuildKeepingAudit(tree: DocumentTree, markdown: string): DocumentTree {
+function rebuildKeepingAudit(tree: DocumentTree, markdown: string, config: AuditConfig | undefined): DocumentTree {
   const rebuilt = rebuildDocument(tree, markdown);
-  return hasAuditFlags(tree) ? applyFlags(rebuilt, computeAuditFlags(rebuilt)) : rebuilt;
+  return hasAuditFlags(tree) ? applyFlags(rebuilt, computeAuditFlags(rebuilt, config)) : rebuilt;
 }
 
 /** One log line per changed node: "- §1.1b before -> after", whitespace collapsed and cut at 120 characters. */
@@ -307,7 +316,7 @@ export const specTighten: CommandHandler = (ctx) => {
   if (changed.length === 0) {
     return noChange(ctx.tree, "Spec.Tighten", "No filler or passive phrasing found in scope.");
   }
-  const updatedTree = rebuildKeepingAudit(ctx.tree, texts.join("\n\n"));
+  const updatedTree = rebuildKeepingAudit(ctx.tree, texts.join("\n\n"), ctx.config);
   return {
     updatedTree,
     logTitle: "Spec.Tighten",
@@ -319,7 +328,7 @@ export const specTighten: CommandHandler = (ctx) => {
 
 export const citeVerify: CommandHandler = (ctx) => {
   const scope = auditScope(ctx.tree, ctx.selectedNodeIds);
-  const updatedTree = applyFlags(ctx.tree, scopedFlags(ctx.tree, citeVerifyFlags(ctx.tree), scope));
+  const updatedTree = applyFlags(ctx.tree, scopedFlags(ctx.tree, withConfig(citeVerifyFlags(ctx.tree), ctx.config), scope));
   const covered = flattenNodes(updatedTree).filter((node) => inScope(scope, node));
   const counts = countByType(covered.flatMap((node) => node.flags));
   const broken = counts.get("BROKEN_REF") ?? 0;
@@ -344,7 +353,7 @@ export const citeVerify: CommandHandler = (ctx) => {
 
 export const outlineExtractTasks: CommandHandler = (ctx) => {
   const scope = new Set(ctx.selectedNodeIds);
-  return noChange(ctx.tree, "Outline.ExtractTasks", buildTaskChecklist(ctx.tree, scope));
+  return noChange(ctx.tree, "Outline.ExtractTasks", buildTaskChecklist(ctx.tree, scope, ctx.config));
 };
 
 /** The branch of the one selected node. Outline commands need exactly one selected node, so otherwise undefined. */
@@ -364,10 +373,11 @@ function applyOutline(
   title: string,
   plan: OutlinePlan,
   describe: (coordinates: readonly string[]) => string,
+  config: AuditConfig | undefined,
 ): CommandOutcome {
   if (!plan.ok) return failure(tree, title, plan.error);
   if (!plan.changed) return noChange(tree, title, plan.message);
-  const rebuilt = rebuildKeepingAudit(tree, plan.texts.join("\n\n"));
+  const rebuilt = rebuildKeepingAudit(tree, plan.texts.join("\n\n"), config);
   const nodes = flattenNodes(rebuilt);
   const sameBlocks =
     nodes.length === plan.texts.length && nodes.every((node, index) => node.rawText === plan.texts[index]);
@@ -398,6 +408,7 @@ export const outlinePromote: CommandHandler = (ctx) => {
   const flat = flattenNodes(ctx.tree);
   return applyOutline(ctx.tree, title, planPromote(flat, selectedBranch(ctx, flat)), (coordinates) =>
     `Promoted ${coordinates.length} heading(s): ${coordinates.join(", ")}.`,
+    ctx.config,
   );
 };
 
@@ -407,6 +418,7 @@ export const outlineDemote: CommandHandler = (ctx) => {
   const flat = flattenNodes(ctx.tree);
   return applyOutline(ctx.tree, title, planDemote(flat, selectedBranch(ctx, flat)), (coordinates) =>
     `Demoted ${coordinates.length} heading(s): ${coordinates.join(", ")}.`,
+    ctx.config,
   );
 };
 
@@ -429,6 +441,7 @@ export const outlineMove: CommandHandler = (ctx, arg) => {
   const from = branch === undefined ? "" : (flat[branch.start]?.coordinate ?? "");
   return applyOutline(ctx.tree, title, planMove(flat, branch, target), (coordinates) =>
     `Moved ${from} to after ${target}. Now at ${coordinates[0] ?? ""}.`,
+    ctx.config,
   );
 };
 
@@ -464,7 +477,7 @@ function injectFlawMarkdown(tree: DocumentTree): { markdown: string; target: str
 export const docInjectFlaw: CommandHandler = (ctx) => {
   const { markdown, target } = injectFlawMarkdown(ctx.tree);
   return {
-    updatedTree: rebuildKeepingAudit(ctx.tree, markdown),
+    updatedTree: rebuildKeepingAudit(ctx.tree, markdown, ctx.config),
     logTitle: "Doc.InjectFlaw",
     logBody: `Appended a latency conflict pair and a broken reference to ${target}.`,
     affectedCoordinates: [],
@@ -482,8 +495,8 @@ export interface AuditedExport {
   flagCount: number;
 }
 
-export function buildAuditedExport(tree: DocumentTree): AuditedExport {
-  const flagsById = computeAuditFlags(tree);
+export function buildAuditedExport(tree: DocumentTree, config?: AuditConfig): AuditedExport {
+  const flagsById = computeAuditFlags(tree, config);
   const body = flattenNodes(tree)
     .map((node) => `<!-- ${node.coordinate} -->\n${node.rawText}`)
     .join("\n\n");
@@ -505,7 +518,7 @@ export function buildAuditedExport(tree: DocumentTree): AuditedExport {
 }
 
 export const systemExport: CommandHandler = (ctx) => {
-  return noChange(ctx.tree, "System.Export", buildAuditedExport(ctx.tree).markdown);
+  return noChange(ctx.tree, "System.Export", buildAuditedExport(ctx.tree, ctx.config).markdown);
 };
 
 /**

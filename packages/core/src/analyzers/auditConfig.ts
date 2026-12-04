@@ -19,6 +19,27 @@ export const AUDIT_FLAG_TYPES: readonly FlagType[] = Object.keys(FLAG_TYPE_SET) 
 /** Severity names a config may use. */
 export const AUDIT_SEVERITIES: readonly AuditSeverity[] = ["error", "warning", "info"];
 
+/** The size limit, in UTF-8 bytes, for a file that Augeron audits on every surface. */
+export const MAX_FILE_BYTES = 204_800;
+
+/**
+ * The size limit, in UTF-8 bytes, for a .augeron.json file or a config object sent to a tool. The CLI, the VS Code
+ * extension, and the MCP server all check against this value before they parse the config.
+ */
+export const MAX_CONFIG_BYTES = 64 * 1024;
+
+/**
+ * The severity of each flag type when a config gives none. Contradictions and broken references are errors, and the
+ * other flag types are warnings. The Record makes the compiler reject a build when core adds a flag type with no entry.
+ */
+export const DEFAULT_AUDIT_SEVERITIES: Record<FlagType, AuditSeverity> = {
+  UNVERIFIED_CLAIM: "warning",
+  CONTRADICTION: "error",
+  AMBIGUOUS_TERM: "warning",
+  REQUIREMENT_SMELL: "warning",
+  BROKEN_REF: "error",
+};
+
 /** The top-level keys a config may have. Any other key is an error. */
 const CONFIG_KEYS: readonly string[] = ["disable", "disableRules", "glossary", "severity"];
 

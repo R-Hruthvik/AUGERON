@@ -1,4 +1,4 @@
-import type { DocNode, DocumentTree, NodeFlag, PatchResult } from "../types.js";
+import type { AuditConfig, DocNode, DocumentTree, NodeFlag, PatchResult } from "../types.js";
 import { applyFlags, computeAuditFlags } from "../analyzers/audit.js";
 import { flattenNodeList, flattenNodes } from "./flatten.js";
 import { parseDocument, rebuildDocument } from "./parser.js";
@@ -130,9 +130,10 @@ function flagSignature(flags: readonly NodeFlag[]): string {
 /**
  * Replaces the text of the one paragraph or heading at `coord`. The replacement must parse to exactly one block,
  * of the same kind as the node it replaces. The tree is rebuilt from the flat text list with the same id, and the
- * result is always re-audited. This is a pure function, so it does not follow the carry-forward rule.
+ * result is always re-audited with the same rule config as computeAuditFlags. This is a pure function, so it does
+ * not follow the carry-forward rule.
  */
-export function patchNode(tree: DocumentTree, coord: string, replacement: string): PatchResult {
+export function patchNode(tree: DocumentTree, coord: string, replacement: string, config?: AuditConfig): PatchResult {
   const flat = flattenNodes(tree);
   const index = flat.findIndex((node) => node.coordinate === coord);
   const target = flat[index];
@@ -169,10 +170,10 @@ export function patchNode(tree: DocumentTree, coord: string, replacement: string
     };
   }
 
-  const next = applyFlags(rebuilt, computeAuditFlags(rebuilt));
+  const next = applyFlags(rebuilt, computeAuditFlags(rebuilt, config));
   // The reparse check above keeps node count and document order, so nodes line up by position. Comparing by
   // coordinate would miss a paragraph whose coordinate shifts when a heading changes level.
-  const baseline = flattenNodes(applyFlags(tree, computeAuditFlags(tree)));
+  const baseline = flattenNodes(applyFlags(tree, computeAuditFlags(tree, config)));
   const affectedCoordinates = flattenNodes(next)
     .filter((node, position) => {
       const before = baseline[position];

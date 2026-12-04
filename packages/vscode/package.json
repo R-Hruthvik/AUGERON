@@ -6,15 +6,26 @@
   "publisher": "r-hruthvik",
   "private": true,
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/R-Hruthvik/kiroween.git",
+    "directory": "packages/vscode"
+  },
   "type": "module",
   "engines": {
     "vscode": "^1.90.0"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
   },
   "categories": [
     "Linters"
   ],
   "activationEvents": [
-    "onLanguage:markdown"
+    "onLanguage:markdown",
+    "workspaceContains:**/.augeron.json"
   ],
   "main": "./dist/extension.cjs",
   "contributes": {

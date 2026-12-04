@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { EXIT_CLEAN, EXIT_ERROR, EXIT_FINDINGS, MAX_FILE_BYTES, runCheck, USAGE } from "../src/check.js";
+import { MAX_FILE_BYTES } from "@augeron/core";
+import { EXIT_CLEAN, EXIT_ERROR, EXIT_FINDINGS, runCheck, USAGE } from "../src/check.js";
 import { FLAG_TYPES } from "../src/format.js";
 
 /** A spec with a contradiction (§1.1a vs §1.2a), unverified numeric claims, and a broken § reference (§1.2b). */

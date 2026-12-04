@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { EXIT_CLEAN, EXIT_ERROR, EXIT_FINDINGS, MAX_FILE_BYTES } from "../src/check.js";
+import { MAX_FILE_BYTES } from "@augeron/core";
+import { EXIT_CLEAN, EXIT_ERROR, EXIT_FINDINGS } from "../src/check.js";
 import { DIFF_USAGE, runDiff } from "../src/diff.js";
 
 const BEFORE = "# Billing\n\nThe service MUST retry failed charges.\n";
@@ -30,6 +31,15 @@ beforeAll(async () => {
   // "# A" followed by two bytes that are not valid UTF-8.
   await writeFile(join(root, "docs/latin1.md"), Buffer.from([0x23, 0x20, 0x41, 0xff, 0xfe, 0x0a]));
   await write("oversize/big.md", "a".repeat(MAX_FILE_BYTES + 1));
+  // --config and default-lookup fixtures. Each lives in its own folder so no run sees another folder's .augeron.json.
+  await write("cfg/before.md", BEFORE);
+  await write("cfg/vague.md", WITH_VAGUE);
+  await write("cfg/disable.json", JSON.stringify({ disable: ["AMBIGUOUS_TERM"] }));
+  await write("cfg/invalid.json", JSON.stringify({ disable: ["NOPE"] }));
+  await write("auto/.augeron.json", JSON.stringify({ disable: ["AMBIGUOUS_TERM"] }));
+  await write("auto/none.json", "{}\n");
+  await write("auto/before.md", BEFORE);
+  await write("auto/vague.md", WITH_VAGUE);
 });
 
 afterAll(async () => {
@@ -42,15 +52,20 @@ interface RunResult {
   stderr: string;
 }
 
-/** Runs `augeron diff` with the given arguments, in the fixture root, and captures stdout and stderr. */
-async function run(args: readonly string[]): Promise<RunResult> {
+/** Runs `augeron diff` in `dir` (under the fixture root), and captures stdout and stderr. */
+async function runIn(dir: string, args: readonly string[]): Promise<RunResult> {
   const out: string[] = [];
   const err: string[] = [];
-  const code = await runDiff(["diff", ...args], root, {
+  const code = await runDiff(["diff", ...args], join(root, dir), {
     stdout: (text) => out.push(text),
     stderr: (text) => err.push(text),
   });
   return { code, stdout: out.join(""), stderr: err.join("") };
+}
+
+/** Runs `augeron diff` with the given arguments, in the fixture root, and captures stdout and stderr. */
+async function run(args: readonly string[]): Promise<RunResult> {
+  return runIn("", args);
 }
 
 describe("augeron diff exit codes", () => {
@@ -150,5 +165,90 @@ describe("augeron diff --format json", () => {
     const first = await run(["--format", "json", "docs/before.md", "docs/vague.md"]);
     const second = await run(["--format", "json", "docs/before.md", "docs/vague.md"]);
     expect(second.stdout).toBe(first.stdout);
+  });
+});
+
+describe("augeron diff --config", () => {
+  it("applies the named config, so a disabled flag type is absent from the report", async () => {
+    const result = await run(["--config", "cfg/disable.json", "cfg/before.md", "cfg/vague.md"]);
+    expect(result.code).toBe(EXIT_CLEAN);
+    expect(result.stdout).toBe("0 new flags, 0 resolved, 1 added, 0 removed, 0 changed paragraphs. Score 100 -> 100.\n");
+    expect(result.stdout).not.toContain("AMBIGUOUS_TERM");
+    expect(result.stderr).toBe("");
+  });
+
+  it("still reports the flag when the named config does not disable it", async () => {
+    await write("cfg/empty.json", "{}\n");
+    const result = await run(["--config", "cfg/empty.json", "cfg/before.md", "cfg/vague.md"]);
+    expect(result.code).toBe(EXIT_FINDINGS);
+    expect(result.stdout).toContain("### New flags\n- §1b [AMBIGUOUS_TERM]");
+  });
+
+  it("uses the named file instead of .augeron.json in the working directory", async () => {
+    const result = await runIn("auto", ["--config", "none.json", "before.md", "vague.md"]);
+    expect(result.code).toBe(EXIT_FINDINGS);
+    expect(result.stdout).toContain("### New flags\n- §1b [AMBIGUOUS_TERM]");
+  });
+
+  it("exits 2 and names the file when the explicit config does not exist, and prints no comparison", async () => {
+    const result = await run(["--config", "docs/nope.json", "docs/before.md", "docs/vague.md"]);
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.stderr).toBe("augeron: docs/nope.json: cannot read: ENOENT\n");
+    expect(result.stdout).toBe("");
+  });
+
+  it("exits 2 with each validation message on stderr when the config is invalid", async () => {
+    const result = await run(["--config", "cfg/invalid.json", "docs/before.md", "docs/missing.md"]);
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.stderr).toBe(
+      'augeron: cfg/invalid.json: disable[0] "NOPE" is not a flag type. Use one of: UNVERIFIED_CLAIM, CONTRADICTION, AMBIGUOUS_TERM, REQUIREMENT_SMELL, BROKEN_REF.\n',
+    );
+    expect(result.stdout).toBe("");
+  });
+
+  it("exits 2 with the parser message when the config is not JSON", async () => {
+    await write("cfg/broken.json", "{ not json");
+    const result = await run(["--config", "cfg/broken.json", "docs/before.md", "docs/vague.md"]);
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.stderr).toMatch(/^augeron: cfg\/broken\.json: not valid JSON: /);
+    expect(result.stdout).toBe("");
+  });
+
+  it("exits 2 for an empty --config value, as a usage error", async () => {
+    const result = await run(["--config", "", "docs/before.md", "docs/vague.md"]);
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.stderr).toContain("augeron: --config needs a file name.");
+  });
+});
+
+describe("augeron diff with .augeron.json in the working directory", () => {
+  it("applies it when --config is not given", async () => {
+    const result = await runIn("auto", ["before.md", "vague.md"]);
+    expect(result.code).toBe(EXIT_CLEAN);
+    expect(result.stdout).toBe("0 new flags, 0 resolved, 1 added, 0 removed, 0 changed paragraphs. Score 100 -> 100.\n");
+  });
+
+  it("is not applied when the working directory has none", async () => {
+    const result = await run(["docs/before.md", "docs/vague.md"]);
+    expect(result.code).toBe(EXIT_FINDINGS);
+    expect(result.stdout).toContain("### New flags\n- §1b [AMBIGUOUS_TERM]");
+  });
+
+  it("exits 2 when it is present but invalid", async () => {
+    await write("bad/.augeron.json", '{"disable": "AMBIGUOUS_TERM"}');
+    await write("bad/before.md", BEFORE);
+    await write("bad/vague.md", WITH_VAGUE);
+    const result = await runIn("bad", ["before.md", "vague.md"]);
+    expect(result.code).toBe(EXIT_ERROR);
+    expect(result.stderr).toBe('augeron: .augeron.json: "disable" must be an array of flag type names.\n');
+    expect(result.stdout).toBe("");
+  });
+});
+
+describe("augeron diff help text", () => {
+  it("lists --config and the .augeron.json default", () => {
+    expect(DIFF_USAGE).toContain("--config <file>");
+    expect(DIFF_USAGE).toContain("Without it, .augeron.json in the working directory is used when it exists.");
+    expect(DIFF_USAGE).toContain("2  Usage error, an invalid or unreadable config file");
   });
 });

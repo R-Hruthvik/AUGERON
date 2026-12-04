@@ -92,6 +92,12 @@ describe("structuredContent on success", () => {
       schema: runPipelineResultSchema,
     },
     {
+      label: "Spec.Audit detailed",
+      name: "augeron_run_pipeline",
+      args: { markdown: SPEC_FIXTURE, pipeline: "Spec.Audit", response_format: "detailed" },
+      schema: runPipelineResultSchema,
+    },
+    {
       label: "Spec.Tighten with includeTree",
       name: "augeron_run_pipeline",
       args: { markdown: SPEC_FIXTURE, pipeline: "Spec.Tighten", includeTree: true },
@@ -175,30 +181,76 @@ describe("response_format", () => {
     const runPipeline = tools.find((tool) => tool.name === "augeron_run_pipeline");
     expect(runPipeline?.inputSchema.properties?.response_format).toMatchObject({
       enum: ["concise", "detailed"],
-      default: "concise",
+      default: "detailed",
     });
     expect(runPipeline?.description).toContain("response_format");
   });
 
-  it("concise returns exactly the output of the default call", async () => {
+  it("the default call returns exactly the detailed payload, with the flags array", async () => {
     const args = { markdown: SPEC_FIXTURE, pipeline: "Spec.Audit -> Cite.Verify" };
     const implicit = await call("augeron_run_pipeline", args);
-    const concise = await call("augeron_run_pipeline", { ...args, response_format: "concise" });
+    const detailed = await call("augeron_run_pipeline", { ...args, response_format: "detailed" });
 
-    expect(textOf(concise)).toBe(textOf(implicit));
-    expect(concise.structuredContent).toStrictEqual(implicit.structuredContent);
-    // The handler's own output, computed directly, is the payload the default call returned before this change.
+    expect(textOf(detailed)).toBe(textOf(implicit));
+    expect(detailed.structuredContent).toStrictEqual(implicit.structuredContent);
+    expect(implicit.structuredContent).toHaveProperty("flags");
+    expect(implicit.structuredContent).not.toHaveProperty("topFindings");
+    // The handler called directly with no response_format returns the same detailed payload.
     const direct = await runPipelineTool(args);
-    expect(textOf(concise)).toBe(serializeResponse(direct.payload));
+    expect(textOf(implicit)).toBe(serializeResponse(direct.payload));
   });
 
-  it("detailed returns the same lean payload, with no tree unless includeTree is set", async () => {
+  it("concise returns the counts and top findings, and no flags array", async () => {
+    const args = { markdown: SPEC_FIXTURE, pipeline: "Spec.Audit -> Cite.Verify" };
+    const concise = await call("augeron_run_pipeline", { ...args, response_format: "concise" });
+
+    expect(concise.structuredContent).toHaveProperty("topFindings");
+    expect(concise.structuredContent).toHaveProperty("flagCounts");
+    expect(concise.structuredContent).not.toHaveProperty("flags");
+  });
+
+  it("detailed returns the flags and no summary, with no tree unless includeTree is set", async () => {
     const args = { markdown: SPEC_FIXTURE, pipeline: "Spec.Audit" };
     const concise = await call("augeron_run_pipeline", { ...args, response_format: "concise" });
     const detailed = await call("augeron_run_pipeline", { ...args, response_format: "detailed" });
 
-    expect(textOf(detailed)).toBe(textOf(concise));
-    expect(detailed.structuredContent).toStrictEqual(concise.structuredContent);
+    expect(detailed.structuredContent).toHaveProperty("flags");
+    expect(detailed.structuredContent).not.toHaveProperty("topFindings");
     expect(detailed.structuredContent).not.toHaveProperty("updatedTree");
+    expect(concise.structuredContent).toHaveProperty("topFindings");
+    expect(concise.structuredContent).not.toHaveProperty("flags");
+    expect(textOf(detailed)).toBe(serializeResponse(detailed.structuredContent));
+  });
+});
+
+describe("config through the MCP client", () => {
+  it("config: augeron_verify_audit applies the config the client sends", async () => {
+    const result = await call("augeron_verify_audit", { markdown: SPEC_FIXTURE, config: { disable: ["CONTRADICTION"] } });
+    expect(result.isError).toBeFalsy();
+    expect((result.structuredContent as { contradictions: unknown[] }).contradictions).toEqual([]);
+  });
+
+  it("config: augeron_verify_audit returns isError with the parse message for an invalid config", async () => {
+    const result = await call("augeron_verify_audit", { markdown: SPEC_FIXTURE, config: { disable: ["NOPE"] } });
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(textOf(result)).error).toContain('config: disable[0] "NOPE" is not a flag type.');
+  });
+
+  it("config: augeron_patch_node applies the config to its re-audit, and returns isError for a bad config", async () => {
+    const args = {
+      markdown: SPEC_FIXTURE,
+      coord: "§1.3a",
+      replacement: "The team MUST keep personal data retention at 60 days.",
+    };
+    const plain = await call("augeron_patch_node", args);
+    expect((plain.structuredContent as { flags: { type: string }[] }).flags.some((flag) => flag.type === "CONTRADICTION")).toBe(true);
+
+    const scoped = await call("augeron_patch_node", { ...args, config: { disable: ["CONTRADICTION"] } });
+    expect(scoped.isError).toBeFalsy();
+    expect((scoped.structuredContent as { flags: { type: string }[] }).flags.some((flag) => flag.type === "CONTRADICTION")).toBe(false);
+
+    const bad = await call("augeron_patch_node", { ...args, config: { disable: ["NOPE"] } });
+    expect(bad.isError).toBe(true);
+    expect(bad).not.toHaveProperty("structuredContent");
   });
 });
