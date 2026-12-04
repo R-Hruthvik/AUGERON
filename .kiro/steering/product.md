@@ -94,7 +94,7 @@ The theme switch offers three themes: `halloween` (the default), `light`, and `d
 This section replaces the following earlier text.
 
 - Section 1, overlay rule: the Grimoire and Chronicle drawer is approved. It is not a blocking overlay. The veil remains the only overlay that covers the workbench.
-- Section 2, glow and flicker: allowed only in halloween mode, for the atmosphere in section 5.3. Scanlines, screen curvature, bezels, 1980s chrome, and phosphor text stay forbidden in every theme.
+- Section 2, glow and flicker: allowed only in halloween mode, for the atmosphere in section 5.3, except the contradiction ring described in section 5.7. Scanlines, screen curvature, bezels, 1980s chrome, and phosphor text stay forbidden in every theme.
 - Section 2, decorative effects: out of scope, except the halloween atmosphere in section 5.3.
 - Section 1a, surface list: extended as listed in section 1a.
 
