@@ -1,6 +1,7 @@
 import { useEffect, useRef, type JSX } from "react";
 import { CoordinateSplitPane } from "./components/CoordinateSplitPane";
 import { CryptHeader } from "./components/CryptHeader";
+import { HalloweenAtmosphere } from "./components/HalloweenAtmosphere";
 import { NlsDocumentPane } from "./components/NlsDocumentPane";
 import { ObsidianTooltip } from "./components/ObsidianTooltip";
 import { RightDrawer, closeDrawerKeepingFocus } from "./components/RightDrawer";
@@ -47,6 +48,7 @@ function viewLetter(event: KeyboardEvent): string | null {
 export function App(): JSX.Element {
   const splitCoord = useWorkbench((s) => s.splitCoord);
   const veilOpen = useWorkbench((s) => s.veilOpen);
+  const theme = useWorkbench((s) => s.theme);
   const log = useWorkbench((s) => s.wb.log);
   const drawer = useShell((s) => s.drawer);
   const pinned = useShell((s) => s.pinned);
@@ -119,6 +121,7 @@ export function App(): JSX.Element {
   return (
     <>
       <main ref={benchRef} className="bench">
+        {theme === "halloween" ? <HalloweenAtmosphere /> : null}
         <h1 className="visually-hidden">Augeron workbench</h1>
         <CryptHeader />
         <div className={stageClass}>

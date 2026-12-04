@@ -514,7 +514,6 @@ kbd {
   border: var(--hairline) solid var(--grid);
   border-top-color: color-mix(in srgb, var(--ink) 60%, var(--grid));
   box-shadow: var(--shadow-sheet);
-  backdrop-filter: blur(8px);
 }
 
 .ritual-dock__commands {
@@ -623,7 +622,6 @@ kbd {
   display: flex;
   flex-direction: column;
   background: color-mix(in srgb, var(--paper) 94%, transparent);
-  backdrop-filter: blur(10px);
   border-left: var(--hairline) solid var(--grid);
   transform: translateX(100%);
   visibility: hidden;
@@ -2499,6 +2497,149 @@ strong {
   }
 
   :root[data-theme="halloween"] .veil__exhume {
+    transition: none;
+  }
+}
+
+/* ---------- Halloween: the crypt atmosphere (HalloweenAtmosphere.tsx) ---------- */
+
+/*
+ * The ambient layer behind the floating sheet. The component mounts only in halloween, and every rule here is scoped to
+ * it, so light and dark draw nothing and blur nothing. The layer is fixed and pointer-inert. Its z-index is -1, so it
+ * paints under every block background: the opaque header, the translucent ritual dock, and the stage. The opaque sheet
+ * is positioned, so it paints above the layer too. Canvas draws the mist, the embers, and the bats. The lantern spot
+ * follows the pointer through --mx and --my, which the component writes.
+ */
+
+:root[data-theme="halloween"] .crypt-atmosphere {
+  --mx: 50vw;
+  --my: 50vh;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+:root[data-theme="halloween"] .crypt-atmosphere__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Gothic corners: a pointed arch with thorns, in brass at low opacity. They sit in the open margins only. */
+:root[data-theme="halloween"] .crypt-atmosphere__flourish {
+  position: absolute;
+  top: 8rem;
+  width: 7rem;
+  height: 14rem;
+  overflow: visible;
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 1px;
+  opacity: 0.3;
+}
+
+:root[data-theme="halloween"] .crypt-atmosphere__flourish--left {
+  left: 1.25rem;
+}
+
+:root[data-theme="halloween"] .crypt-atmosphere__flourish--right {
+  right: 1.25rem;
+  bottom: 8rem;
+  transform: scaleX(-1);
+}
+
+:root[data-theme="halloween"] .crypt-atmosphere__flourish path {
+  vector-effect: non-scaling-stroke;
+}
+
+:root[data-theme="halloween"] .crypt-atmosphere__thorn {
+  fill: var(--brass);
+  stroke: none;
+}
+
+/* The two runes sit in the open margins, in the muted lead tone. */
+:root[data-theme="halloween"] .crypt-atmosphere__rune {
+  position: absolute;
+  font-family: var(--font-serif);
+  font-size: var(--fs-12);
+  font-style: italic;
+  letter-spacing: 0.2em;
+  white-space: nowrap;
+  color: var(--lead);
+  opacity: 0.45;
+}
+
+:root[data-theme="halloween"] .crypt-atmosphere__rune--nls {
+  left: 1.25rem;
+  top: 52%;
+}
+
+:root[data-theme="halloween"] .crypt-atmosphere__rune--oberon {
+  right: 1.25rem;
+  top: 30%;
+}
+
+/*
+ * The lantern spot: a warm pool under the pointer. It paints above the flourishes and runes, and screen blending
+ * brightens the ones it crosses. The sheet is opaque and paints above the spot, so the pool shows only in the margins.
+ */
+:root[data-theme="halloween"] .crypt-atmosphere__spot {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle 260px at var(--mx) var(--my),
+    color-mix(in srgb, var(--ink) 16%, transparent),
+    transparent
+  );
+  mix-blend-mode: screen;
+}
+
+/* The crypt vignette: an inset obsidian edge around the viewport. It paints above the spot and below the sheet. */
+:root[data-theme="halloween"] .crypt-atmosphere__vignette {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 160px 48px color-mix(in srgb, var(--shade) 85%, transparent);
+}
+
+/*
+ * The flourishes and runes need open margins. Below 1200px the sheet fills most of the width, so they hide. A pinned
+ * drawer reserves its width on wide screens and leaves no open margin, so both hide. An open drawer covers the right
+ * margin, so the right-hand flourish and the OBERON rune hide while it is open.
+ */
+@media (max-width: 1199.98px) {
+  :root[data-theme="halloween"] .crypt-atmosphere__flourish,
+  :root[data-theme="halloween"] .crypt-atmosphere__rune {
+    display: none;
+  }
+}
+
+:root[data-theme="halloween"] .bench:has(.stage--pinned) .crypt-atmosphere__flourish,
+:root[data-theme="halloween"] .bench:has(.stage--pinned) .crypt-atmosphere__rune {
+  display: none;
+}
+
+:root[data-theme="halloween"] .bench:has(.right-drawer--open) .crypt-atmosphere__flourish--right,
+:root[data-theme="halloween"] .bench:has(.right-drawer--open) .crypt-atmosphere__rune--oberon {
+  display: none;
+}
+
+/* Backdrop blur: the ritual dock and the drawer frost what is behind them. Halloween only, so light and dark stay flat. */
+:root[data-theme="halloween"] .ritual-dock {
+  backdrop-filter: blur(8px);
+}
+
+:root[data-theme="halloween"] .right-drawer {
+  backdrop-filter: blur(10px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="halloween"] .crypt-atmosphere__spot,
+  :root[data-theme="halloween"] .crypt-atmosphere__flourish,
+  :root[data-theme="halloween"] .crypt-atmosphere__rune {
     transition: none;
   }
 }
