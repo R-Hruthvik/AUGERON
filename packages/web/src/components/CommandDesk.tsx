@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -21,7 +22,7 @@ import { suggestCommands } from '../state/commandSuggestions';
 import { parseCommandLine } from '../state/slashCommands';
 import { rejectLine } from '../state/useWorkbenchStore';
 import { isRepeatClick } from './clickGuard';
-import type { Echo } from './passageModel';
+import type { Echo, EchoStatus } from './passageModel';
 import { PaneSplitter } from './PaneSplitter';
 import { PINNED, pinnedLine } from '../state/pinnedCommands';
 
@@ -47,6 +48,13 @@ interface PadCommand {
   line: string;
   comment: string;
 }
+
+/** Badge text per run status. A note (the welcome entry) has no badge. */
+const STATUS_LABELS: Record<Exclude<EchoStatus, 'note'>, string> = {
+  ok: 'ok',
+  error: 'error',
+  rolledBack: 'rolled back',
+};
 
 const RITUALS: PadCommand[] = [
   { line: 'Spec.Audit', comment: 'read the signs' },
@@ -538,7 +546,9 @@ export function CommandDesk({
           {echoes.map((echo, index) => (
             <motion.div
               key={echo.key}
-              className={`event-entry event-entry--${echo.kind}`}
+              className={`event-entry event-entry--${echo.kind} event-entry--status-${echo.status}${
+                index === echoes.length - 1 ? ' event-entry--latest' : ''
+              }`}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: Math.max(0.48, 1 - (echoes.length - index - 1) * 0.12), y: 0 }}
               transition={{ duration: 0.4 }}
@@ -546,12 +556,56 @@ export function CommandDesk({
               <time>{clock(echo.at)}</time>
               <div className="event-message">
                 <span className="event-dot" />
-                <p>
-                  {echo.title} · {echo.summary}
-                </p>
-                {echo.lines.map((line, lineIndex) => (
-                  <p key={lineIndex}>{line}</p>
-                ))}
+                {echo.stages.length > 0 ? (
+                  <>
+                    <div className="echo-head">
+                      {echo.stages.map((stage, stageIndex) => (
+                        <Fragment key={stageIndex}>
+                          {stageIndex > 0 && (
+                            <span className="echo-arrow" aria-hidden="true">
+                              →
+                            </span>
+                          )}
+                          <span className="echo-rune">{stage}</span>
+                        </Fragment>
+                      ))}
+                      {echo.status !== 'note' && (
+                        <span className={`echo-status echo-status--${echo.status}`}>
+                          {STATUS_LABELS[echo.status]}
+                        </span>
+                      )}
+                    </div>
+                    <p className="echo-summary">{echo.summary}</p>
+                  </>
+                ) : (
+                  <p>
+                    {echo.title} · {echo.summary}
+                  </p>
+                )}
+                {echo.tally.length > 0 && (
+                  <div className="echo-tally">
+                    {echo.tally.map(({ type, count }) => (
+                      <span key={type} className={`echo-flag echo-flag--${type.toLowerCase()}`}>
+                        {type} ×{count}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {echo.lines.map((line, lineIndex) =>
+                  line.coord === undefined ? (
+                    <p key={lineIndex}>{line.text}</p>
+                  ) : (
+                    <p key={lineIndex} className="echo-finding">
+                      <span className="echo-coord">{line.coord}</span>{' '}
+                      {line.tags.map((tag) => (
+                        <Fragment key={tag}>
+                          <span className={`echo-tag echo-tag--${tag.toLowerCase()}`}>{tag}</span>{' '}
+                        </Fragment>
+                      ))}
+                      {line.text}
+                    </p>
+                  ),
+                )}
                 {echo.refs.length > 0 && (
                   <div className="event-references">
                     {echo.refs.map((coord) => (

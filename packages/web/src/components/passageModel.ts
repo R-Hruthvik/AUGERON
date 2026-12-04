@@ -126,14 +126,34 @@ export function totalFlags(tree: DocumentTree): number {
 
 export type EchoKind = "system" | "warning" | "success" | "ritual";
 
+/** How a run ended, for the echo's badge and rail. 'note' is a log entry that is not a command (the welcome entry). */
+export type EchoStatus = "ok" | "error" | "rolledBack" | "note";
+
+/** One preview line. A finding line splits into its § coordinate, its [TYPE] tags, and the message. */
+export interface EchoLine {
+  coord?: string;
+  tags: readonly string[];
+  text: string;
+}
+
+export interface EchoTally {
+  type: string;
+  count: number;
+}
+
 export interface Echo {
   key: string;
   at: number | undefined;
   kind: EchoKind;
+  status: EchoStatus;
   title: string;
+  /** The command stages of the title, split on "->". Empty when the title is not a command line. */
+  stages: readonly string[];
   summary: string;
+  /** Flag types counted over the finding lines, most frequent first. */
+  tally: readonly EchoTally[];
   /** Up to PREVIEW_LINES finding or output lines. */
-  lines: readonly string[];
+  lines: readonly EchoLine[];
   refs: readonly string[];
 }
 
@@ -151,19 +171,64 @@ function kindOf(entry: LogEntry): EchoKind {
   return "system";
 }
 
+const COMMAND_TOKEN = /^[A-Z][a-zA-Z0-9]*\.[A-Z][a-zA-Z0-9]*(\([^)]*\))?$/;
+const FINDING_LINE = /^- (§\S+) \[([A-Z_, ]+)\] (.*)$/;
+const ROLLED_BACK = "Earlier stages in this line were rolled back";
+
+function stagesOf(title: string): string[] {
+  const stages = title.split("->").map((stage) => stage.trim());
+  return stages.every((stage) => COMMAND_TOKEN.test(stage)) ? stages : [];
+}
+
+function statusOf(entry: LogEntry, stages: readonly string[]): EchoStatus {
+  if (stages.length === 0) return "note";
+  if (entry.error === undefined) return "ok";
+  return entry.body.includes(ROLLED_BACK) ? "rolledBack" : "error";
+}
+
+function tagsOf(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter((tag) => tag.length > 0);
+}
+
+function lineOf(line: string): EchoLine {
+  const match = FINDING_LINE.exec(line);
+  if (!match) return { tags: [], text: clip(line) };
+  return { coord: match[1], tags: tagsOf(match[2] ?? ""), text: clip(match[3] ?? "") };
+}
+
+function tallyOf(bodyLines: readonly string[]): EchoTally[] {
+  const counts = new Map<string, number>();
+  for (const line of bodyLines) {
+    const match = FINDING_LINE.exec(line);
+    if (!match) continue;
+    for (const tag of tagsOf(match[2] ?? "")) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([type, count]) => ({ type, count }))
+    .sort((a, b) => b.count - a.count || (a.type < b.type ? -1 : a.type > b.type ? 1 : 0));
+}
+
 /** A System.Log entry as one line of the Echo Stream. */
 export function echoOf(entry: LogEntry, key: number, at: number | undefined, tree: DocumentTree): Echo {
   const body = formatLogBody(entry);
   const findings = findingLines(entry);
   const lines = (findings.length > 0 ? findings : body.split("\n").slice(1).filter((line) => line.trim().length > 0))
     .slice(0, PREVIEW_LINES)
-    .map(clip);
+    .map(lineOf);
+  const stages = stagesOf(entry.title);
   return {
     key: String(key),
     at,
     kind: kindOf(entry),
+    status: statusOf(entry, stages),
     title: entry.title,
+    stages,
     summary: summarizeLogEntry(entry),
+    // Core's findingLines skips grouped lines with several types, so the tally reads every body line.
+    tally: tallyOf(body.split("\n")),
     lines,
     refs: coordinatesMentioned(`${entry.error ?? ""}\n${body}`, tree.indexByCoord),
   };

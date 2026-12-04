@@ -100,6 +100,7 @@ export function App(): JSX.Element {
       <div
         className={`umbra-app ${veilOpen ? '' : 'umbra-app--workspace'}`}
         data-theme={light ? 'light' : 'dark'}
+        data-mood={theme === 'halloween' ? 'halloween' : undefined}
       >
         <Atmosphere inWorkspace={!veilOpen} light={light} />
         <AnimatePresence mode="wait">
