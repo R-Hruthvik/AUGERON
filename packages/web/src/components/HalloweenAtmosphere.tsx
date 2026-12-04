@@ -5,12 +5,17 @@ import {
   ATMOSPHERE_SEED,
   EMBER_COUNT,
   MIN_MARGIN_PX,
+  bandFor,
+  batProgress,
+  batX,
   createEmbers,
+  emberX,
   loopMode,
   marginBands,
   mulberry32,
   nextPointerEase,
   stepEmber,
+  type Bat,
   type Ember,
   type LoopMode,
   type MarginBand,
@@ -57,15 +62,6 @@ const MIST_LAYERS: readonly MistLayer[] = [
   { base: 0.87, amp: 18, speed: 0.14, phase: 2.1, alpha: 0.07 },
   { base: 0.93, amp: 10, speed: 0.09, phase: 4.2, alpha: 0.05 },
 ];
-
-interface Bat {
-  band: MarginBand;
-  startAt: number;
-  duration: number;
-  y: number;
-  size: number;
-  direction: 1 | -1;
-}
 
 interface AtmosphereColors {
   ink: string;
@@ -220,12 +216,15 @@ export function HalloweenAtmosphere(): JSX.Element {
     const measureBands = (): void => {
       const span = sheetSpan();
       const next = span ? marginBands(usableWidth(width), span.left, span.right, MIN_MARGIN_PX) : [];
-      const key = next.map((band) => `${band.start}:${band.end}`).join("|");
+      const key = next.map((band) => `${band.side}:${band.start}:${band.end}`).join("|");
       if (key === bandsKey) return;
       bandsKey = key;
+      // Embers are seeded only when the margins appear from nothing, and cleared when none is left. Any other change,
+      // such as a drawer opening and narrowing the right margin, only moves the existing embers and bats. They keep
+      // their side and their place in it, so nothing is reseeded and nothing jumps.
+      if (next.length === 0) embers = [];
+      else if (bands.length === 0) embers = createEmbers(EMBER_COUNT, ATMOSPHERE_SEED, next);
       bands = next;
-      embers = createEmbers(EMBER_COUNT, ATMOSPHERE_SEED, bands);
-      bat = null;
     };
 
     const writeSpot = (): void => {
@@ -250,10 +249,10 @@ export function HalloweenAtmosphere(): JSX.Element {
       const band = bands[Math.floor(random() * bands.length)];
       if (!band) return null;
       return {
-        band,
+        side: band.side,
         startAt: time,
         duration: BAT_CROSS_MIN_S + random() * BAT_CROSS_JITTER_S,
-        y: height * (0.06 + random() * 0.22),
+        yFraction: 0.06 + random() * 0.22,
         size: 10 + random() * 6,
         direction: random() < 0.5 ? 1 : -1,
       };
@@ -294,10 +293,9 @@ export function HalloweenAtmosphere(): JSX.Element {
     const drawEmbers = (): void => {
       if (embers.length === 0) return;
       for (const ember of embers) {
-        const x = Math.min(
-          Math.max(ember.x + Math.sin(time * 0.7 + ember.phase) * ember.sway, ember.minX),
-          ember.maxX,
-        );
+        // An ember whose margin is closed right now is skipped. It keeps its place and returns with the margin.
+        const x = emberX(ember, bands, time);
+        if (x === null) continue;
         const y = ember.y * height;
         // Fade in near the bottom and out near the top, so a wrapping spark never pops into view.
         const fade = Math.min(1, ember.y / 0.15, (1 - ember.y) / 0.15);
@@ -314,17 +312,18 @@ export function HalloweenAtmosphere(): JSX.Element {
 
     const drawBat = (): void => {
       if (bat === null) return;
-      const progress = (time - bat.startAt) / bat.duration;
-      const span = bat.band.end - bat.band.start;
-      const x = bat.direction > 0 ? bat.band.start + progress * span : bat.band.end - progress * span;
+      const band = bandFor(bands, bat.side);
+      const x = batX(bat, bands, time);
+      if (!band || x === null) return;
+      const progress = batProgress(bat, time);
       ctx.save();
       // The clip keeps the silhouette inside its margin, so it never crosses the sheet.
       ctx.beginPath();
-      ctx.rect(bat.band.start, 0, span, height);
+      ctx.rect(band.start, 0, band.end - band.start, height);
       ctx.clip();
       ctx.globalAlpha = BAT_ALPHA * Math.sin(progress * Math.PI);
       ctx.fillStyle = colors.mark;
-      traceBat(ctx, x, bat.y, bat.size, Math.sin(time * 7) * 0.25);
+      traceBat(ctx, x, bat.yFraction * height, bat.size, Math.sin(time * 7) * 0.25);
       ctx.restore();
     };
 
