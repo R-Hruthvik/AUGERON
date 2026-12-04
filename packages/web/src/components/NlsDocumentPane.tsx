@@ -22,6 +22,7 @@ import {
   useWorkbench,
 } from "../state/useWorkbenchStore";
 import { BriefView } from "./BriefView";
+import { CryptSweep } from "./CryptSweep";
 import { HiddenFooter } from "./HiddenFooter";
 import { isRepeatActivation, isRepeatClick } from "./clickGuard";
 import { hasMarginCallouts } from "./marginLane";
@@ -29,6 +30,8 @@ import { FOLD_MS, prefersReducedMotion } from "./motion";
 import { MarkdownBlock } from "./MarkdownBlock";
 import { OberonTextRenderer } from "./OberonTextRenderer";
 import { FlagLeader, RedlineCallout } from "./RedlineCallout";
+import { SutureOverlay, drawnThreads, useSutureEnds } from "./SutureOverlay";
+import { sutureThreads, threadsVisible } from "./sutureModel";
 
 const ROLE_TAGS: Partial<Record<DocNode["role"], string>> = {
   Requirement: "REQ",
@@ -147,6 +150,7 @@ function NodeTree({
   item,
   selectedIds,
   highlight,
+  pairs,
   reviews,
   comments,
   motion,
@@ -154,6 +158,8 @@ function NodeTree({
   item: ProjectedNode;
   selectedIds: readonly string[];
   highlight: ReadonlySet<string>;
+  /** Coordinates of the paragraphs at both ends of the hovered suture thread. Empty outside halloween. */
+  pairs: ReadonlySet<string>;
   reviews: ReviewMarks;
   comments: ReadonlyMap<string, readonly ReviewComment[]>;
   motion: Motion;
@@ -168,6 +174,7 @@ function NodeTree({
     motion.folding && !isHeading ? "node--fold" : "",
     selected ? "node--selected" : "",
     highlight.has(node.coordinate) ? "node--highlight" : "",
+    pairs.has(node.coordinate) ? "node--suture-pair" : "",
     node.flags.length > 0 ? "node--flagged" : "",
     // No margin callouts: the text takes the margin lane too, so unflagged prose runs at full sheet width.
     hasMarginCallouts(node.flags.length, openHere.length) ? "" : "node--bare",
@@ -230,6 +237,7 @@ function NodeTree({
               label={FLAG_LABELS[flag.type]}
               sourceCoord={node.coordinate}
               delayMs={slotDelay(slot + index)}
+              seal={flag.type === "CONTRADICTION" || flag.type === "BROKEN_REF"}
             >
               <OberonTextRenderer text={flag.message} idPrefix={`flag-${node.id}-${index}`} plainClickRuns={false} sourceCoord={node.coordinate} />
             </RedlineCallout>
@@ -249,7 +257,7 @@ function NodeTree({
       {item.children.length > 0 ? (
         <div className="node__children">
           {item.children.map((child) => (
-            <NodeTree key={child.node.id} item={child} selectedIds={selectedIds} highlight={highlight} reviews={reviews} comments={comments} motion={motion} />
+            <NodeTree key={child.node.id} item={child} selectedIds={selectedIds} highlight={highlight} pairs={pairs} reviews={reviews} comments={comments} motion={motion} />
           ))}
         </div>
       ) : null}
@@ -372,9 +380,17 @@ export function NlsDocumentPane(): JSX.Element {
   const sourceDraft = useWorkbench((s) => s.sourceDraft);
   const pulse = useWorkbench((s) => s.pulse);
   const auditNonce = useWorkbench((s) => s.auditNonce);
+  const theme = useWorkbench((s) => s.theme);
+  const halloween = theme === "halloween";
   const projected = useMemo(() => projectTree(tree, view, level), [tree, view, level]);
   const hidden = useMemo(() => hiddenSummary(tree, { view, level, brief }), [tree, view, level, brief]);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
+  // The § address under the pointer when it is one end of a suture thread, or null. It pulses that thread.
+  const [sutureHover, setSutureHover] = useState<string | null>(null);
+  // Halloween only. The threads come from CONTRADICTION flags that already carry a relatedCoordinate.
+  const sutureLinks = useMemo(() => (halloween ? sutureThreads(tree) : []), [halloween, tree]);
+  const sutureEndCoords = useMemo(() => new Set(sutureLinks.flatMap((thread) => [thread.a, thread.b])), [sutureLinks]);
 
   // View fold: when the view changes, the outgoing paragraphs fold out for FOLD_MS, then the new view mounts.
   const viewKey = `${view}|${level ?? ""}`;
@@ -415,6 +431,30 @@ export function NlsDocumentPane(): JSX.Element {
   const slots = useMemo(() => flagSlots(rows), [rows]);
   const motion: Motion = { auditNonce, slots, fadeIds, undoRun, folding: leaving !== null };
 
+  // Where each visible § tag sits. The ends are re-measured when the rows, the source editor, or Brief mode change.
+  const ends = useSutureEnds(paneRef, halloween && sutureLinks.length > 0, [rows, sourceEdit, brief]);
+  const measured = useMemo(() => new Set(ends.ys.keys()), [ends]);
+  const drawn = useMemo(() => drawnThreads(sutureLinks, ends, sutureHover), [sutureLinks, ends, sutureHover]);
+  // The paragraphs at both ends of each hovered, drawn thread. Their rows get node--suture-pair.
+  const pairs = useMemo(() => {
+    const set = new Set<string>();
+    if (sutureHover === null) return set;
+    for (const thread of sutureLinks) {
+      if ((thread.a !== sutureHover && thread.b !== sutureHover) || !threadsVisible(thread, measured)) continue;
+      set.add(thread.a);
+      set.add(thread.b);
+    }
+    return set;
+  }, [sutureLinks, sutureHover, measured]);
+  const onDocMouseOver = (event: MouseEvent<HTMLDivElement>): void => {
+    if (sutureEndCoords.size === 0) return;
+    const section = event.target instanceof Element ? event.target.closest<HTMLElement>("section.node[data-coord]") : null;
+    const coord = section?.dataset.coord ?? null;
+    setSutureHover(coord !== null && sutureEndCoords.has(coord) ? coord : null);
+  };
+  const onDocMouseLeave = (): void => setSutureHover(null);
+  const flawNonce = pulse !== null && pulse.stages.includes("Doc.InjectFlaw") ? pulse.nonce : 0;
+
   // A Markdown file dropped on the sheet replaces the document as one undoable change, like Doc.Open.
   // Only file drags are taken; dragging selected text inside the page keeps the browser's default.
   const [dropActive, setDropActive] = useState(false);
@@ -439,6 +479,7 @@ export function NlsDocumentPane(): JSX.Element {
 
   return (
     <div
+      ref={paneRef}
       className={dropActive ? "doc-pane doc-pane--drop" : "doc-pane"}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
@@ -448,6 +489,9 @@ export function NlsDocumentPane(): JSX.Element {
       <span className="reg reg--tr" aria-hidden="true" />
       <span className="reg reg--bl" aria-hidden="true" />
       <span className="reg reg--br" aria-hidden="true" />
+
+      {halloween && drawn.length > 0 ? <SutureOverlay height={ends.height} threads={drawn} /> : null}
+      <CryptSweep auditNonce={auditNonce} flawNonce={flawNonce} />
 
       <header className="sheet-head">
         <span className="sheet-head__meta">{countNodes(tree)} nodes</span>
@@ -479,6 +523,8 @@ export function NlsDocumentPane(): JSX.Element {
           className={leaving ? "doc-body doc-body--folding" : "doc-body"}
           onMouseUp={onDocMouseUp}
           onKeyUp={onDocKeyUp}
+          onMouseOver={onDocMouseOver}
+          onMouseLeave={onDocMouseLeave}
           role="region"
           aria-label="NLS document"
         >
@@ -513,6 +559,7 @@ export function NlsDocumentPane(): JSX.Element {
                 item={item}
                 selectedIds={selectedIds}
                 highlight={highlight}
+                pairs={pairs}
                 reviews={reviews}
                 comments={openComments}
                 motion={motion}

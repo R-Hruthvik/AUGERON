@@ -2643,3 +2643,180 @@ strong {
     transition: none;
   }
 }
+
+/* ---------- Halloween: functional horror (SutureOverlay, RedlineCallout seals, CryptSweep) ---------- */
+
+/*
+ * The crimson suture threads run in the left margin of the sheet. Each thread links two paragraphs that Spec.Audit
+ * flagged as contradicting. The overlay ignores the pointer and mounts only in halloween.
+ */
+:root[data-theme="halloween"] .suture {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  z-index: 2;
+  pointer-events: none;
+}
+
+:root[data-theme="halloween"] .suture__thread {
+  fill: none;
+  stroke: var(--redline);
+  stroke-width: 1.5px;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--redline) 60%, transparent));
+}
+
+/* The eyelet pins are tarnished brass rings on a paper disc. */
+:root[data-theme="halloween"] .suture__pin {
+  fill: var(--paper);
+  stroke: var(--brass);
+  stroke-width: 1px;
+}
+
+/* Hovering either end of a thread pulses it: the stroke thickens and its glow breathes. */
+:root[data-theme="halloween"] .suture--pulse .suture__thread {
+  stroke-width: 2px;
+  animation: suture-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes suture-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 2px color-mix(in srgb, var(--redline) 40%, transparent));
+  }
+  50% {
+    filter: drop-shadow(0 0 7px color-mix(in srgb, var(--redline) 90%, transparent));
+  }
+}
+
+/* Both paragraphs of a hovered thread: a crimson wash and a left rule in the margin, which the selection rule does not use. */
+:root[data-theme="halloween"] .node--suture-pair > .node__row {
+  background: color-mix(in srgb, var(--redline) 6%, transparent);
+}
+
+:root[data-theme="halloween"] .node--suture-pair > .node__row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--space-3) * -1);
+  width: calc(var(--hairline) * 2);
+  background: var(--redline);
+}
+
+/* A redline card with a wax seal leaves room on its right for the seal. */
+:root[data-theme="halloween"] .redline--sealed {
+  padding-right: 2.25rem;
+}
+
+/* The seal: a crimson scalloped disc at the card's top-right corner. The label and reason text never sit under it. */
+:root[data-theme="halloween"] .redline__seal {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 1.75rem;
+  height: 1.75rem;
+  overflow: visible;
+  pointer-events: none;
+}
+
+:root[data-theme="halloween"] .redline__seal-body {
+  fill: var(--redline);
+  stroke: color-mix(in srgb, var(--shade) 50%, var(--redline));
+  stroke-width: 0.75px;
+}
+
+:root[data-theme="halloween"] .redline__seal-ring {
+  fill: none;
+  stroke: color-mix(in srgb, var(--graphite) 35%, var(--redline));
+  stroke-width: 0.75px;
+}
+
+:root[data-theme="halloween"] .redline__seal-crack {
+  fill: none;
+  stroke: var(--shade);
+  stroke-width: 1px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.6;
+}
+
+/* The fractured-glass hairline: a thin crack from the card's top-left corner, at low alpha. */
+:root[data-theme="halloween"] .redline__fracture {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1rem;
+  height: 1rem;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: color-mix(in srgb, var(--redline) 55%, transparent);
+  stroke-width: 1px;
+}
+
+/*
+ * The audit sweep: a 420ms crimson-ember light bar that moves from the top of the sheet to the bottom. The bar is a
+ * background gradient, and its position moves inside the element's own box. The sheet's registration marks sit just
+ * outside its edges, so the sheet cannot clip with overflow.
+ */
+:root[data-theme="halloween"] .crypt-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--redline) 20%, transparent) 40%,
+    color-mix(in srgb, var(--ink) 55%, transparent) 50%,
+    color-mix(in srgb, var(--redline) 20%, transparent) 60%,
+    transparent 100%
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 20%;
+  background-position: 0 -25%;
+  animation: crypt-sweep 420ms linear both;
+}
+
+@keyframes crypt-sweep {
+  from {
+    background-position: 0 -25%;
+  }
+  to {
+    background-position: 0 125%;
+  }
+}
+
+/* The flaw shiver: a 220ms crimson vignette along the sheet's edges, inset so it stays inside the sheet. */
+:root[data-theme="halloween"] .crypt-flaw {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  box-shadow: inset 0 0 56px 12px color-mix(in srgb, var(--redline) 60%, transparent);
+  animation: crypt-flaw 220ms ease-out both;
+}
+
+@keyframes crypt-flaw {
+  0% {
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="halloween"] .suture--pulse .suture__thread {
+    animation: none;
+  }
+
+  :root[data-theme="halloween"] .crypt-sweep,
+  :root[data-theme="halloween"] .crypt-flaw {
+    display: none;
+  }
+}
