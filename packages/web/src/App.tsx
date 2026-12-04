@@ -1,22 +1,27 @@
-import { useEffect, useRef, useState, type JSX } from "react";
-import { CoordinateSplitPane } from "./components/CoordinateSplitPane";
-import { CryptHeader } from "./components/CryptHeader";
-import { HalloweenAtmosphere } from "./components/HalloweenAtmosphere";
-import { NlsDocumentPane } from "./components/NlsDocumentPane";
-import { ObsidianTooltip } from "./components/ObsidianTooltip";
-import { WorkbenchRail } from "./components/WorkbenchRail";
-import { ThresholdVeil } from "./components/ThresholdVeil";
-import { isRepeatActivation } from "./components/clickGuard";
-import { clearSelection, dispatchLine, getState, useWorkbench } from "./state/useWorkbenchStore";
+import { AnimatePresence, MotionConfig } from 'framer-motion';
+import { useEffect, type JSX } from 'react';
+import { playCue } from './audio/soundscape';
+import { Atmosphere } from './components/Atmosphere';
+import { EntryGate } from './components/EntryGate';
+import { Workspace } from './components/Workspace';
+import { isRepeatActivation } from './components/clickGuard';
+import {
+  clearSelection,
+  closeVeil,
+  dispatchLine,
+  getState,
+  openVeil,
+  useWorkbench,
+} from './state/useWorkbenchStore';
 
-const VIEW_KEYS = new Set(["a", "h", "f", "u", "r"]);
+const VIEW_KEYS = new Set(['a', 'h', 'f', 'u', 'r']);
 /** Physical keys for the view letters. A non-Latin layout reports other characters, so the key position decides instead. */
 const VIEW_CODES: ReadonlyMap<string, string> = new Map([
-  ["KeyA", "a"],
-  ["KeyH", "h"],
-  ["KeyF", "f"],
-  ["KeyU", "u"],
-  ["KeyR", "r"],
+  ['KeyA', 'a'],
+  ['KeyH', 'h'],
+  ['KeyF', 'f'],
+  ['KeyU', 'u'],
+  ['KeyR', 'r'],
 ]);
 
 /** True when keystrokes belong to a text field, so View-Spec hotkeys must stay off. */
@@ -24,17 +29,16 @@ function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return (
     target.isContentEditable ||
-    target.tagName === "TEXTAREA" ||
-    target.tagName === "INPUT" ||
-    target.tagName === "SELECT" ||
-    target.getAttribute("role") === "textbox"
+    target.tagName === 'TEXTAREA' ||
+    target.tagName === 'INPUT' ||
+    target.tagName === 'SELECT' ||
+    target.getAttribute('role') === 'textbox'
   );
 }
 
 /**
- * The view letter a keypress asks for, or null. A Latin view letter in event.key always wins. An ASCII letter in event.key
- * is a Latin key the user typed, so CapsLock and Shift (which give "A") never reach the physical-key fallback. Only a
- * non-Latin layout, whose event.key is not ASCII, maps through the unshifted event.code.
+ * The view letter a keypress asks for, or null. A Latin view letter in event.key always wins. An ASCII letter in
+ * event.key is a Latin key the user typed, so CapsLock and Shift never reach the physical-key fallback.
  */
 function viewLetter(event: KeyboardEvent): string | null {
   if (VIEW_KEYS.has(event.key)) return event.key;
@@ -44,76 +48,83 @@ function viewLetter(event: KeyboardEvent): string | null {
 }
 
 export function App(): JSX.Element {
-  const splitCoord = useWorkbench((s) => s.splitCoord);
   const veilOpen = useWorkbench((s) => s.veilOpen);
+  const audioOn = useWorkbench((s) => s.audioOn);
   const theme = useWorkbench((s) => s.theme);
-  const benchRef = useRef<HTMLDivElement | null>(null);
-  // Focus collapses the right rail, so the document gets the full width. It is presentation only and lives for this page.
-  const [focus, setFocus] = useState(false);
+  // halloween and dark share UMBRA's moonlit look. Only light switches to UMBRA's daylight look.
+  const light = theme === 'light';
 
-  // While the veil is down the workbench is inert: no focus, no clicks, hidden from assistive tech.
   useEffect(() => {
-    const bench = benchRef.current;
-    if (!bench) return;
-    bench.inert = veilOpen;
-  }, [veilOpen]);
+    document.documentElement.style.colorScheme = light ? 'light' : 'dark';
+  }, [light]);
 
-  // A focused button turns each held Enter repeat into a click. This capture listener stops those repeats before any
-  // button sees them, so every command button is covered, including ones added later. Only the repeats are stopped.
+  // A focused button turns each held Enter repeat into a click. This capture listener stops those repeats.
   useEffect(() => {
     const onRepeatKey = (event: KeyboardEvent): void => {
-      if (event.target instanceof HTMLButtonElement && isRepeatActivation(event.key, event.repeat)) event.preventDefault();
+      if (event.target instanceof HTMLButtonElement && isRepeatActivation(event.key, event.repeat)) {
+        event.preventDefault();
+      }
     };
-    window.addEventListener("keydown", onRepeatKey, true);
-    return () => window.removeEventListener("keydown", onRepeatKey, true);
+    window.addEventListener('keydown', onRepeatKey, true);
+    return () => window.removeEventListener('keydown', onRepeatKey, true);
   }, []);
 
+  // Single-key shortcuts work anywhere outside a text field. The gate has no document, so they wait for the workbench.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      // A held key repeats, and an IME composition is still being typed. Neither should run a command.
       if (event.repeat || event.isComposing) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (getState().veilOpen) return;
+      if (getState().veilOpen) {
+        if ((event.key === 'Enter' || event.key === 'Escape') && !isTyping(event.target) && !(event.target instanceof HTMLButtonElement)) {
+          closeVeil();
+        }
+        return;
+      }
       if (isTyping(event.target) || isTyping(document.activeElement)) return;
-      if (event.key === "Escape") {
+      if (event.key === 'Escape') {
         clearSelection();
         return;
       }
-      // "/" moves the cursor to the command line, as the placeholder says.
-      if (event.key === "/") {
-        event.preventDefault();
-        document.querySelector<HTMLInputElement>(".command-line__input")?.focus();
-        return;
-      }
       const letter = viewLetter(event);
-      if (letter !== null) {
-        void dispatchLine(`View.Spec(${letter})`);
-      }
+      if (letter !== null) void dispatchLine(`View.Spec(${letter})`);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const toggleSound = (): void => void dispatchLine(audioOn ? 'Audio.Off' : 'Audio.On');
+  const toggleTheme = (): void => void dispatchLine(light ? 'View.Theme(halloween)' : 'View.Theme(light)');
+
   return (
-    <>
-      <main ref={benchRef} className={focus ? "bench bench--focus" : "bench"}>
-        {theme === "halloween" ? <HalloweenAtmosphere /> : null}
-        <h1 className="visually-hidden">Augeron workbench</h1>
-        <CryptHeader focus={focus} onToggleFocus={() => setFocus((on) => !on)} />
-        <div className="stage">
-          <div className="stage__main">
-            <div className={splitCoord ? "stage__body stage__body--split" : "stage__body"}>
-              <div className="stage__manuscript">
-                <NlsDocumentPane />
-              </div>
-              {splitCoord ? <CoordinateSplitPane key={splitCoord} coord={splitCoord} /> : null}
-            </div>
-          </div>
-          {focus ? null : <WorkbenchRail />}
-        </div>
-        <ObsidianTooltip />
-      </main>
-      {veilOpen ? <ThresholdVeil /> : null}
-    </>
+    <MotionConfig reducedMotion="user">
+      <div
+        className={`umbra-app ${veilOpen ? '' : 'umbra-app--workspace'}`}
+        data-theme={light ? 'light' : 'dark'}
+      >
+        <Atmosphere inWorkspace={!veilOpen} light={light} />
+        <AnimatePresence mode="wait">
+          {veilOpen ? (
+            <EntryGate
+              key="gate"
+              onOpen={() => {
+                closeVeil();
+                playCue('chime');
+              }}
+              onSample={(command) => {
+                void dispatchLine(command);
+                closeVeil();
+                playCue('chime');
+              }}
+              soundEnabled={audioOn}
+              onSoundToggle={toggleSound}
+              light={light}
+              onThemeToggle={toggleTheme}
+            />
+          ) : (
+            <Workspace key="workspace" onExit={openVeil} light={light} />
+          )}
+        </AnimatePresence>
+      </div>
+    </MotionConfig>
   );
 }

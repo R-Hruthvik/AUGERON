@@ -1,2437 +1,1681 @@
-/*
- * Augeron workbench styles. Every colour, size and space comes from styles/tokens.css.
- * Do not add raw colours or px font sizes here. Layout uses rem and tokens.
- */
+@import 'tailwindcss';
+@import './fonts.css';
 
-*,
-*::before,
-*::after {
+:root {
+  font-family: 'DM Sans', sans-serif;
+  color: #ded9ce;
+  background: #07080d;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  --cursor-x: 50vw;
+  --cursor-y: 40vh;
+}
+
+* {
   box-sizing: border-box;
 }
-
-html,
-body {
-  height: 100%;
-}
-
 body {
   margin: 0;
-  background: var(--sheet);
-  color: var(--graphite);
-  font-family: var(--font-ui);
-  font-size: var(--fs-16);
-  line-height: var(--lh-ui);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
 }
-
-#root {
-  height: 100%;
-}
-
-h1,
-h2,
-h3,
-h4,
-h5,
-h6,
-p {
-  margin: 0;
-}
-
 button,
 input,
 textarea {
   font: inherit;
+}
+button {
   color: inherit;
+  cursor: pointer;
+}
+button,
+input,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  border: 0;
+  background: none;
+}
+button:disabled {
+  cursor: wait;
+}
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 1px solid var(--ember, #d99168);
+  outline-offset: 5px;
+}
+button,
+a,
+input,
+textarea {
+  touch-action: manipulation;
+}
+::selection {
+  color: #f5e9d8;
+  background: #9b553c80;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #45434b55 transparent;
+}
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-thumb {
+  background: #45434b55;
+  border-radius: 0;
+}
+svg {
+  flex-shrink: 0;
 }
 
-pre {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--fs-14);
-}
-
-kbd {
-  font-family: var(--font-mono);
-  font-size: 0.875em;
-  padding: 0 var(--space-1);
-  border: var(--hairline) solid var(--grid);
-  border-radius: var(--radius-chip);
-  background: var(--paper);
-}
-
-:focus-visible {
-  outline: var(--ring-width) solid var(--ink-ring);
-  outline-offset: var(--hairline);
-}
-
-.reg {
-  position: absolute;
-  width: calc(var(--reg-size) * 2);
-  height: calc(var(--reg-size) * 2);
-  pointer-events: none;
-}
-
-.reg::before,
-.reg::after {
-  content: "";
-  position: absolute;
-  background: var(--mark);
-}
-
-.reg::before {
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: var(--hairline);
-}
-
-.reg::after {
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: var(--hairline);
-}
-
-/* Each cross sits centred on a corner of the sheet. */
-.reg--tl,
-.reg--tr,
-.reg--bl,
-.reg--br {
-  --reg-offset: calc(var(--reg-size) * -1);
-}
-
-.reg--tl {
-  top: var(--reg-offset);
-  left: var(--reg-offset);
-}
-
-.reg--tr {
-  top: var(--reg-offset);
-  right: var(--reg-offset);
-}
-
-.reg--bl {
-  bottom: var(--reg-offset);
-  left: var(--reg-offset);
-}
-
-.reg--br {
-  bottom: var(--reg-offset);
-  right: var(--reg-offset);
-}
-
-/* ---------- Shell: the crypt header, the stage, the ritual dock, and the drawer ---------- */
-
-.bench {
-  display: flex;
-  flex-direction: column;
+.umbra-app {
+  --bg: #07080d;
+  --paper: #0b0d12;
+  --desk: #0c0e14;
+  --ink: #ded9ce;
+  --prose: #ccc9c1;
+  --muted: #8c8c96;
+  --faint: #777782;
+  --line: #c2bfce13;
+  --line-strong: #c2bfce24;
+  --ember: #d99a74;
+  --ember-bright: #efb18b;
+  --teal: #90b2aa;
+  --serif: 'Cormorant Garamond', Georgia, serif;
+  --mono: 'IBM Plex Mono', monospace;
+  position: relative;
+  isolation: isolate;
+  width: 100vw;
+  height: 100vh;
   height: 100dvh;
   overflow: hidden;
-}
-
-/* The crypt header: one 52px row on desktop (>= 1024px, no wrapping). Below 768px it wraps to at most two compact rows. */
-.crypt-header {
-  flex: none;
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  height: var(--header-h);
-  padding: 0 var(--space-5);
-  border-bottom: var(--hairline) solid var(--grid);
-  background: var(--paper);
-  font-size: var(--fs-14);
-}
-
-.crypt-header__start,
-.crypt-header__end {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  min-width: 0;
-}
-
-.crypt-header__start {
-  flex: 1 1 auto;
-}
-
-.crypt-header__end {
-  flex: 0 0 auto;
-  justify-content: flex-end;
-}
-
-.crypt-header__sigil {
-  padding: 0;
-  background: none;
-  border: 0;
-  font-family: var(--font-serif);
-  font-size: var(--fs-14);
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--brass);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.crypt-header__title {
-  min-width: 0;
-  max-width: 22ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--lead);
-}
-
-.crypt-header__specimens {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.crypt-header__specimen,
-.crypt-header__tool {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
-  background: none;
-  border: 0;
-  border-radius: var(--radius-chip);
-  box-shadow: inset 0 0 0 var(--hairline) transparent;
-  color: var(--graphite);
-  font-size: var(--fs-14);
-  white-space: nowrap;
-  cursor: pointer;
+  background: var(--bg);
+  color: var(--ink);
   transition:
-    box-shadow var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
-}
-
-.crypt-header__specimen:hover,
-.crypt-header__tool:hover {
-  color: var(--ink);
-  box-shadow: inset 0 0 0 var(--hairline) var(--ink);
-}
-
-/* An open drawer tab and an active audio toggle read as pressed: ink text under an ink rule. */
-.crypt-header__tool[aria-expanded="true"],
-.crypt-header__tool[aria-pressed="true"] {
-  color: var(--ink);
-  box-shadow: inset 0 -2px 0 var(--ink);
-}
-
-.crypt-header__badge {
-  min-width: 1.25em;
-  padding: 0 var(--space-1);
-  background: var(--ink);
-  color: var(--on-ink);
-  font-family: var(--font-mono);
-  font-size: var(--fs-12);
-  line-height: var(--lh-tight);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.crypt-header__health {
-  padding: var(--space-1) var(--space-3);
-  border: var(--hairline) solid var(--grid);
-  border-radius: 999px;
-  font-family: var(--font-mono);
-  font-size: var(--fs-12);
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-  color: var(--lead);
-  font-variant-numeric: tabular-nums;
-}
-
-.crypt-header__health--conflict {
-  border-color: var(--redline);
-  color: var(--redline);
-}
-
-.crypt-header__themes {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-/* Between 768px and 1023px the title and the unaudited label give way first, so the row still fits. */
-@media (max-width: 1023.98px) {
-  .crypt-header {
-    padding: 0 var(--space-3);
-    gap: var(--space-2);
-  }
-
-  .crypt-header__title,
-  .crypt-header__health-label {
-    display: none;
-  }
-}
-
-/* A phone: two compact rows, 88px at most. The start group takes row one, the end group row two. */
-@media (max-width: 767.98px) {
-  .crypt-header {
-    height: auto;
-    max-height: 5.5rem;
-    flex-wrap: wrap;
-    align-content: center;
-    padding: var(--space-1) var(--space-3);
-    row-gap: var(--space-1);
-  }
-
-  .crypt-header__start,
-  .crypt-header__end {
-    flex: 1 1 100%;
-    justify-content: space-between;
-    overflow: hidden;
-  }
-
-  .crypt-header__specimen,
-  .crypt-header__tool {
-    padding: var(--space-1);
-  }
-
-  .crypt-header__health {
-    display: none;
-  }
-
-  .crypt-header__end {
-    gap: var(--space-1);
-  }
-
-  .crypt-header__themes .view-chip {
-    padding: var(--space-1);
-    font-size: var(--fs-12);
-  }
-}
-
-/* The stage is edge to edge: the document pane takes the space left of the 380px workbench rail. */
-.stage {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: row;
-  overflow: hidden;
-}
-
-.stage__main {
-  container: main / inline-size;
-  position: relative;
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.stage__body {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  padding: 0;
-  overflow: hidden;
-}
-
-/* The document pane fills its cell. There is no centred box and no outer margin. */
-.stage__manuscript {
-  container: manuscript / inline-size;
-  min-width: 0;
-  min-height: 0;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-/* Split: the document and its pinned target share the main pane. Side by side when the pane is 900px or wider, stacked
-   below that. A single hairline divides them. */
-.stage__body--split {
-  gap: 0;
-  transition: grid-template-columns var(--dur-slow) var(--ease-out);
-}
-
-@container main (min-width: 900px) {
-  .stage__body--split {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-  }
-}
-
-@container main (max-width: 899.98px) {
-  .stage__body--split {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr);
-  }
-
-  .stage__body--split .split-pane {
-    border-left: 0;
-    border-top: var(--hairline) solid var(--grid);
-  }
-}
-
-.stage__body--split .doc-pane {
-  border: 0;
-  box-shadow: none;
-}
-
-.stage__body--split .split-pane {
-  margin: 0;
-  border: 0;
-  border-left: var(--hairline) solid var(--grid);
-}
-
-/* The workbench rail: always visible on the right. Command line on top, System.Tool in the middle, System.Log below. */
-.rail {
-  flex: none;
-  width: 380px;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--paper);
-  border-left: var(--hairline) solid var(--grid);
-}
-
-.rail__command {
-  flex: none;
-  position: relative;
-  z-index: 5;
-}
-
-.rail__tool,
-.rail__log {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  border-top: var(--hairline) solid var(--grid);
-}
-
-.rail__tool {
-  flex: 48 1 0;
-}
-
-.rail__log {
-  flex: 52 1 0;
-}
-
-.rail__tool > .tool-pane,
-.rail__log > .log-pane {
-  flex: 1;
-  min-height: 0;
-}
-
-/* The command line's suggestions open downward here, because the line sits at the top of the rail. */
-.rail .command-line__suggestions {
-  top: 100%;
-  bottom: auto;
-  margin: var(--space-1) 0 0;
-}
-
-/* Focus mode: the rail is not rendered, so the document pane takes the full width. */
-
-/* Under 960px the rail stacks below the document and the stage scrolls. */
-@media (max-width: 959.98px) {
-  .stage {
-    flex-direction: column;
-    overflow-y: auto;
-  }
-
-  .stage__main {
-    flex: none;
-    height: max(70dvh, 28rem);
-  }
-
-  .rail {
-    flex: none;
-    width: 100%;
-    height: 40rem;
-    border-left: 0;
-    border-top: var(--hairline) solid var(--grid);
-  }
-}
-
-/* The X-Ray ribbon: 40px, pinned at the top of the document pane. */
-.xray {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  height: 2.5rem;
-  padding: 0 var(--space-4);
-  border-bottom: var(--hairline) solid var(--grid);
-  background: color-mix(in srgb, var(--paper) 92%, var(--sheet));
-  font-size: var(--fs-14);
-}
-
-.xray__pills,
-.xray__end {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.xray__pills {
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.xray__end {
-  flex: none;
-  gap: var(--space-2);
-}
-
-.xray__title {
-  color: var(--lead);
-  font-family: var(--font-mono);
-  font-size: var(--fs-12);
-  letter-spacing: 0.08em;
-}
-
-.xray__quiet,
-.xray__scope {
-  padding: var(--space-1) var(--space-3);
-  background: none;
-  border: var(--hairline) solid var(--grid);
-  border-radius: var(--radius-chip);
-  color: var(--graphite);
-  font-size: var(--fs-14);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.xray__scope {
-  color: var(--scope);
-  border-color: var(--scope);
-}
-
-/* The primary call to action: a burnt-ember gradient with a tarnished-brass hairline. In light and dark it is plain ink. */
-.btn-ember {
-  padding: var(--space-1) var(--space-3);
-  background: var(--ink);
-  border: var(--hairline) solid var(--ink);
-  border-radius: var(--radius-chip);
-  color: var(--on-ink);
-  font-family: var(--font-mono);
-  font-size: var(--fs-14);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-:root[data-theme="halloween"] .btn-ember {
-  background: linear-gradient(180deg, #B84718 0%, #872D0D 100%);
-  border-color: rgba(217, 164, 65, 0.55);
-  color: #FAF4EB;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
-}
-
-:root[data-theme="halloween"] .btn-ember:hover {
-  background: linear-gradient(180deg, #C9531C 0%, #983310 100%);
-}
-
-.rune {
-  display: inline-flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: var(--space-1);
-  flex: none;
-  padding: var(--space-1) var(--space-3);
-  background: transparent;
-  border: 0;
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 var(--hairline) var(--grid);
-  color: var(--graphite);
-  font-size: var(--fs-14);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.rune:hover {
-  box-shadow: inset 0 0 0 var(--hairline) var(--ink);
-}
-
-.rune[aria-pressed="true"] {
-  background: var(--ink-wash);
-  box-shadow: inset 0 0 0 var(--hairline) var(--ink);
-}
-
-.rune__key {
-  font-family: var(--font-mono);
-  color: var(--ink);
-}
-
-
-
-.view-chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-3);
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-chip);
-  box-shadow: inset 0 0 0 var(--hairline) var(--grid);
-  color: var(--graphite);
-  font-size: var(--fs-14);
-  line-height: var(--lh-ui);
-  cursor: pointer;
-  transition:
-    background-color var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out);
-}
-
-.view-chip:hover {
-  box-shadow: inset 0 0 0 var(--hairline) var(--ink);
-}
-
-.view-chip--active {
-  background: var(--ink);
-  box-shadow: none;
-  color: var(--on-ink);
-}
-
-.pane-header {
-  flex: none;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
-  border-bottom: var(--hairline) solid var(--grid);
-  color: var(--lead);
-  font-size: var(--fs-14);
-}
-
-.pane-title {
-  color: var(--graphite);
-  font-weight: 600;
-}
-
-.pane-hint {
-  text-align: right;
-}
-
-.pane-header__actions {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
-}
-
-.pane-hint--nudge {
-  color: var(--redline);
-}
-
-.plain-button {
-  padding: var(--space-1) var(--space-2);
-  background: none;
-  border: 0;
-  border-radius: var(--radius-chip);
-  color: var(--ink);
-  font-size: var(--fs-14);
-  text-decoration: underline dotted;
-  text-underline-offset: 0.2em;
-  cursor: pointer;
-}
-
-/* ---------- Document Track: the sheet ---------- */
-
-.doc-pane {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--paper);
-  border: 0;
-  box-shadow: none;
-}
-
-/* A file is being dragged over the sheet: a dashed focus-ring outline inside the edge, no overlay. */
-.doc-pane--drop {
-  outline: var(--ring-width) dashed var(--ink-ring);
-  outline-offset: -6px;
-}
-
-
-
-.doc-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 28px 40px var(--space-8);
-  overflow-wrap: anywhere;
-}
-
-.doc-empty {
-  max-width: var(--measure);
-  font-family: var(--font-serif);
-  font-size: var(--fs-18);
-  line-height: var(--lh-body);
-  color: var(--lead);
-}
-
-.doc-empty__actions {
-  margin-top: var(--space-3);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-}
-
-/* Three columns on a 12-column grid: address (2), text (7), redline margin (3). */
-/*
- * --base-top is the distance from the top of a node's text box to its first line's baseline. Measured in Chrome
- * with IBM Plex Serif: body text (18px on a 1.67 line box) has its baseline 21.0px down, which is 1.167em. A heading
- * on a 1.15 line box sits 0.907em down. The leader, the margin callout and the address all use this value.
- */
-.node {
-  position: relative;
-  min-width: 0;
-  --base-top: calc(var(--fs-doc) * 1.182);
-}
-
-.node--depth-1 {
-  --base-top: calc(var(--fs-32) * 0.907);
-}
-
-.node--depth-2 {
-  --base-top: calc(var(--fs-24) * 0.907);
-}
-
-.node--depth-3 {
-  --base-top: calc(var(--fs-18) * 0.907);
-}
-
-.node__row {
-  position: relative;
-  display: grid;
-  grid-template-columns: 6.5rem minmax(0, 1fr);
-  column-gap: var(--space-4);
-  align-items: start;
-  padding: var(--space-2) 0;
-}
-
-.node--depth-1 > .node__row {
-  padding-top: var(--space-7);
-}
-
-/* Depth-2 sections sit apart by space-5, and depth-1 sections by space-7. */
-.node--depth-2 > .node__row {
-  padding-top: var(--space-5);
-}
-
-.node--depth-1 + .node--depth-1 > .node__row {
-  border-top: var(--hairline) solid var(--grid);
-}
-
-:root[data-theme="halloween"] .node--depth-1 + .node--depth-1 > .node__row {
-  border-top-color: var(--brass);
-}
-
-.node__side {
-  grid-column: 1;
-  grid-row: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
-  /* The address sits on the same baseline as the paragraph's first line. The tombstone badge adds 3px above its text. */
-  padding-top: calc(var(--base-top) - var(--fs-14) - 3px);
-  min-width: 0;
-}
-
-/* A carved § tombstone: a recessed badge with a dark inset edge. Its address stays on one line. */
-.node__gutter {
-  display: inline-block;
-  max-width: 100%;
-  padding: 2px var(--space-2);
-  border: var(--hairline) solid var(--grid);
-  border-radius: var(--radius-chip);
-  background: var(--sheet);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--shade) 60%, transparent);
-  font-family: var(--font-mono);
-  font-size: var(--fs-14);
-  font-variant-numeric: tabular-nums;
-  color: var(--coord);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.node__role {
-  font-family: var(--font-mono);
-  font-size: var(--fs-12);
-  color: var(--lead);
-}
-
-.node__body {
-  grid-column: 2;
-  max-width: 82ch;
-  grid-row: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* Flag cards sit below the paragraph, at the full text width, so they never wrap word by word. */
-.node__flags {
-  grid-column: 2;
-  max-width: 82ch;
-  grid-row: 2;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-}
-
-.node__text {
-  font-family: var(--font-serif);
-  font-size: var(--fs-doc);
-  line-height: var(--lh-doc);
-  color: var(--graphite);
-  max-width: var(--measure);
-  min-width: 0;
-  /* A long unbroken word (a URL or a hash) breaks inside the text column instead of widening the sheet. */
-  overflow-wrap: anywhere;
-}
-
-.node__text--heading {
-  font-weight: 600;
-  line-height: var(--lh-tight);
-  letter-spacing: var(--tracking-head);
-  margin: 0;
-}
-
-/* Brass for the two top heading levels. In light and dark, --brass falls back to the body ink. */
-.node--depth-1 .node__text--heading,
-.node--depth-2 .node__text--heading {
-  color: var(--brass);
-}
-
-.node--depth-1 .node__text--heading {
-  font-size: var(--fs-32);
-}
-
-.node--depth-2 .node__text--heading {
-  font-size: var(--fs-24);
-}
-
-.node--depth-3 .node__text--heading {
-  font-size: var(--fs-18);
-}
-
-.node__children {
-  display: block;
-}
-
-.node--selected > .node__row {
-  box-shadow: inset calc(var(--hairline) * 2) 0 0 var(--ink);
-}
-
-.node--highlight > .node__row .node__text {
-  background: var(--ink-wash);
-  transition: background-color var(--dur-base) var(--ease-out);
-}
-
-.node:has(.redline:hover) > .node__row .node__text {
-  background: var(--redline-wash);
-}
-
-.md-block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.md-p {
-  margin: 0;
-}
-
-.md-list {
-  margin: 0;
-  padding-left: var(--space-5);
-}
-
-.md-list li + li {
-  margin-top: var(--space-1);
-}
-
-.md-pre {
-  overflow-x: auto;
-  padding: var(--space-3) var(--space-4);
-  background: var(--sheet);
-  border-radius: var(--radius-chip);
-  font-family: var(--font-mono);
-  font-size: var(--fs-14);
-  line-height: var(--lh-ui);
-}
-
-.md-code {
-  padding: 0 var(--space-1);
-  background: var(--sheet);
-  border-radius: var(--radius-chip);
-  font-family: var(--font-mono);
-  font-size: 0.875em;
-}
-
-.md-link {
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-.md-link--inert {
-  color: inherit;
-  text-decoration: underline dotted;
-}
-
-strong {
-  font-weight: 600;
-}
-
-/* Review mark: a text label under the address, shown only while its row is hovered or focused.
-   A reviewed paragraph keeps a small check visible. The check has a screen reader label. */
-.node__side .review-mark {
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease-out);
-}
-
-.node__row:hover .review-mark,
-.node__row:focus-within .review-mark,
-.review-mark:focus-visible {
-  opacity: 1;
-}
-
-.review-mark {
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--lead);
-  font-size: var(--fs-12);
-  text-align: left;
-  text-decoration: underline dotted;
-  text-underline-offset: 0.2em;
-  cursor: pointer;
-}
-
-.review-mark--done {
-  opacity: 1;
-  color: var(--ink);
-  font-size: var(--fs-14);
-  text-decoration: none;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: calc(var(--hairline) * -1);
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-/*
- * Flag card: a full-width recessed card below the paragraph. A 3px bar on the left carries the severity colour:
- * arterial crimson for CONTRADICTION and BROKEN_REF, brass amber for the rest. The label stays text, so colour is
- * never the only signal.
- */
-.redline {
-  --flag: var(--lead);
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  margin: 0;
-  padding: var(--space-3) var(--space-4) var(--space-3) calc(var(--space-4) + 3px);
-  background: color-mix(in srgb, var(--shade) 28%, var(--paper));
-  border: var(--hairline) solid color-mix(in srgb, var(--flag) 28%, var(--grid));
-  border-radius: var(--radius-chip);
-  box-shadow: inset 0 2px 6px color-mix(in srgb, var(--shade) 45%, transparent);
-  overflow: hidden;
-}
-
-.redline::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: var(--flag);
-}
-
-.redline--critical {
-  --flag: var(--redline);
-}
-
-/* Amber flags (UNVERIFIED, AMBIGUOUS, SMELL, COMMENT): tarnished brass in halloween. Light and dark keep the muted ink. */
-:root[data-theme="halloween"] .redline--amber {
-  --flag: #D9A441;
-}
-
-.redline--drop {
-  animation: callout-drop var(--dur-spring) var(--spring) both;
-}
-
-.redline__main {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.redline__label {
-  font-family: var(--font-mono);
-  font-size: var(--fs-12);
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  line-height: var(--lh-ui);
-  color: var(--flag);
-  white-space: nowrap;
-}
-
-.redline__reason {
-  margin-top: var(--space-1);
-  color: var(--graphite);
-  font-size: var(--fs-14);
-  line-height: var(--lh-ui);
-  overflow-wrap: break-word;
-  word-break: normal;
-}
-
-.redline__compare {
-  margin-top: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  background: none;
-  border: var(--hairline) solid var(--flag);
-  border-radius: var(--radius-chip);
-  color: var(--flag);
-  font-family: var(--font-mono);
-  font-size: var(--fs-12);
-  cursor: pointer;
-}
-
-.redline__compare:hover {
-  background: color-mix(in srgb, var(--flag) 14%, transparent);
-}
-
-/* Command tokens: ink, mono. The underline fills while the line runs. */
-.cmd-token {
-  padding: 0;
-  background-color: transparent;
-  background-image: linear-gradient(var(--ink), var(--ink));
-  background-repeat: no-repeat;
-  background-position: 0 100%;
-  background-size: 0% var(--hairline);
-  border: 0;
-  border-radius: var(--radius-chip);
-  color: var(--ink);
-  font-family: var(--font-mono);
-  font-size: 0.875em;
-  text-decoration: underline dotted;
-  text-underline-offset: 0.2em;
-  cursor: pointer;
-  transition: background-size var(--dur-base) var(--ease-out);
-}
-
-.cmd-token:hover {
-  text-decoration-style: solid;
-}
-
-.cmd-token--chain {
-  text-decoration-thickness: calc(var(--hairline) * 2);
-}
-
-.cmd-token--running {
-  background-size: 100% var(--hairline);
-  transition-duration: var(--dur-fast);
-}
-
-.coord-ref {
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--ink);
-  font-family: var(--font-mono);
-  font-size: 0.875em;
-  text-decoration: underline dotted;
-  text-underline-offset: 0.2em;
-  cursor: pointer;
-}
-
-.coord-ref:hover {
-  text-decoration-style: solid;
-}
-
-.coord-ref--static {
-  text-decoration: none;
-}
-
-.node--selected .node__text,
-.split-pane__body .node__text {
-  scroll-margin-top: var(--space-6);
-}
-
-.doc-hidden {
-  margin-top: var(--space-6);
-  padding-top: var(--space-3);
-  border-top: var(--hairline) solid var(--grid);
-  color: var(--lead);
-  font-size: var(--fs-14);
-}
-
-.doc-hidden__toggle {
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--ink);
-  text-decoration: underline dotted;
-  text-underline-offset: 0.2em;
-  cursor: pointer;
-}
-
-.doc-hidden__list {
-  margin: var(--space-2) 0 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-}
-
-.doc-source {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-}
-
-.doc-source__area {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  padding: 28px 40px;
-  background: var(--paper);
-  border: 0;
-  border-radius: 0;
-  font-family: var(--font-mono);
-  font-size: var(--fs-14);
-  line-height: 1.65;
-  tab-size: 2;
-  resize: none;
-}
-
-
-
-/* Brief: the key sentences of each section. */
-.brief {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
-.brief__heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2) var(--space-3);
-  font-family: var(--font-serif);
-  font-size: var(--fs-24);
-  font-weight: 600;
-  line-height: var(--lh-tight);
-  letter-spacing: var(--tracking-head);
-}
-
-.brief__count {
-  font-family: var(--font-ui);
-  font-size: var(--fs-14);
-  font-weight: 400;
-  color: var(--lead);
-}
-
-.brief__list {
-  margin: var(--space-3) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.brief__item {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  column-gap: var(--space-4);
-  padding: var(--space-2) 0;
-  border-top: var(--hairline) solid var(--grid);
-}
-
-.brief__address {
-  grid-column: 1 / span 2;
-  font-family: var(--font-mono);
-  font-size: var(--fs-14);
-  color: var(--lead);
-  font-variant-numeric: tabular-nums;
-}
-
-.brief__text {
-  grid-column: 3 / span 8;
-  font-family: var(--font-serif);
-  font-size: var(--fs-18);
-  line-height: var(--lh-body);
-  max-width: var(--measure);
-}
-
-.brief__item--context .brief__text {
-  color: var(--lead);
-}
-
-.brief__tag {
-  grid-column: 3 / span 8;
-  font-size: var(--fs-12);
-  color: var(--lead);
-}
-
-.brief__footer {
-  color: var(--lead);
-  font-size: var(--fs-14);
-}
-
-/* Split pane: the pinned target of a § click, beside the sheet from 900px and below it on a phone. It eases in on
-   mount, from the side on a wide window and from below when stacked. Reduced motion gets no entrance. */
-.split-pane {
-  flex: 1 1 0;
-  min-height: 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  margin-top: var(--space-3);
-  background: var(--paper);
-  border: var(--hairline) solid var(--grid);
-  overflow: hidden;
-  animation: split-open var(--dur-slow) var(--ease-out) both;
-}
-
-@keyframes split-open {
-  from {
-    opacity: 0;
-    transform: translateX(var(--space-4));
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes split-rise {
-  from {
-    opacity: 0;
-    transform: translateY(var(--space-4));
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@media (max-width: 899.98px) {
-  .split-pane {
-    animation-name: split-rise;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .split-pane {
-    animation: none;
-  }
-}
-
-.split-pane__head {
-  flex: none;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
-  border-bottom: var(--hairline) solid var(--grid);
-  color: var(--lead);
-  font-size: var(--fs-14);
-}
-
-.split-pane__actions {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
-}
-
-.split-pane__body {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  padding: var(--space-4) var(--space-4) var(--space-6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-/* ---------- Command line ---------- */
-
-.command-line {
-  flex: none;
-  min-width: 0;
-  padding: var(--space-3) var(--space-4);
-  border-bottom: var(--hairline) solid var(--grid);
-  background: var(--paper);
-  overflow-wrap: anywhere;
-}
-
-.command-line__input {
-  width: 100%;
-  padding: var(--space-2) var(--space-3);
-  background: var(--sheet);
-  border: var(--hairline) solid var(--grid);
-  border-radius: var(--radius-chip);
-  font-family: var(--font-mono);
-  font-size: var(--fs-16);
-  color: var(--graphite);
-}
-
-.command-line__input::placeholder {
-  color: var(--lead);
-  opacity: 1;
-}
-
-.command-line__input[aria-invalid="true"] {
-  border-color: var(--redline);
-}
-
-.command-line__hint {
-  min-height: 1.4em;
-  margin-top: var(--space-2);
-  font-size: var(--fs-14);
-  line-height: var(--lh-ui);
-  color: var(--lead);
-}
-
-.command-line__expansion {
-  color: var(--ink);
-  overflow-wrap: anywhere;
-  animation: fade-in var(--dur-fast) var(--ease-out) both;
-}
-
-.command-line__error {
-  color: var(--redline);
-  overflow-wrap: anywhere;
-}
-
-.command-line__suggestion {
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--ink);
-  font-family: var(--font-mono);
-  text-decoration: underline dotted;
-  text-underline-offset: 0.2em;
-  cursor: pointer;
-}
-
-.command-line__running,
-.command-line__idle {
-  color: var(--lead);
-}
-
-/* The completion list. It opens above the field, over the manuscript, because the dock sits at the bottom of the stage and a
-   list below it would clip. max-height keeps it inside the stage on short screens, and overflow scrolls the rest. */
-.command-line__field {
-  position: relative;
-}
-
-.command-line__suggestions {
-  position: absolute;
-  bottom: 100%;
-  left: 0;
-  right: 0;
-  z-index: 30;
-  max-height: min(12rem, 45vh);
-  overflow-y: auto;
-  margin: 0 0 var(--space-1);
-  padding: var(--space-1) 0;
-  list-style: none;
-  background: var(--paper);
-  border: var(--hairline) solid var(--grid);
-  border-radius: var(--radius-chip);
-  box-shadow: var(--shadow-float);
-}
-
-.command-line__option {
-  padding: var(--space-1) var(--space-3);
-  font-family: var(--font-mono);
-  font-size: var(--fs-14);
-  color: var(--graphite);
-  cursor: pointer;
-}
-
-.command-line__option--active {
-  background: var(--ink-wash);
-  box-shadow: inset calc(var(--hairline) * 2) 0 0 var(--ink);
-}
-
-/* ---------- System.Tool ---------- */
-
-.tool-pane {
-  flex: 1 1 auto;
-  min-height: 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.tool-pane__rendered {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  scroll-snap-type: y proximity;
-}
-
-.tool-pane__text {
-  padding: var(--space-2) var(--space-4) var(--space-5);
-  font-size: var(--fs-14);
-  line-height: var(--lh-ui);
-}
-
-.tool-pane__group {
-  margin: var(--space-4) 0 var(--space-1);
-  font-size: var(--fs-14);
-  font-weight: 600;
-  color: var(--graphite);
-}
-
-.tool-pane__group:first-child {
-  margin-top: 0;
-}
-
-.tool-pane__line {
-  padding: var(--space-1) 0;
-}
-
-.tool-pane__line--blank {
-  min-height: var(--space-2);
-}
-
-.tool-pane__line--note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-}
-
-.tool-pane__note {
-  color: var(--lead);
-}
-
-.tool-pane__error {
-  margin: var(--space-1) 0 var(--space-2);
-  color: var(--redline);
-}
-
-.tool-pane__editor {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  padding: var(--space-3) var(--space-4);
-  background: var(--paper);
-  border: 0;
-  font-family: var(--font-mono);
-  font-size: var(--fs-14);
-  line-height: var(--lh-ui);
-  resize: none;
-}
-
-/* ---------- System.Log ---------- */
-
-.log-pane {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.log-pane__stream {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  /* Rows stop at their top edge when scrolled, so no row is left half cut. */
-  scroll-snap-type: y proximity;
-  font-size: var(--fs-14);
-  line-height: var(--lh-ui);
-}
-
-.log-pane__empty {
-  padding: var(--space-4);
-  color: var(--lead);
-}
-
-.log-entry {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  border-bottom: var(--hairline) solid var(--grid);
-  scroll-snap-align: start;
-}
-
-.log-entry__head {
-  display: grid;
-  grid-template-columns: auto minmax(0, auto) minmax(0, 1fr);
-  align-items: baseline;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4);
-  cursor: pointer;
-}
-
-/* The disclosure button: summary and caret. Reset to read as text, so the line looks as before. */
-.log-entry__toggle {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: var(--space-3);
-  min-width: 0;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.log-entry__time {
-  font-family: var(--font-mono);
-  font-size: var(--fs-12);
-  color: var(--lead);
-  font-variant-numeric: tabular-nums;
-}
-
-.log-entry__title {
-  font-family: var(--font-mono);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* One line. A long summary (the welcome entry) truncates, and the entry expands on click to show it all. */
-.log-entry__summary {
-  min-width: 0;
-  color: var(--lead);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.log-entry__caret {
-  color: var(--lead);
-}
-
-.log-entry__body {
-  margin: 0 var(--space-4) var(--space-3);
-  padding: var(--space-3);
-  background: var(--sheet);
-  border-radius: var(--radius-chip);
-  font-family: var(--font-mono);
-  font-size: var(--fs-12);
-  line-height: var(--lh-ui);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* The first findings under the summary. Shown while the entry is collapsed; the expanded body lists them all. */
-.log-entry__preview {
-  padding: 0 var(--space-4) var(--space-2);
-  cursor: pointer;
-}
-
-.log-entry__finding,
-.log-entry__more {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--fs-12);
-  line-height: var(--lh-ui);
-  overflow-wrap: anywhere;
-}
-
-.log-entry__more {
-  color: var(--lead);
-}
-
-.log-entry--error .log-entry__title,
-.log-entry--error .log-entry__summary {
-  color: var(--redline);
-}
-
-/* ---------- Floating surfaces: tooltip and veil ---------- */
-
-.obsidian-tip {
-  position: fixed;
-  z-index: 60;
-  transform: translate(-50%, -100%);
-  max-width: min(24rem, calc(100vw - 16px));
-  overflow-wrap: anywhere;
-  padding: var(--space-1) var(--space-2);
-  background: var(--graphite);
-  color: var(--paper);
-  border-radius: var(--radius-chip);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-14);
-  line-height: var(--lh-ui);
-  pointer-events: none;
-}
-
-.obsidian-tip--below {
-  transform: translate(-50%, 0);
-}
-
-/* ---------- Entry page (hero) ---------- */
-
-.veil {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-6);
-  background: var(--sheet);
-  /* Registration marks sit 4px past the edge, so only vertical scrolling is allowed. */
-  overflow-x: hidden;
-  overflow-y: auto;
-  transition: opacity var(--dur-veil) var(--ease-out);
-}
-
-.veil--parting {
-  opacity: 0;
-}
-
-/* Twelve hairline columns and two horizontal rules, drawn in on the first step of the sequence. */
-.hero-grid {
+    background 0.7s,
+    color 0.5s;
+}
+.umbra-app[data-theme='light'] {
+  --bg: #e9e3d6;
+  --paper: #f1ebdf;
+  --desk: #e9e3d8;
+  --ink: #352e29;
+  --prose: #494139;
+  --muted: #766d64;
+  --faint: #92877b;
+  --line: #5142321b;
+  --line-strong: #51423233;
+  --ember: #a65c37;
+  --ember-bright: #913f1b;
+  --teal: #527b71;
+}
+
+/* Atmosphere stays outside the text flow and never intercepts the reader. */
+.atmosphere {
   position: absolute;
   inset: 0;
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  border-right: var(--hairline) solid var(--grid);
   pointer-events: none;
-}
-
-.hero-grid__col {
-  border-left: var(--hairline) solid var(--grid);
-  transform: scaleY(0);
-  transform-origin: top;
-  transition: transform var(--dur-spring) var(--ease-out);
-}
-
-.hero-grid__col.is-on {
-  transform: none;
-}
-
-.hero-grid__rule {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: var(--hairline);
-  background: var(--grid);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform var(--dur-spring) var(--ease-out);
-}
-
-.hero-grid__rule--top {
-  top: var(--space-8);
-}
-
-.hero-grid__rule--bottom {
-  bottom: var(--space-8);
-}
-
-.hero-grid__rule.is-on {
-  transform: none;
-}
-
-.hero {
-  position: relative;
-  z-index: 1;
-  width: min(100%, 60rem);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-}
-
-.hero__name {
-  font-family: var(--font-serif);
-  font-size: clamp(var(--fs-42), 14vw, var(--fs-96));
-  font-weight: 600;
-  line-height: var(--lh-tight);
-  letter-spacing: var(--tracking-head);
-  color: var(--graphite);
-}
-
-.hero__line {
-  font-family: var(--font-serif);
-  font-size: var(--fs-24);
-  line-height: 1.3;
-  color: var(--graphite);
-  max-width: var(--measure);
-}
-
-/* The live specimen: an address, the paragraph, a redline callout and its leader, then the typed command. */
-.specimen {
-  margin: 0;
-  max-width: 44rem;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.specimen__row {
-  position: relative;
-  display: grid;
-  grid-template-columns: 4.5rem minmax(0, 1fr) 13rem;
-  column-gap: var(--space-4);
-  align-items: start;
-}
-
-.specimen__address {
-  font-family: var(--font-mono);
-  font-size: var(--fs-14);
-  font-variant-numeric: tabular-nums;
-  color: var(--lead);
-  opacity: 0;
-  transform: scale(1.25);
-  transform-origin: left center;
-  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--spring);
-}
-
-.specimen__address.is-on {
-  opacity: 1;
-  transform: none;
-}
-
-.specimen__text {
-  font-family: var(--font-serif);
-  font-size: var(--fs-18);
-  line-height: var(--lh-body);
-  color: var(--graphite);
-  opacity: 0;
-  transition: opacity var(--dur-slow) var(--ease-out);
-}
-
-.specimen__text.is-on {
-  opacity: 1;
-}
-
-/* The callout label sits on the sentence's first baseline. The leader meets its left edge at 24px. */
-.specimen__callout {
-  padding-top: calc(var(--fs-18) * 1.167 - var(--fs-12));
-  padding-left: var(--space-5);
-  opacity: 0;
-  transform: translateX(var(--space-2));
-  transition: opacity var(--dur-slow) var(--ease-out), transform var(--dur-spring) var(--spring);
-}
-
-.specimen__callout.is-on {
-  opacity: 1;
-  transform: none;
-}
-
-.specimen__callout .redline__label {
-  color: var(--redline);
-}
-
-.specimen__reason {
-  margin-top: var(--space-1);
-  font-size: var(--fs-14);
-  line-height: var(--lh-ui);
-  color: var(--graphite);
-}
-
-/* The leader is a 12-unit box whose middle line is the sentence's first baseline. It spans the gap to the callout. */
-.specimen__leader {
-  position: absolute;
-  grid-column: 2 / span 1;
-  grid-row: 1 / span 1;
-  left: 100%;
-  top: calc(var(--fs-18) * 1.167 - 6px);
-  width: calc(var(--space-4) + var(--space-5));
-  height: 12px;
-  overflow: visible;
-  clip-path: inset(0 0 0 100%);
-  transition: clip-path var(--dur-slow) var(--ease-out);
-}
-
-.specimen__leader path {
-  fill: none;
-  stroke: var(--redline);
-  stroke-width: 1;
-}
-
-.specimen__leader.is-on {
-  clip-path: inset(0 0 0 0);
-}
-
-.specimen__dot {
-  position: absolute;
-  grid-column: 2 / span 1;
-  grid-row: 1 / span 1;
-  left: 100%;
-  top: calc(var(--fs-18) * 1.167);
-  width: var(--space-2);
-  height: var(--space-2);
-  border-radius: 50%;
-  background: var(--redline);
-  transform: translateY(-50%);
-  opacity: 0;
-  transition: opacity var(--dur-base) var(--ease-out);
-}
-
-.specimen__dot.is-on {
-  opacity: 1;
-}
-
-.specimen__cmd {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 2.25rem;
-  padding: var(--space-2) var(--space-3);
-  background: var(--paper);
-  border: var(--hairline) solid var(--grid);
-  border-radius: var(--radius-chip);
-  box-shadow: var(--shadow-float);
-  font-family: var(--font-mono);
-  font-size: var(--fs-16);
-  color: var(--ink);
-}
-
-.specimen__prompt {
-  color: var(--lead);
-}
-
-.specimen__caret {
-  display: inline-block;
-  width: 0.5em;
-  height: 1.1em;
-  background: var(--ink);
-}
-
-.hero__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3) var(--space-4);
-}
-
-.veil__exhume {
-  padding: var(--space-2) var(--space-4);
-  background: var(--ink);
-  color: var(--on-ink);
-  border: 0;
-  border-radius: var(--radius-chip);
-  font-family: var(--font-mono);
-  font-size: var(--fs-14);
-  cursor: pointer;
-}
-
-.hero__enter,
-.hero__samples-label,
-.hero__lineage {
-  color: var(--lead);
-  font-size: var(--fs-14);
-}
-
-.hero__samples {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
-.hero__lineage {
-  font-family: var(--font-serif);
-  font-style: italic;
-}
-
-/* ---------- Motion gate ---------- */
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0ms !important;
-    animation-delay: 0ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0ms !important;
-    transition-delay: 0ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-/* ---------- Motion: fold, flags, fades ---------- */
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes fade-out {
-  to {
-    opacity: 0;
-  }
-}
-
-/* A flag drops into the margin after Spec.Audit. Its delay comes from the stagger. */
-@keyframes callout-drop {
-  from {
-    opacity: 0;
-    transform: translateX(var(--space-2));
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes leader-reveal {
-  from {
-    clip-path: inset(0 0 0 100%);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-
-/* A view change: paragraphs unfold on mount, and fold away before the next view replaces them. */
-@keyframes unfold {
-  from {
-    opacity: 0;
-    transform: translateY(calc(var(--space-1) * -1));
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes fold-out {
-  from {
-    opacity: 1;
-    max-height: 40rem;
-  }
-  to {
-    opacity: 0;
-    max-height: 0;
-  }
-}
-
-.node--body > .node__row > .node__body {
-  animation: unfold var(--dur-slow) var(--ease-out) both;
-}
-
-.node--fold > .node__row > .node__body {
+  z-index: 3;
   overflow: hidden;
-  animation: fold-out var(--dur-slow) var(--ease-out) both;
 }
-
-.node--fold > .node__row > .node__flags {
-  animation: fade-out var(--dur-fast) var(--ease-out) both;
-}
-
-/* Undo and redo: the changed paragraph cross-fades from its earlier text. */
-@keyframes text-fade {
-  from {
-    opacity: 0.35;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.node__text--fade {
-  animation: text-fade var(--dur-base) var(--ease-out) both;
-}
-
-/* A § link opened the split pane: its address outlines in ink, then clears. */
-@keyframes target-ink {
-  from {
-    outline-color: var(--ink);
-  }
-  to {
-    outline-color: transparent;
-  }
-}
-
-.split-pane__target {
-  outline: var(--hairline) solid transparent;
-  outline-offset: var(--space-1);
-  animation: target-ink calc(var(--dur-spring) * 2) var(--ease-out) both;
-}
-
-/* ---------- Responsive ---------- */
-
-/* A narrow sheet keeps the same layout: flag cards already sit under the text at full width. */
-@container manuscript (max-width: 640px) {
-  .node__body,
-  .node__flags {
-    grid-column: 2;
-  }
-
-  .node__side {
-    grid-row: 1;
-  }
-}
-
-/* A very narrow sheet, about a phone: addresses sit above each paragraph and the text runs full width. */
-@container manuscript (max-width: 420px) {
-  .node__row {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--space-1);
-  }
-
-  .node__side {
-    grid-column: 1;
-    grid-row: 1;
-    flex-direction: row;
-    align-items: baseline;
-    gap: var(--space-3);
-    padding-top: 0;
-  }
-
-  .node__body {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  .node__flags {
-    grid-column: 1;
-    grid-row: 3;
-  }
-}
-
-/* Below 600px the sheet keeps its padding tight, and the entry page and brief keep their phone rules. */
-@media (max-width: 599.98px) {
-  .doc-body {
-    padding: var(--space-4) var(--space-4) var(--space-8);
-  }
-
-
-
-  .specimen__row {
-    grid-template-columns: 3.5rem minmax(0, 1fr);
-    padding-top: 0;
-  }
-
-  .specimen__address {
-    grid-row: 1;
-  }
-
-  .specimen__text {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .specimen__callout {
-    grid-column: 2;
-    grid-row: 2;
-    margin-top: var(--space-3);
-    padding: 0;
-  }
-
-  .specimen__leader,
-  .specimen__dot {
-    display: none;
-  }
-
-  .hero__name {
-    font-size: var(--fs-42);
-  }
-
-  .brief__item {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .brief__address,
-  .brief__text,
-  .brief__tag {
-    grid-column: 1;
-  }
-}
-
-@media (min-width: 1024px) {
-  .command-line__hint {
-    min-height: 1.4em;
-  }
-}
-
-/* ---------- Halloween: the same sheet at night (View.Theme(halloween)) ---------- */
-
-:root[data-theme="halloween"] {
-  --bat-size: 0.75rem; /* 12px */
-  /* A bat silhouette as a mask. The mask has no colour of its own, so the mark takes --mark. */
-  --bat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 6.5 13.4 9C15 7.2 17.2 6.8 19.8 7.4 18.6 8.6 18.4 9.6 18.6 10.9 17.6 10.4 16.6 10.4 15.6 10.9 15.4 12.4 14.4 13.8 13.2 14.4 12.9 15.2 12.5 15.5 12 15.5 11.5 15.5 11.1 15.2 10.8 14.4 9.6 13.8 8.6 12.4 8.4 10.9 7.4 10.4 6.4 10.4 5.4 10.9 5.6 9.6 5.4 8.6 4.2 7.4 6.8 6.8 9 7.2 10.6 9Z'/%3E%3C/svg%3E");
-}
-
-/* Registration marks are tiny bats, one at each corner of the sheet. */
-:root[data-theme="halloween"] .reg {
-  --reg-offset: calc(var(--bat-size) / -2);
-  width: var(--bat-size);
-  height: var(--bat-size);
-  background: var(--mark);
-  -webkit-mask: var(--bat) center / contain no-repeat;
-  mask: var(--bat) center / contain no-repeat;
-}
-
-:root[data-theme="halloween"] .reg::before,
-:root[data-theme="halloween"] .reg::after {
-  display: none;
-}
-
-/* Type detail: the top two heading levels and the hero name set in italic serif. */
-:root[data-theme="halloween"] .node--depth-1 .node__text--heading,
-:root[data-theme="halloween"] .node--depth-2 .node__text--heading,
-:root[data-theme="halloween"] .hero__name {
-  font-style: italic;
-}
-
-/*
- * The one orchestrated moment. In the hero, the leader is a thread: it sags slightly, and it draws from the
- * sentence to the callout as the sequence reaches the callout. Reduced motion lands on the drawn thread.
- */
-:root[data-theme="halloween"] .specimen__leader {
-  clip-path: none;
-}
-
-:root[data-theme="halloween"] .specimen__leader path {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  transition: stroke-dashoffset var(--dur-slow) var(--ease-out);
-}
-
-:root[data-theme="halloween"] .specimen__leader.is-on path {
-  stroke-dashoffset: 0;
-}
-
-
-
-@keyframes veil-orbit {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes veil-dial-drift {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes veil-mist-roll {
-  from {
-    transform: translateX(-8%);
-  }
-  to {
-    transform: translateX(8%);
-  }
-}
-
-/* The veil's backdrop is a deep violet-black with a warm well under the lamp. */
-:root[data-theme="halloween"] .veil {
-  background: radial-gradient(120% 90% at 50% 0%, #1a1424 0%, var(--sheet) 62%);
-  isolation: isolate;
-}
-
-
-
-/* Two rolling mist layers along the bottom. They drift in opposite directions. */
-:root[data-theme="halloween"] .crypt-veil__mist {
-  position: fixed;
-  left: -20%;
-  right: -20%;
-  z-index: 1;
-  pointer-events: none;
-}
-
-:root[data-theme="halloween"] .crypt-veil__mist--far {
-  bottom: 0;
-  height: 46vh;
+.ambient-light {
+  position: absolute;
+  inset: 0;
   background:
-    radial-gradient(40% 60% at 22% 80%, color-mix(in srgb, var(--lead) 22%, transparent), transparent 70%),
-    radial-gradient(46% 55% at 70% 88%, color-mix(in srgb, var(--lead) 18%, transparent), transparent 72%);
-  animation: veil-mist-roll 38s ease-in-out infinite alternate;
+    radial-gradient(ellipse at 50% 29%, #373a5229 0%, transparent 56%),
+    radial-gradient(ellipse at 2% 90%, #27333b23, transparent 43%),
+    radial-gradient(ellipse at 100% 70%, #36334216, transparent 40%);
+  transition: opacity 1s;
 }
-
-:root[data-theme="halloween"] .crypt-veil__mist--near {
-  bottom: -6vh;
-  height: 36vh;
-  background:
-    radial-gradient(34% 55% at 40% 90%, color-mix(in srgb, var(--graphite) 14%, transparent), transparent 72%),
-    radial-gradient(38% 50% at 86% 80%, color-mix(in srgb, var(--lead) 20%, transparent), transparent 70%);
-  animation: veil-mist-roll 26s ease-in-out infinite alternate-reverse;
+.atmosphere--workspace .ambient-light {
+  opacity: 0.25;
 }
-
-/* A soft obsidian vignette frames the page. */
-:root[data-theme="halloween"] .crypt-veil__vignette {
-  position: fixed;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  box-shadow: inset 0 0 180px 60px color-mix(in srgb, var(--shade) 80%, transparent);
+.atmosphere--workspace .atmosphere-canvas {
+  opacity: 0.58;
 }
-
-:root[data-theme="halloween"] .crypt-hero {
-  position: relative;
-  z-index: 2;
-  width: min(760px, 100%);
-  margin: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: var(--space-3);
-}
-
-:root[data-theme="halloween"] .raven-orrery__rings {
-  opacity: 0.6;
-}
-
-:root[data-theme="halloween"] .raven-orrery__orbit {
-  transform-box: view-box;
-  transform-origin: 50% 58.7%;
-  animation: veil-dial-drift 150s linear infinite;
-}
-
-
-
-:root[data-theme="halloween"] .crypt-hero__line {
-  max-width: 48ch;
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-size: var(--fs-18);
-  color: var(--lead);
-}
-
-:root[data-theme="halloween"] .crypt-hero .hero__actions {
-  justify-content: center;
-  margin-top: var(--space-3);
-}
-
-:root[data-theme="halloween"] .crypt-hero .hero__samples {
-  justify-content: center;
-}
-
-/* The ember call to action: the same button, with a pumpkin halo. Text is --on-ink on --ink, about 7.1:1 (WCAG AA). */
-:root[data-theme="halloween"] .veil__exhume {
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  box-shadow:
-    0 0 28px color-mix(in srgb, var(--ink) 50%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--on-ink) 25%, transparent);
-  transition: box-shadow var(--dur-base) var(--ease-out);
-}
-
-:root[data-theme="halloween"] .veil__exhume:hover {
-  box-shadow:
-    0 0 40px color-mix(in srgb, var(--ink) 75%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--on-ink) 25%, transparent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-
-
-
-  :root[data-theme="halloween"] .veil__exhume {
-    transition: none;
-  }
-}
-
-/* ---------- Halloween: the crypt atmosphere (HalloweenAtmosphere.tsx) ---------- */
-
-/*
- * The ambient layer behind the floating sheet. The component mounts only in halloween, and every rule here is scoped to
- * it, so light and dark draw nothing and blur nothing. The layer is fixed and pointer-inert. Its z-index is -1, so it
- * paints under every block background: the opaque header, the translucent ritual dock, and the stage. The opaque sheet
- * is positioned, so it paints above the layer too. Canvas draws the mist, the embers, and the bats. The lantern spot
- * follows the pointer through --mx and --my, which the component writes.
- */
-
-:root[data-theme="halloween"] .crypt-atmosphere {
-  --mx: 50vw;
-  --my: 50vh;
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-:root[data-theme="halloween"] .crypt-atmosphere__canvas {
-  position: absolute;
-  inset: 0;
+.atmosphere-canvas {
   width: 100%;
   height: 100%;
-  display: block;
-}
-
-
-
-/* The crypt vignette: an inset obsidian edge around the viewport. It paints above the spot and below the sheet. */
-:root[data-theme="halloween"] .crypt-atmosphere__vignette {
   position: absolute;
   inset: 0;
-  box-shadow: inset 0 0 140px 28px color-mix(in srgb, var(--shade) 70%, transparent);
+}
+.engraving-ambient,
+.engraving-reveal {
+  position: absolute;
+  inset: 0;
+  color: #9dbaae;
+}
+.engraving-ambient {
+  opacity: 0.065;
+}
+.engraving-reveal {
+  opacity: 0.55;
+  color: #91d0bd;
+  mask-image: radial-gradient(
+    circle 215px at var(--cursor-x) var(--cursor-y),
+    #000 8%,
+    #0009 34%,
+    transparent 100%
+  );
+}
+.engraving-reveal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle 130px at var(--cursor-x) var(--cursor-y),
+    #f9731610,
+    transparent
+  );
+}
+.atmosphere--workspace .engraving-ambient {
+  opacity: 0.025;
+}
+.atmosphere--workspace .engraving-reveal {
+  opacity: 0.2;
+}
+.cursor-lantern {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle 280px at var(--cursor-x) var(--cursor-y),
+    #b4c8bb06,
+    transparent 80%
+  );
+}
+.film-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.8' filter='url(%23noise)'/%3E%3C/svg%3E");
+}
+[data-theme='light'] .ambient-light {
+  opacity: 0.1;
+}
+[data-theme='light'] .engraving-ambient {
+  color: #4a574a;
+  opacity: 0.1;
+}
+[data-theme='light'] .engraving-reveal {
+  color: #3c6658;
+  opacity: 0.45;
 }
 
-
-
-/* ---------- Halloween: functional horror (SutureOverlay, RedlineCallout seals, CryptSweep) ---------- */
-
-/*
- * The crimson suture threads run in the left margin of the sheet. Each thread links two paragraphs that Spec.Audit
- * flagged as contradicting. The overlay ignores the pointer and mounts only in halloween.
- */
-:root[data-theme="halloween"] .suture {
+/* The threshold is one full-bleed composition, not a page of panels. */
+.entry-gate {
+  position: relative;
+  z-index: 4;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: auto;
+}
+.gate-corner-mark {
   position: absolute;
-  left: 0;
+  top: 31px;
+  left: 37px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  color: #aba28c;
+}
+.gate-corner-mark svg {
+  width: 25px;
+  height: 25px;
+  opacity: 0.8;
+}
+.gate-corner-mark span {
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 1.7px;
+  color: var(--faint);
+}
+.gate-settings {
+  position: absolute;
+  top: 30px;
+  right: 35px;
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  z-index: 10;
+}
+.sound-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--muted);
+  transition: color 0.25s;
+  padding: 6px 0;
+}
+.sound-control:hover,
+.sound-control.is-on {
+  color: var(--ember-bright);
+}
+.settings-divider {
+  height: 14px;
+  width: 1px;
+  background: var(--line-strong);
+}
+.icon-button {
+  padding: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  transition:
+    color 0.2s,
+    background 0.2s;
+}
+.icon-button:hover {
+  color: var(--ember-bright);
+  background: #ad8b6c0b;
+}
+.gate-composition {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(850px, calc(100% - 64px));
+  padding: 48px 0 32px;
+  flex-shrink: 0;
+}
+.gate-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-family: var(--mono);
+  color: #93909d;
+  font-size: 8px;
+  letter-spacing: 2.5px;
+  line-height: 12px;
+}
+.gate-eyebrow > span {
+  width: 25px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #9a8b7255);
+}
+.gate-eyebrow > span:last-child {
+  transform: rotate(180deg);
+}
+.illustration-stage {
+  position: relative;
+  width: 440px;
+  max-width: 100%;
+  height: clamp(240px, 42vh, 390px);
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.illustration-moonlight {
+  position: absolute;
+  width: 420px;
+  max-width: 100vw;
+  height: 420px;
+  top: -4px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #c7bd9c09 0%, #6c72900a 35%, transparent 70%);
+  animation: moon-breathe 9s ease-in-out infinite;
+}
+.celestial-dial {
+  position: absolute;
+  height: 106%;
+  width: auto;
+  max-width: 100%;
   top: 0;
-  overflow: visible;
+  color: #b0a38b;
+  opacity: 0.25;
+  transform-origin: 50% 53%;
+  animation: orbit-drift 150s linear infinite;
+}
+.raven-woodcut {
+  display: block;
+  height: 112%;
+  width: 100%;
+  max-width: none;
+  position: relative;
   z-index: 2;
+  object-fit: contain;
+  object-position: center;
+  filter: drop-shadow(0 0 18px #ddc4900a);
+  animation: raven-breathe 8s ease-in-out infinite;
+}
+.gate-wordmark-wrap {
+  position: relative;
+  margin-top: -36px;
+  z-index: 3;
+  text-align: center;
+}
+.gate-wordmark {
+  position: relative;
+  font-family: var(--serif);
+  font-size: clamp(96px, 11.1vw, 153px);
+  font-weight: 400;
+  letter-spacing: 0.155em;
+  padding-left: 0.155em;
+  line-height: 0.87;
+  margin: 0;
+  color: #e4e0d5;
+  text-shadow:
+    0 2px 20px #d8d1c610,
+    0 6px 1px #828e9b0b;
+}
+.gate-wordmark::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  transform: translateY(9px);
+  padding-left: 0.155em;
+  color: #bfc9d9;
+  filter: blur(7px);
+  opacity: 0.12;
+  z-index: -1;
+}
+.gate-subtitle {
+  margin: 17px 0 0;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: 0.2px;
+  color: #9995a0;
+  line-height: 26px;
+}
+.open-archive-button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  margin-top: 28px;
+  padding: 0 24px;
+  min-width: 194px;
+  height: 46px;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  border: 1px solid #d890634c;
+  color: #f6dcc7;
+  background: linear-gradient(105deg, #9a4e2e, #a25836 55%, #884129);
+  box-shadow:
+    0 0 28px #c3673c19,
+    inset 0 1px 0 #ffd3a61a;
+  transition:
+    box-shadow 0.4s,
+    border-color 0.4s;
+}
+.open-archive-button::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border: 1px solid #cd865a0e;
+  pointer-events: none;
+  transition:
+    inset 0.35s,
+    border-color 0.35s;
+}
+.open-archive-button svg:first-child {
+  opacity: 0.8;
+}
+.open-archive-button svg:last-child {
+  margin-left: 11px;
+  transition: transform 0.3s;
+}
+.open-archive-button:hover {
+  box-shadow:
+    0 0 45px #d5794438,
+    inset 0 1px 0 #ffd3a638;
+  border-color: #edb28588;
+}
+.open-archive-button:hover::before {
+  inset: -7px;
+  border-color: #cd865a38;
+}
+.open-archive-button:hover svg:last-child {
+  transform: translateX(3px);
+}
+.sample-manuscripts {
+  width: 100%;
+  max-width: 788px;
+  margin-top: 41px;
+}
+.sample-label {
+  font: 8px/12px var(--mono);
+  color: var(--faint);
+  letter-spacing: 1.7px;
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  justify-content: center;
+}
+.sample-label > span {
+  width: 3px;
+  height: 3px;
+  transform: rotate(45deg);
+  border: 1px solid #8a7c6466;
+}
+.sample-document-list {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 28px;
+  margin-top: 19px;
+}
+.sample-document {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line-strong);
+  text-align: left;
+  padding: 16px 0 10px;
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 500;
+  color: #aba6a5;
+  white-space: nowrap;
+  transition:
+    color 0.3s,
+    border-color 0.3s;
+}
+.sample-number {
+  font-family: var(--mono);
+  font-size: 9px;
+  color: #766957;
+  align-self: center;
+  transition: color 0.3s;
+}
+.sample-document > span:nth-child(2) {
+  flex: 1;
+}
+.sample-document > svg {
+  color: #6a6260;
+  transition:
+    transform 0.3s,
+    color 0.3s;
+}
+.sample-document:hover {
+  color: var(--ember-bright);
+  border-color: #c5906c88;
+  text-shadow: 0 0 14px #e99e6a30;
+}
+.sample-document:hover .sample-number,
+.sample-document:hover > svg {
+  color: var(--ember-bright);
+}
+.sample-document:hover > svg {
+  transform: translate(2px, -2px);
+}
+.gate-frame {
+  position: fixed;
+  inset: 18px;
+  z-index: -1;
   pointer-events: none;
 }
-
-:root[data-theme="halloween"] .suture__glow {
-  fill: none;
-  stroke: var(--redline);
-  stroke-width: 7px;
-  stroke-linecap: round;
-  opacity: 0.35;
-  filter: blur(3px);
-  stroke-dasharray: 1;
-  animation: suture-draw 1.1s var(--ease-out) 0.2s both;
+.gate-frame i {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  border-color: #b9b6c51d;
+  border-style: solid;
+}
+.gate-frame i:nth-child(1) {
+  top: 0;
+  left: 0;
+  border-width: 1px 0 0 1px;
+}
+.gate-frame i:nth-child(2) {
+  top: 0;
+  right: 0;
+  border-width: 1px 1px 0 0;
+}
+.gate-frame i:nth-child(3) {
+  bottom: 0;
+  left: 0;
+  border-width: 0 0 1px 1px;
+}
+.gate-frame i:nth-child(4) {
+  bottom: 0;
+  right: 0;
+  border-width: 0 1px 1px 0;
+}
+[data-theme='light'] .raven-woodcut {
+  filter: brightness(0.48) sepia(0.2);
+}
+[data-theme='light'] .gate-wordmark {
+  color: #39342e;
+  text-shadow: 0 5px 1px #463d3010;
+}
+[data-theme='light'] .gate-subtitle {
+  color: #7e746b;
+}
+[data-theme='light'] .sample-document {
+  color: #655a50;
+}
+[data-theme='light'] .gate-eyebrow {
+  color: #85796b;
+}
+[data-theme='light'] .celestial-dial {
+  color: #887354;
+  opacity: 0.45;
 }
 
-:root[data-theme="halloween"] .suture__shade {
-  fill: none;
-  stroke: var(--shade);
-  stroke-width: 3px;
-  stroke-linecap: round;
+/* The archive has exactly two working columns, each with its own scroll. */
+.workspace {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.manuscript-column {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  transition: background 0.6s;
+}
+.manuscript-ribbon {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 10;
+  background: var(--paper);
+}
+.manuscript-ribbon-top {
+  display: flex;
+  align-items: center;
+  height: 60px;
+  padding: 0 30px;
+  gap: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.workspace-wordmark {
+  position: relative;
+  padding: 0;
+  font-family: var(--serif);
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: 3.2px;
+  color: var(--ink);
+}
+.workspace-wordmark > span {
+  position: absolute;
+  left: -17px;
+  top: 5px;
+  opacity: 0;
+  transform: translateX(3px);
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+}
+.workspace-wordmark:hover > span {
+  opacity: 1;
+  transform: translateX(0);
+}
+.ribbon-separator {
+  height: 15px;
+  width: 1px;
+  background: var(--line-strong);
+}
+.ribbon-document-name {
+  color: var(--faint);
+  font-size: 10px;
+  letter-spacing: 0.3px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.health-indicator {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 9px;
+  white-space: nowrap;
+}
+.health-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--teal);
+  box-shadow: 0 0 9px #90b2aa32;
+}
+.health-indicator > strong {
+  font: 11px var(--mono);
+  color: var(--teal);
+  margin-left: 4px;
+}
+.health-indicator small {
+  font-size: 8px;
+  margin-left: 2px;
+  opacity: 0.7;
+}
+.health-indicator.is-scanning {
+  color: var(--ember);
+  animation: scan-pulse 1s ease-in-out infinite;
+}
+.filter-ribbon {
+  display: flex;
+  align-items: stretch;
+  height: 43px;
+  padding: 0 30px;
+  border-bottom: 1px solid var(--line-strong);
+  gap: 24px;
+}
+.filter-button {
+  display: flex;
+  align-items: center;
+  position: relative;
+  padding: 0 1px;
+  color: var(--faint);
+  font-size: 11px;
+  gap: 6px;
+  white-space: nowrap;
+  transition: color 0.25s;
+}
+.filter-button:hover {
+  color: var(--ink);
+}
+.filter-button.is-active {
+  color: var(--ember-bright);
+}
+.filter-underline {
+  position: absolute;
+  bottom: -1px;
+  height: 1px;
+  left: 0;
+  right: 0;
+  background: var(--ember);
+  box-shadow: 0 0 9px #df9e6555;
+}
+.filter-count {
+  font-family: var(--mono);
+  font-size: 8px;
+  background: #bf855316;
+  color: var(--ember);
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+}
+.filter-book {
+  margin: auto 0 auto auto;
+  color: var(--faint);
+  opacity: 0.65;
+}
+.manuscript-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scroll-padding-top: 25px;
+}
+.document-paper {
+  width: 100%;
+  max-width: 940px;
+  margin: 0 auto;
+  padding: 46px 66px 30px 88px;
+}
+.document-eyebrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--faint);
+  font: 8px var(--mono);
+  letter-spacing: 2px;
+}
+.document-eyebrow svg {
+  color: #a18d6c;
+  width: 24px;
+  height: 24px;
+  opacity: 0.55;
+}
+.document-heading h1 {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(40px, 4.1vw, 61px);
+  line-height: 1.05;
+  letter-spacing: -1.1px;
+  margin: 17px 0 11px;
+  max-width: 650px;
+  text-wrap: balance;
+}
+.document-heading h1:focus {
+  outline: none;
+}
+.document-subtitle {
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 400;
+  font-style: italic;
+  color: var(--muted);
+  margin: 0;
+  line-height: 1.4;
+}
+.document-byline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  font: 8px/1.4 var(--mono);
+  color: var(--faint);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-top: 24px;
+}
+.document-rule {
+  height: 1px;
+  background: var(--line-strong);
+  position: relative;
+  margin: 25px 0 32px;
+}
+.document-rule > span {
+  position: absolute;
+  top: -2px;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  border: 1px solid #96826977;
+  transform: rotate(45deg);
+  background: var(--paper);
+}
+.passage {
+  position: relative;
+  margin-bottom: 30px;
+  scroll-margin-top: 28px;
+}
+.passage-content {
+  min-width: 0;
+}
+.section-gutter {
+  position: absolute;
+  top: -5px;
+  right: calc(100% + 22px);
+  min-width: 43px;
+  padding: 6px 3px 8px;
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: #716858;
+  border-top: 1px solid #a18b6b24;
+  border-bottom: 1px solid #a18b6b16;
+  transition:
+    color 0.25s,
+    border-color 0.25s,
+    text-shadow 0.25s;
+}
+.section-gutter::before,
+.section-gutter::after {
+  content: '';
+  position: absolute;
+  height: 3px;
+  width: 1px;
+  top: -1px;
+  background: #a18b6b4a;
+}
+.section-gutter::before {
+  left: 0;
+}
+.section-gutter::after {
+  right: 0;
+}
+.section-gutter > span {
+  font-family: var(--serif);
+  font-size: 14px;
+}
+.section-gutter:hover,
+.passage--active .section-gutter {
+  color: var(--ember);
+  border-color: #c48a5b66;
+  text-shadow: 0 0 12px #cf8b5740;
+}
+.passage-content > h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 11px;
+  font-family: var(--mono);
+  font-size: 8px;
+  line-height: 16px;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  font-weight: 400;
+  color: #a29b8c;
+}
+.section-heading-number {
+  color: var(--faint);
+  opacity: 0.65;
+  font-size: 7px;
+  margin-right: 2px;
+}
+.key-mark {
+  color: var(--ember);
+  opacity: 0.65;
+  margin-left: auto;
+}
+.passage-prose {
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.6;
+  letter-spacing: 0.04px;
+  color: var(--prose);
+}
+.first-line,
+.passage-body {
+  margin: 0;
+}
+.first-line {
+  color: var(--ink);
+}
+.passage-body-wrap {
+  overflow: hidden;
+}
+.passage-body {
+  margin-top: 4px;
+}
+.passage--first .first-line::first-letter {
+  font-size: 32px;
+  line-height: 0.8;
+  margin-right: 1px;
+  color: #d0b99a;
+}
+.structure-view .passage--first .first-line::first-letter {
+  float: none;
+  font-size: inherit;
+  margin: 0;
+  color: inherit;
+}
+.structure-view .passage {
+  padding-bottom: 19px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.structure-view .first-line {
+  font-size: 18px;
+  color: var(--muted);
+}
+.structure-view .passage-content > h2 {
+  color: var(--ink);
+  font-size: 9px;
+}
+.inline-reference {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ember);
+  font: 9px var(--mono);
+  padding: 4px 0;
+  margin-top: 6px;
+  border-bottom: 1px solid #a3724338;
+}
+.inline-reference svg {
+  transform: rotate(45deg);
+}
+.inline-reference:hover {
+  color: var(--ember-bright);
+  border-color: var(--ember);
+}
+.ghost-word-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ember);
+  font: 9px var(--mono);
+  margin-top: 9px;
+  text-shadow: 0 0 13px #e99e6a55;
+  padding: 3px 0;
+  animation: ghost-breathe 3s ease-in-out infinite;
+}
+.ghost-word-badge:hover {
+  color: var(--ember-bright);
+}
+.inline-alert {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  margin: 15px 0 3px;
+  padding: 13px 14px;
+  border: 1px solid #b78c4e20;
+  border-left: 2px solid #a87942a6;
+  background: linear-gradient(90deg, #b78c4e0c, #b78c4e03);
+  color: #b29a75;
+  transition:
+    border-color 0.25s,
+    background 0.25s;
+}
+.inline-alert:hover {
+  border-color: #b78c4e55;
+  background-color: #b78c4e0a;
+}
+.inline-alert > svg {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.inline-alert > span:nth-child(2) {
+  flex: 1;
+  font-size: 10px;
+  line-height: 1.7;
+}
+.inline-alert strong {
+  display: block;
+  font-size: 10px;
+  font-weight: 500;
+  color: #d1b089;
+  margin-bottom: 2px;
+}
+.alert-section {
+  font: 9px var(--mono);
+  white-space: nowrap;
+  align-self: flex-start;
+  padding-top: 2px;
+  opacity: 0.8;
+}
+.inline-alert--injected {
+  border-color: #c860602c;
+  border-left-color: #bc5b5b;
+  color: #ca8d8d;
+  background: linear-gradient(90deg, #b73d4813, #b73d4804);
+  animation: chromatic-shiver 0.35s linear;
+}
+.inline-alert--injected strong {
+  color: #e4a4a0;
+}
+.inline-alert--injected:hover {
+  border-color: #c8606077;
+  background-color: #b73d480a;
+}
+.quiet-manuscript {
+  text-align: center;
+  padding: 35px 10px 50px;
+}
+.quiet-manuscript > svg {
+  color: var(--teal);
+  margin: 0 auto 16px;
+}
+.quiet-manuscript h2 {
+  font: 32px var(--serif);
+  margin: 0 0 8px;
+}
+.quiet-manuscript p {
+  font-size: 11px;
+  color: var(--muted);
+}
+.quiet-manuscript > button {
+  font-size: 10px;
+  color: var(--ember);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border-bottom: 1px solid var(--line-strong);
+  padding: 10px 0 6px;
+  margin-top: 12px;
+}
+.manuscript-colophon {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 15px;
+  opacity: 0.45;
+  color: #a28d71;
+  padding: 3px 0 20px;
+}
+.manuscript-colophon > svg {
+  width: 20px;
+  height: 20px;
+}
+.manuscript-colophon > span {
+  height: 1px;
+  width: 35px;
+  background: var(--line-strong);
+}
+
+.split-reader {
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-top: 1px solid #ba8b5c44;
+  background: var(--desk);
+  box-shadow: 0 -15px 35px #00000018;
+  z-index: 5;
+}
+.split-reader-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 43px;
+  padding: 0 27px;
+  border-bottom: 1px solid var(--line);
+}
+.split-reader-header > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ember);
+  font: 8px var(--mono);
+  letter-spacing: 1.1px;
+}
+.split-subtitle {
+  margin-left: 11px;
+  font-family: var(--serif);
+  font-style: italic;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 14px;
+  color: var(--faint);
+}
+.split-reader-body {
+  overflow: auto;
+  height: 215px;
+  padding: 16px 29px 18px;
+  animation: split-arrive 0.35s ease-out;
+}
+.split-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.split-section-code {
+  color: var(--ember);
+  font: 10px var(--mono);
+}
+.split-title-row h2 {
+  font: 23px var(--serif);
+  margin: 0;
+  color: var(--ink);
+}
+.split-directions {
+  display: flex;
+  margin-left: auto;
+  gap: 4px;
+}
+.split-reader-body > p {
+  font: 17px/1.5 var(--serif);
+  color: var(--prose);
+  margin: 10px 0;
+}
+.split-reader-body strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.reveal-passage {
+  color: var(--ember);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 9px var(--mono);
+  padding: 3px 0;
+}
+.reveal-passage:hover {
+  color: var(--ember-bright);
+}
+
+.command-column {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  border-left: 1px solid var(--line-strong);
+  background: var(--desk);
+  transition: background 0.6s;
+}
+.quick-command {
+  position: relative;
+  z-index: 25;
+  height: 60px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 26px;
+  gap: 13px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.command-slash {
+  font: 20px var(--serif);
+  color: var(--ember);
+  opacity: 0.8;
+}
+.quick-command > input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  outline: none;
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 10px 0;
+}
+.quick-command > input::placeholder {
+  color: var(--faint);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 11px;
+}
+.command-enter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line-strong);
+  color: var(--faint);
+  border-radius: 3px;
+}
+.command-enter kbd {
+  font: 11px var(--mono);
+}
+.command-enter:hover {
+  color: var(--ember);
+  border-color: #b57d4a66;
+}
+.command-suggestions {
+  position: absolute;
+  top: 54px;
+  left: 13px;
+  right: 13px;
+  padding: 15px 7px 7px;
+  background: var(--desk);
+  border: 1px solid #b58d5b47;
+  box-shadow: 0 16px 40px #0006;
+}
+.suggestions-label {
+  font: 7px var(--mono);
+  color: var(--faint);
+  letter-spacing: 1px;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 8px 12px;
+}
+.suggestions-label > span {
+  letter-spacing: 0;
+  font-size: 6px;
+}
+.command-suggestions [role='option'] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  width: 100%;
+  padding: 11px 9px;
+  min-width: 0;
+}
+.command-suggestions [role='option'] > span {
+  font: 10px var(--mono);
+  color: var(--ember);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.command-suggestions [role='option'] small {
+  font-size: 9px;
+  color: var(--faint);
+  margin-left: auto;
+  white-space: nowrap;
+}
+.command-suggestions [role='option'] > svg {
+  margin-left: 7px;
+  color: var(--ember);
+  opacity: 0;
+}
+.command-suggestions [role='option'].is-selected {
+  background: #bc8d4d12;
+}
+.command-suggestions [role='option'].is-selected > svg {
+  opacity: 1;
+}
+.suggestions-help {
+  font-size: 8px;
+  padding: 12px 9px 5px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  margin-top: 6px;
+}
+.suggestions-help code {
+  font: 8px var(--mono);
+  color: var(--muted);
+}
+.no-suggestions {
+  color: var(--muted);
+  font-size: 11px;
+  padding: 8px 9px 12px;
+}
+.scriptorium {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 0 0 63.5%;
+  overflow: hidden;
+}
+.desk-pane-heading {
+  height: 49px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 26px;
+}
+.desk-pane-heading > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--faint);
+}
+.desk-pane-heading h2 {
+  font: 9px var(--mono);
+  color: var(--muted);
+  letter-spacing: 1.7px;
+  margin: 0;
+}
+.save-state {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 8px;
+  color: var(--faint);
+}
+.save-state i {
+  width: 3px;
+  height: 3px;
+  background: #7b9482;
+  border-radius: 50%;
+  opacity: 0.8;
+}
+.save-state i.is-saving {
+  background: var(--ember);
+  animation: scan-pulse 1s ease infinite;
+}
+.pad-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 26px 18px 22px;
+}
+.editable-note-wrap {
+  display: flex;
+  min-width: 0;
+}
+.note-line-numbers {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 29px;
+}
+.note-line-numbers > span,
+.line-number {
+  font: 8px/25px var(--mono);
+  color: var(--faint);
+  opacity: 0.43;
+  width: 29px;
+  flex-shrink: 0;
+  user-select: none;
+}
+.field-notes {
+  display: block;
+  resize: none;
+  width: 100%;
+  min-width: 0;
+  outline: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  font: 11px/25px var(--mono);
+  color: #a6a5af;
+  overflow: hidden;
+  border-radius: 0;
+  white-space: pre;
+}
+.field-notes:focus-visible {
+  outline: none;
+  box-shadow: -7px 0 0 -6px #ae825e55;
+}
+.field-notes::first-line {
+  color: #8c958e;
+}
+.pad-spacer {
+  height: 15px;
+  display: flex;
+  align-items: center;
+}
+.pad-spacer > span {
+  font: 8px var(--mono);
+  color: var(--faint);
+  opacity: 0.3;
+}
+.pad-section-label {
+  display: flex;
+  align-items: center;
+  height: 27px;
+  color: #929a94;
+  font: 11px var(--mono);
+}
+.pad-section-hint {
+  color: var(--faint);
+  font-size: 7px;
+  margin-left: auto;
   opacity: 0.6;
-  transform: translate(2px, 1px);
-  filter: blur(1px);
+  font-family: 'DM Sans', sans-serif;
+  font-style: italic;
+}
+.pad-command-row {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  gap: 0;
+  position: relative;
+}
+.ember-command {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 0;
+  color: var(--ember);
+  font: 11px/20px var(--mono);
+  text-align: left;
+  text-shadow: 0 0 15px #dc8a5020;
+  transition:
+    color 0.2s,
+    text-shadow 0.2s;
+  white-space: nowrap;
+}
+.ember-command > svg {
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+}
+.ember-command:hover,
+.ember-command:focus-visible {
+  color: #ffbd8b;
+  text-shadow: 0 0 13px #ea8d6499;
+}
+.ember-command:hover > svg {
+  opacity: 1;
+  transform: translateX(0);
+}
+.ember-command.is-scanning {
+  animation: scan-pulse 0.7s ease-in-out infinite;
+}
+.ember-command.sound-active {
+  color: var(--teal);
+}
+.command-comment {
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 9px;
+  opacity: 0.9;
+  margin-left: 14px;
+  white-space: nowrap;
+}
+.command-comment::before {
+  content: '// ';
+  opacity: 0.55;
+}
+.pad-end-mark {
+  display: flex;
+  align-items: center;
+  height: 25px;
+}
+.writing-caret {
+  width: 5px;
+  height: 12px;
+  background: #a0855b33;
+  animation: caret-breathe 2.6s ease-in-out infinite;
+}
+.pad-caption {
+  height: 31px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 26px;
+  border-top: 1px solid var(--line);
+  font-size: 8px;
+  color: var(--faint);
+  flex-shrink: 0;
+}
+.pad-caption > svg {
+  opacity: 0.65;
+}
+.pad-filetype {
+  font-family: var(--mono);
+  font-size: 7px;
+  margin-left: auto;
+  opacity: 0.7;
+}
+.event-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line-strong);
+  background: #05060a20;
+}
+.event-pane > .desk-pane-heading {
+  height: 47px;
+}
+.event-count {
+  color: var(--faint);
+  font: 7px var(--mono);
+  margin-left: 2px;
+  border: 1px solid var(--line-strong);
+  padding: 2px 4px;
+}
+.clear-events-button {
+  color: var(--faint);
+  display: flex;
+  padding: 5px 0 5px 8px;
+  transition: color 0.2s;
+}
+.clear-events-button:hover {
+  color: var(--ember);
+}
+.event-stream {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 26px 22px;
+  overscroll-behavior: contain;
+}
+.event-entry {
+  display: flex;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+.event-entry > time {
+  width: 49px;
+  flex-shrink: 0;
+  font: 9px/19px var(--mono);
+  color: var(--faint);
+}
+.event-message {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.event-message > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+.event-dot {
+  position: absolute;
+  left: -10px;
+  top: 7px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.event-entry--warning .event-dot {
+  background: var(--ember);
+  box-shadow: 0 0 6px #d0955944;
+}
+.event-entry--warning .event-message > p {
+  color: #b79d7c;
+}
+.event-entry--success .event-dot {
+  background: var(--teal);
+}
+.event-entry--ritual .event-dot {
+  background: #a39aaa;
+}
+.event-references {
+  display: flex;
+  gap: 7px;
+  margin-top: 7px;
+}
+.event-references > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 8px var(--mono);
+  color: #b79873;
+  padding: 3px 6px;
+  border: 1px solid #ad86542b;
+  background: #ad865407;
+  border-radius: 2px;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+.event-references > button:hover {
+  background: #ad865418;
+  border-color: #ad86547b;
+}
+.event-references > button > svg {
+  opacity: 0.5;
+}
+.listening-indicator {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 67px;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 13px;
+  color: var(--faint);
+  padding: 3px 0;
+}
+.listening-indicator > i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--teal);
+  animation: scan-pulse 3s ease-in-out infinite;
+}
+.command-arcs {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 60;
+  pointer-events: none;
+  overflow: visible;
+}
+.blood-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  box-shadow: inset 0 0 120px 35px #991c303f;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.blood-vignette.is-visible {
+  opacity: 1;
+}
+.mobile-pane-switch {
+  display: none;
+}
+[data-theme='light'] .field-notes {
+  color: #73695d;
+}
+[data-theme='light'] .pad-section-label {
+  color: #6a7362;
+}
+[data-theme='light'] .passage-content > h2 {
+  color: #8b7150;
+}
+[data-theme='light'] .passage--first .first-line::first-letter {
+  color: #8d603e;
+}
+[data-theme='light'] .inline-alert {
+  background: #b5894610;
+  color: #8d6a38;
+  border-left-color: #b48b50;
+}
+[data-theme='light'] .inline-alert strong {
+  color: #8b5e25;
+}
+[data-theme='light'] .inline-alert--injected {
+  background: #c74d4d0c;
+  color: #99504d;
+  border-left-color: #aa5555;
+}
+[data-theme='light'] .inline-alert--injected strong {
+  color: #994944;
+}
+[data-theme='light'] .ember-command:hover {
+  color: #9b3e20;
+}
+[data-theme='light'] .event-entry--warning .event-message > p {
+  color: #8f6b3b;
+}
+[data-theme='light'] .event-references > button {
+  color: #976b3a;
 }
 
-:root[data-theme="halloween"] .suture__thread {
-  fill: none;
-  stroke: color-mix(in srgb, var(--redline) 45%, var(--shade));
-  stroke-width: 3px;
-  stroke-linecap: round;
-  stroke-dasharray: 1;
-  animation: suture-draw 1.1s var(--ease-out) 0.2s both;
+@keyframes raven-breathe {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
 }
-
-:root[data-theme="halloween"] .suture__core {
-  fill: none;
-  stroke: var(--redline);
-  stroke-width: 1.9px;
-  stroke-linecap: round;
-  stroke-dasharray: 1;
-  animation: suture-draw 1.1s var(--ease-out) 0.2s both;
+@keyframes moon-breathe {
+  0%,
+  100% {
+    opacity: 0.7;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
 }
-
-/* Twisted fibres: a fine pale dash over the thread. */
-:root[data-theme="halloween"] .suture__fibre {
-  fill: none;
-  stroke: color-mix(in srgb, var(--redline) 40%, var(--graphite));
-  stroke-width: 1.4px;
-  stroke-dasharray: 1.1 3.4;
-  opacity: 0.6;
-}
-
-:root[data-theme="halloween"] .suture__lead {
-  stroke: var(--redline);
-  stroke-width: 1.5px;
-  stroke-linecap: round;
-}
-
-/* Eyelet pins: tarnished brass rings, with a crimson halo and cap. */
-:root[data-theme="halloween"] .suture__stop--hi {
-  stop-color: color-mix(in srgb, var(--brass) 40%, var(--graphite));
-}
-
-:root[data-theme="halloween"] .suture__stop--mid {
-  stop-color: var(--brass);
-}
-
-:root[data-theme="halloween"] .suture__stop--lo {
-  stop-color: color-mix(in srgb, var(--brass) 40%, var(--shade));
-}
-
-:root[data-theme="halloween"] .suture__stop--glow {
-  stop-color: var(--redline);
-  stop-opacity: 0.55;
-}
-
-:root[data-theme="halloween"] .suture__stop--clear {
-  stop-color: var(--redline);
-  stop-opacity: 0;
-}
-
-:root[data-theme="halloween"] .suture__pin {
-  stroke: color-mix(in srgb, var(--brass) 30%, var(--shade));
-  stroke-width: 0.8px;
-}
-
-:root[data-theme="halloween"] .suture__pin-ring {
-  fill: none;
-  stroke: color-mix(in srgb, var(--brass) 50%, var(--graphite));
-  stroke-width: 0.7px;
-}
-
-:root[data-theme="halloween"] .suture__pin-hole {
-  fill: var(--shade);
-}
-
-:root[data-theme="halloween"] .suture__pin-cap {
-  fill: none;
-  stroke: var(--redline);
-  stroke-width: 1.4px;
-  stroke-linecap: round;
-}
-
-@keyframes suture-draw {
+@keyframes orbit-drift {
   from {
-    stroke-dashoffset: 1;
+    transform: rotate(0);
   }
   to {
-    stroke-dashoffset: 0;
+    transform: rotate(360deg);
   }
 }
-
-/* Hovering either end of a thread pulses it: the glow brightens and breathes, and the thread thickens. */
-:root[data-theme="halloween"] .suture--pulse .suture__core {
-  stroke-width: 2.4px;
-}
-
-:root[data-theme="halloween"] .suture--pulse .suture__glow {
-  animation: suture-pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes suture-pulse {
+@keyframes scan-pulse {
   0%,
   100% {
     opacity: 0.45;
@@ -2440,340 +1684,697 @@ strong {
     opacity: 1;
   }
 }
-
-/* Both paragraphs of a hovered thread: a crimson wash and a left rule in the margin, which the selection rule does not use. */
-:root[data-theme="halloween"] .node--suture-pair > .node__row {
-  background: color-mix(in srgb, var(--redline) 6%, transparent);
-}
-
-:root[data-theme="halloween"] .node--suture-pair > .node__row::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--space-3) * -1);
-  width: calc(var(--hairline) * 2);
-  background: var(--redline);
-}
-
-/* The seal: a scalloped wax badge in the card's flow, left of the text, in the severity colour. */
-:root[data-theme="halloween"] .redline__seal {
-  flex: none;
-  order: -1;
-  width: 1.75rem;
-  height: 1.75rem;
-  overflow: visible;
-  pointer-events: none;
-}
-
-:root[data-theme="halloween"] .redline__seal-body {
-  fill: var(--flag);
-  stroke: color-mix(in srgb, var(--shade) 50%, var(--flag));
-  stroke-width: 0.75px;
-}
-
-:root[data-theme="halloween"] .redline__seal-ring {
-  fill: none;
-  stroke: color-mix(in srgb, var(--graphite) 35%, var(--flag));
-  stroke-width: 0.75px;
-}
-
-:root[data-theme="halloween"] .redline__seal-crack {
-  fill: none;
-  stroke: var(--shade);
-  stroke-width: 1px;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0.6;
-}
-
-/* The fractured-glass hairline: a thin crack from the card's top-left corner, at low alpha. */
-:root[data-theme="halloween"] .redline__fracture {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 1rem;
-  height: 1rem;
-  overflow: visible;
-  pointer-events: none;
-  fill: none;
-  stroke: color-mix(in srgb, var(--flag) 55%, transparent);
-  stroke-width: 1px;
-}
-
-/*
- * The audit sweep: a 420ms crimson-ember light bar that moves from the top of the sheet to the bottom. The bar is a
- * background gradient, and its position moves inside the element's own box. The sheet's registration marks sit just
- * outside its edges, so the sheet cannot clip with overflow.
- */
-:root[data-theme="halloween"] .crypt-sweep {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  background-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    color-mix(in srgb, var(--redline) 20%, transparent) 40%,
-    color-mix(in srgb, var(--ink) 55%, transparent) 50%,
-    color-mix(in srgb, var(--redline) 20%, transparent) 60%,
-    transparent 100%
-  );
-  background-repeat: no-repeat;
-  background-size: 100% 20%;
-  background-position: 0 -25%;
-  animation: crypt-sweep 420ms linear both;
-}
-
-@keyframes crypt-sweep {
-  from {
-    background-position: 0 -25%;
-  }
-  to {
-    background-position: 0 125%;
-  }
-}
-
-/* The flaw shiver: a 220ms crimson vignette along the sheet's edges, inset so it stays inside the sheet. */
-:root[data-theme="halloween"] .crypt-flaw {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  box-shadow: inset 0 0 56px 12px color-mix(in srgb, var(--redline) 60%, transparent);
-  animation: crypt-flaw 220ms ease-out both;
-}
-
-@keyframes crypt-flaw {
-  0% {
-    opacity: 0;
-  }
-  40% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root[data-theme="halloween"] .suture__glow,
-  :root[data-theme="halloween"] .suture__thread,
-  :root[data-theme="halloween"] .suture__core,
-  :root[data-theme="halloween"] .suture--pulse .suture__glow {
-    animation: none;
-    stroke-dashoffset: 0;
-  }
-
-  :root[data-theme="halloween"] .crypt-sweep,
-  :root[data-theme="halloween"] .crypt-flaw {
-    display: none;
-  }
-}
-
-/* ---------- Scrollbars: thin, dark, translucent on every scrollable pane ---------- */
-
-* {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--lead) 45%, transparent) transparent;
-}
-
-*::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-*::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--lead) 45%, transparent);
-  border-radius: 3px;
-}
-
-*::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--lead) 70%, transparent);
-}
-
-*::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-/* ---------- Full-bleed pass: halloween craft ---------- */
-
-/* Primary CTA on the veil: the same burnt-ember craft as Spec.Audit. Light and dark keep the plain ink fill. */
-:root[data-theme="halloween"] .veil__exhume {
-  background: linear-gradient(180deg, #B84718 0%, #872D0D 100%);
-  border: 1px solid rgba(217, 164, 65, 0.55);
-  color: #FAF4EB;
-  box-shadow:
-    0 6px 22px rgba(0, 0, 0, 0.5),
-    0 0 26px rgba(184, 71, 24, 0.22);
-}
-
-:root[data-theme="halloween"] .veil__exhume:hover {
-  background: linear-gradient(180deg, #C9531C 0%, #983310 100%);
-  box-shadow:
-    0 6px 26px rgba(0, 0, 0, 0.55),
-    0 0 34px rgba(184, 71, 24, 0.34);
-}
-
-/* Active chips and pills: a recessed dark ember with brass-amber ink, not a bright fill. */
-:root[data-theme="halloween"] .view-chip--active,
-:root[data-theme="halloween"] .rune[aria-pressed="true"] {
-  background: #241510;
-  color: #E5A95C;
-  box-shadow: inset 0 0 0 1px #C87D32, inset 0 2px 6px rgba(0, 0, 0, 0.5);
-}
-
-:root[data-theme="halloween"] .rune[aria-pressed="true"] .rune__key {
-  color: #E5A95C;
-}
-
-:root[data-theme="halloween"] .crypt-header__badge {
-  background: #241510;
-  color: #E5A95C;
-}
-
-.rune__label {
-  color: inherit;
-}
-
-/* The entry veil. A feathered brass lamp pool from overhead, with no hard edge. */
-:root[data-theme="halloween"] .crypt-veil__lamp {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      ellipse 62% 58% at 50% -4%,
-      rgba(217, 164, 65, 0.3) 0%,
-      rgba(217, 164, 65, 0.24) 14%,
-      rgba(217, 164, 65, 0.16) 30%,
-      rgba(217, 164, 65, 0.09) 48%,
-      rgba(217, 164, 65, 0.04) 66%,
-      rgba(217, 164, 65, 0) 86%
-    ),
-    radial-gradient(
-      ellipse 30% 36% at 50% 36%,
-      rgba(217, 164, 65, 0.12) 0%,
-      rgba(217, 164, 65, 0.06) 50%,
-      rgba(217, 164, 65, 0) 100%
-    );
-  animation: veil-lamp-breathe 7s ease-in-out infinite;
-}
-
-@keyframes veil-lamp-breathe {
+@keyframes ghost-breathe {
   0%,
   100% {
-    opacity: 0.9;
+    text-shadow: 0 0 8px #e99e6a22;
   }
   50% {
+    text-shadow: 0 0 15px #e99e6a77;
+  }
+}
+@keyframes caret-breathe {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+@keyframes chromatic-shiver {
+  0%,
+  100% {
+    transform: translateX(0);
+    text-shadow: none;
+  }
+  20% {
+    transform: translateX(-2px);
+    text-shadow:
+      2px 0 #e85a783f,
+      -2px 0 #5eead439;
+  }
+  40% {
+    transform: translateX(2px);
+    text-shadow:
+      -2px 0 #e85a783f,
+      2px 0 #5eead439;
+  }
+  70% {
+    transform: translateX(-1px);
+  }
+}
+@keyframes split-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
     opacity: 1;
+    transform: translateY(0);
   }
 }
 
-:root[data-theme="halloween"] .veil__filigree {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 1;
-  fill: color-mix(in srgb, var(--brass) 35%, transparent);
-  stroke: color-mix(in srgb, var(--brass) 38%, transparent);
-  stroke-width: 1px;
-  pointer-events: none;
+@media (min-width: 1600px) {
+  .document-paper {
+    padding-top: 60px;
+    padding-right: 85px;
+    padding-left: 110px;
+  }
+  .passage-prose {
+    font-size: 22px;
+  }
+  .pad-scroll {
+    padding-top: 19px;
+  }
+  .field-notes {
+    font-size: 12px;
+    line-height: 28px;
+  }
+  .note-line-numbers > span,
+  .line-number {
+    line-height: 28px;
+  }
+  .ember-command {
+    font-size: 12px;
+    line-height: 23px;
+  }
+  .pad-command-row {
+    min-height: 30px;
+  }
+  .command-comment {
+    font-size: 9px;
+    margin-left: 19px;
+  }
+  .event-message > p {
+    font-size: 12px;
+  }
 }
-
-:root[data-theme="halloween"] .veil__filigree path {
-  vector-effect: non-scaling-stroke;
+@media (max-width: 1150px) {
+  .document-paper {
+    padding-left: 73px;
+    padding-right: 37px;
+    padding-top: 37px;
+  }
+  .manuscript-ribbon-top {
+    gap: 17px;
+    padding: 0 24px;
+  }
+  .filter-ribbon {
+    padding: 0 24px;
+    gap: 20px;
+  }
+  .section-gutter {
+    right: calc(100% + 15px);
+    min-width: 40px;
+    font-size: 8px;
+  }
+  .passage-prose {
+    font-size: 19px;
+  }
+  .document-heading h1 {
+    font-size: 45px;
+  }
+  .document-subtitle {
+    font-size: 18px;
+  }
+  .desk-pane-heading,
+  .quick-command {
+    padding-left: 21px;
+    padding-right: 21px;
+  }
+  .pad-scroll {
+    padding-left: 16px;
+    padding-right: 15px;
+  }
+  .command-comment {
+    margin-left: 0;
+    font-size: 7px;
+  }
+  .ember-command {
+    font-size: 9px;
+    gap: 3px;
+  }
+  .field-notes {
+    font-size: 9px;
+  }
+  .pad-caption {
+    padding: 0 20px;
+  }
+  .pad-filetype {
+    font-size: 6px;
+  }
+  .event-stream {
+    padding-left: 21px;
+    padding-right: 21px;
+  }
+  .event-entry {
+    gap: 14px;
+  }
+  .event-message > p {
+    font-size: 9px;
+  }
+  .suggestions-label > span {
+    display: none;
+  }
+  .command-suggestions [role='option'] small {
+    font-size: 8px;
+  }
+  .command-suggestions [role='option'] > span {
+    font-size: 9px;
+  }
 }
-
-:root[data-theme="halloween"] .veil__dust {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 1;
-  pointer-events: none;
+@media (max-width: 900px) {
+  .workspace {
+    grid-template-columns: minmax(0, 59fr) minmax(0, 41fr);
+  }
+  .gate-corner-mark span {
+    font-size: 7px;
+    letter-spacing: 1px;
+  }
+  .sample-document-list {
+    gap: 20px;
+  }
+  .sample-document {
+    font-size: 15px;
+    gap: 8px;
+  }
+  .sample-number {
+    font-size: 8px;
+  }
+  .sample-document > svg {
+    width: 12px;
+  }
+  .ribbon-document-name {
+    font-size: 8px;
+  }
+  .manuscript-ribbon-top {
+    gap: 13px;
+  }
+  .workspace-wordmark {
+    font-size: 19px;
+    letter-spacing: 2px;
+  }
+  .health-indicator > span:nth-child(2) {
+    display: none;
+  }
+  .health-indicator {
+    gap: 4px;
+  }
+  .filter-ribbon {
+    gap: 17px;
+    padding: 0 23px;
+  }
+  .filter-button {
+    font-size: 9px;
+  }
+  .filter-book {
+    display: none;
+  }
+  .document-paper {
+    padding: 30px 28px 25px 64px;
+  }
+  .document-heading h1 {
+    font-size: 40px;
+  }
+  .document-byline {
+    font-size: 7px;
+    letter-spacing: 0.3px;
+    gap: 10px;
+  }
+  .passage-prose {
+    font-size: 18px;
+  }
+  .passage-content > h2 {
+    letter-spacing: 1px;
+    font-size: 7px;
+    gap: 5px;
+  }
+  .command-comment {
+    display: none;
+  }
+  .ember-command {
+    font-size: 10px;
+  }
+  .field-notes {
+    font-size: 8px;
+  }
+  .pad-section-hint {
+    font-size: 6px;
+  }
+  .desk-pane-heading h2 {
+    font-size: 7px;
+    letter-spacing: 1.3px;
+  }
+  .save-state {
+    font-size: 7px;
+  }
+  .pad-filetype {
+    display: none;
+  }
+  .inline-alert {
+    padding: 11px 9px;
+    gap: 8px;
+  }
+  .inline-alert > span:nth-child(2),
+  .inline-alert strong {
+    font-size: 9px;
+  }
+  .alert-section {
+    font-size: 8px;
+  }
+  .event-entry {
+    gap: 10px;
+  }
+  .event-entry > time {
+    width: 43px;
+    font-size: 7px;
+  }
+  .event-dot {
+    left: -7px;
+  }
+  .listening-indicator {
+    margin-left: 53px;
+    font-size: 11px;
+  }
+  .command-suggestions [role='option'] small {
+    display: none;
+  }
+  .command-suggestions [role='option'] > svg {
+    margin-left: auto;
+  }
 }
-
-/* The raven woodcut centred on the engraved orrery rings. */
-:root[data-theme="halloween"] .raven-stage {
-  position: relative;
-  width: clamp(11rem, 36vh, 19rem);
-  aspect-ratio: 1;
+@media (max-width: 700px) {
+  .gate-corner-mark {
+    top: 25px;
+    left: 25px;
+  }
+  .gate-corner-mark span {
+    display: none;
+  }
+  .gate-settings {
+    top: 23px;
+    right: 24px;
+    gap: 12px;
+  }
+  .gate-settings .sound-control {
+    font-size: 9px;
+  }
+  .gate-composition {
+    width: calc(100% - 48px);
+    padding: 65px 0 30px;
+  }
+  .gate-eyebrow {
+    font-size: 6px;
+    letter-spacing: 1.6px;
+    gap: 12px;
+  }
+  .gate-eyebrow > span {
+    width: 15px;
+  }
+  .illustration-stage {
+    width: 340px;
+    height: clamp(230px, 36vh, 330px);
+    margin-top: 10px;
+  }
+  .gate-wordmark {
+    font-size: clamp(70px, 16.7vw, 114px);
+    letter-spacing: 0.1em;
+    padding-left: 0.1em;
+  }
+  .gate-wordmark::after {
+    padding-left: 0.1em;
+  }
+  .gate-wordmark-wrap {
+    margin-top: -19px;
+  }
+  .gate-subtitle {
+    font-size: 19px;
+    margin-top: 14px;
+  }
+  .open-archive-button {
+    height: 44px;
+    margin-top: 23px;
+    min-width: 186px;
+  }
+  .sample-manuscripts {
+    margin-top: 33px;
+    max-width: 360px;
+  }
+  .sample-label {
+    font-size: 7px;
+    letter-spacing: 1.4px;
+  }
+  .sample-document-list {
+    grid-template-columns: 1fr;
+    margin-top: 15px;
+    gap: 0;
+  }
+  .sample-document {
+    padding: 11px 3px;
+    gap: 18px;
+    font-size: 17px;
+  }
+  .sample-document:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .sample-document > svg {
+    width: 14px;
+  }
+  .sample-number {
+    font-size: 8px;
+  }
+  .gate-frame {
+    inset: 13px;
+  }
+  .workspace {
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .workspace::-webkit-scrollbar {
+    display: none;
+  }
+  .manuscript-column {
+    flex: 0 0 89vw;
+    scroll-snap-align: start;
+  }
+  .command-column {
+    flex: 0 0 89vw;
+    scroll-snap-align: end;
+  }
+  .manuscript-ribbon-top {
+    padding: 0 22px;
+    height: 55px;
+  }
+  .quick-command {
+    height: 55px;
+  }
+  .filter-ribbon {
+    padding: 0 17px;
+    gap: 15px;
+  }
+  .filter-button {
+    font-size: 8px;
+  }
+  .filter-count {
+    font-size: 7px;
+    width: 11px;
+    height: 12px;
+  }
+  .document-paper {
+    padding: 28px 23px 40px 55px;
+  }
+  .document-eyebrow {
+    font-size: 6px;
+    letter-spacing: 1px;
+  }
+  .document-eyebrow svg {
+    width: 19px;
+  }
+  .document-heading h1 {
+    font-size: 37px;
+    letter-spacing: -0.5px;
+  }
+  .document-subtitle {
+    font-size: 17px;
+  }
+  .document-byline {
+    font-size: 6px;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 22px;
+  }
+  .document-rule {
+    margin-bottom: 28px;
+  }
+  .passage-prose {
+    font-size: 18px;
+    line-height: 1.65;
+  }
+  .section-gutter {
+    min-width: 34px;
+    right: calc(100% + 10px);
+    font-size: 7px;
+  }
+  .section-gutter > span {
+    font-size: 13px;
+  }
+  .section-heading-number {
+    display: none;
+  }
+  .passage-content > h2 {
+    font-size: 7px;
+    letter-spacing: 0.7px;
+  }
+  .inline-alert {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .alert-section {
+    display: none;
+  }
+  .split-reader-header {
+    padding: 0 17px;
+  }
+  .split-reader-header > div {
+    font-size: 7px;
+  }
+  .split-subtitle {
+    font-size: 12px;
+    margin-left: 4px;
+  }
+  .split-reader-body {
+    padding: 14px 18px 25px;
+  }
+  .split-title-row {
+    gap: 8px;
+  }
+  .split-title-row h2 {
+    font-size: 20px;
+  }
+  .split-reader-body > p {
+    font-size: 16px;
+  }
+  .split-directions {
+    gap: 0;
+  }
+  .desk-pane-heading h2 {
+    font-size: 8px;
+  }
+  .save-state {
+    font-size: 7px;
+  }
+  .field-notes {
+    font-size: 9px;
+  }
+  .ember-command {
+    font-size: 10px;
+  }
+  .command-comment {
+    display: inline;
+    font-size: 7px;
+  }
+  .pad-section-label {
+    font-size: 9px;
+  }
+  .event-message > p {
+    font-size: 10px;
+  }
+  .event-entry > time {
+    font-size: 8px;
+    width: 47px;
+  }
+  .event-entry {
+    gap: 16px;
+  }
+  .event-dot {
+    left: -10px;
+  }
+  .listening-indicator {
+    margin-left: 63px;
+  }
+  .mobile-pane-switch {
+    position: fixed;
+    right: 17px;
+    bottom: 16px;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid #ac7e4d5c;
+    color: var(--ember);
+    background: var(--desk);
+    box-shadow: 0 3px 20px #0004;
+    padding: 9px 12px;
+    font: 9px var(--mono);
+  }
 }
-
-:root[data-theme="halloween"] .raven-orrery {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  color: color-mix(in srgb, var(--brass) 70%, var(--lead));
+@media (max-height: 740px) and (min-width: 701px) {
+  .gate-composition {
+    padding: 53px 0 24px;
+  }
+  .illustration-stage {
+    height: 36vh;
+  }
+  .gate-wordmark {
+    font-size: 119px;
+  }
+  .gate-subtitle {
+    margin-top: 12px;
+    font-size: 20px;
+  }
+  .open-archive-button {
+    margin-top: 22px;
+    height: 42px;
+  }
+  .sample-manuscripts {
+    margin-top: 29px;
+  }
+  .sample-document-list {
+    margin-top: 13px;
+  }
+  .scriptorium {
+    flex-basis: 62%;
+  }
+  .pad-scroll {
+    padding-top: 1px;
+  }
+  .desk-pane-heading {
+    height: 39px;
+  }
+  .field-notes {
+    line-height: 21px;
+  }
+  .note-line-numbers > span,
+  .line-number {
+    line-height: 21px;
+  }
+  .pad-command-row {
+    min-height: 23px;
+  }
+  .ember-command {
+    line-height: 17px;
+  }
+  .pad-spacer {
+    height: 9px;
+  }
+  .pad-section-label {
+    height: 23px;
+  }
+  .pad-caption {
+    height: 26px;
+  }
 }
-
-:root[data-theme="halloween"] .raven-woodcut {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  height: clamp(6.5rem, 17vh, 8.4375rem);
-  width: auto;
-  transform: translate(-50%, -52%);
-  filter: drop-shadow(0 0 12px rgba(217, 164, 65, 0.4)) brightness(1.04);
+@media (max-height: 740px) and (max-width: 700px) {
+  .gate-composition {
+    padding-top: 67px;
+    padding-bottom: 25px;
+  }
+  .illustration-stage {
+    height: 28vh;
+    min-height: 182px;
+  }
+  .gate-wordmark {
+    font-size: clamp(66px, 16vw, 100px);
+  }
+  .gate-subtitle {
+    margin-top: 11px;
+    font-size: 18px;
+  }
+  .sample-manuscripts {
+    margin-top: 26px;
+  }
+  .sample-document {
+    padding-top: 9px;
+    padding-bottom: 9px;
+    font-size: 16px;
+  }
+  .open-archive-button {
+    margin-top: 19px;
+  }
+  .scriptorium {
+    flex-basis: 64%;
+  }
+  .pad-scroll {
+    padding-top: 0;
+  }
+  .field-notes {
+    line-height: 21px;
+  }
+  .note-line-numbers > span,
+  .line-number {
+    line-height: 21px;
+  }
+  .pad-spacer {
+    height: 7px;
+  }
+  .pad-command-row {
+    min-height: 24px;
+  }
+  .ember-command {
+    line-height: 18px;
+  }
+  .desk-pane-heading {
+    height: 41px;
+  }
 }
-
-/* The wordmark: refined upright serif, wide tracking, moon-ivory. Not italic. */
-:root[data-theme="halloween"] .crypt-hero__name {
-  font-family: var(--font-serif);
-  font-style: normal;
-  font-weight: 400;
-  font-size: clamp(2.75rem, 9vw, 5.5rem);
-  letter-spacing: 0.24em;
-  padding-left: 0.24em;
-  line-height: 1;
-  color: #F3EFE6;
-  text-shadow: 0 2px 28px rgba(217, 164, 65, 0.3);
+@media (max-height: 580px) {
+  .entry-gate {
+    align-items: flex-start;
+  }
+  .gate-composition {
+    padding-top: 60px;
+  }
 }
-
-/* The reading surface in halloween: a warm lamp glow at the top and a faint vellum grain. Prose stays moon-ivory on a dark
-   ground, so the glow is a few percent of brass and contrast is unchanged. */
-:root[data-theme="halloween"] .doc-pane {
-  background:
-    radial-gradient(ellipse 70% 220px at 50% 0%, rgba(217, 164, 65, 0.1), rgba(217, 164, 65, 0) 100%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .8 0 0 0 0 .7 0 0 0 0 .5 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
-    var(--paper);
-}
-
-/* Rising sparks along the two dark screen edges. They sit above the panes but ignore the pointer. */
-:root[data-theme="halloween"] .crypt-embers {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 30;
-  pointer-events: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  :root[data-theme="halloween"] .crypt-veil__lamp {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .entry-gate,
+  .workspace,
+  .passage {
+    filter: none !important;
+  }
+  .command-arcs {
+    display: none;
+  }
+  .blood-vignette {
+    box-shadow: none;
   }
 }
 
-/* An idle command line shows no hint row, so the rail's top stays slim. */
-.rail .command-line__hint:empty {
-  display: none;
+/* Augeron additions. Only the source editor and the bounded pad are new; both use UMBRA's own variables. */
+.editable-note-wrap--bounded {
+  max-height: 200px;
+  overflow-y: auto;
 }
-
-.rail .command-line {
-  border-bottom: 0;
-  padding: var(--space-2) var(--space-3);
+.source-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 6px 0 22px;
 }
-
-.rail .command-line__input {
-  font-size: var(--fs-14);
+.source-editor-area {
+  min-height: 46vh;
+  padding: 14px 16px;
+  overflow: auto;
+  background: var(--desk);
+  border: 1px solid var(--line);
+  color: var(--prose);
+  font: 12px/1.7 var(--mono);
+  white-space: pre-wrap;
+  resize: vertical;
+}
+.source-editor-actions {
+  display: flex;
+  gap: 18px;
 }
