@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type CSSProperties, type FocusEvent, type JSX, type KeyboardEvent, type MouseEvent } from "react";
 import { useWorkbench } from "../state/useWorkbenchStore";
 import { isRepeatClick } from "./clickGuard";
-import { lanternsFor, sheetVisibleIds, type Lantern, type LanternTone } from "./lanternModel";
+import { lanternsFor, isDenseRidge, sheetVisibleIds, type Lantern, type LanternTone } from "./lanternModel";
 import { noteRevealFailure, revealNode } from "./revealNode";
 import { rovingTarget } from "./rovingFocus";
 
@@ -32,6 +32,9 @@ export function LanternRidge(): JSX.Element {
   const ridgeRef = useRef<HTMLDivElement | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const stopId = tabStopId(lanterns, focusedId, selectedIds);
+  // Above 24 lanterns the 24px hit areas would overlap on one row, so the ridge becomes a sideways scroll track
+  // with at least 24px per lantern (see .lantern-ridge--dense in index.css). At 24 or fewer it is the single row.
+  const dense = isDenseRidge(lanterns.length);
 
   const onClick = (event: MouseEvent<HTMLDivElement>): void => {
     if (isRepeatClick(event.detail)) return;
@@ -54,31 +57,67 @@ export function LanternRidge(): JSX.Element {
   };
 
   // The arrow keys and Home and End move focus along the ridge. The move takes the focus, which then sets the Tab stop.
+  // A dense ridge then scrolls the focused lantern into view itself.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     const from = lanternIndexOf(event.target);
     if (from === null) return;
     const to = rovingTarget(event.key, from, lanterns.length);
     if (to === null) return;
     event.preventDefault();
-    ridgeRef.current?.querySelectorAll<HTMLElement>(".lantern").item(to)?.focus({ preventScroll: true });
+    const scroller = ridgeRef.current;
+    const lantern = scroller?.querySelectorAll<HTMLElement>(".lantern").item(to) ?? null;
+    lantern?.focus({ preventScroll: true });
+    if (dense && scroller && lantern) keepInView(scroller, lantern);
   };
 
+  // The track is the lanterns' containing block. The count feeds the dense track width (see index.css).
+  const trackStyle = dense ? ({ "--ridge-count": String(lanterns.length) } as CSSProperties) : undefined;
+
   return (
-    <div
-      ref={ridgeRef}
-      className="lantern-ridge"
-      role="group"
-      aria-label="Section lanterns"
-      onClick={onClick}
-      onFocus={onFocus}
-      onKeyDown={onKeyDown}
-    >
-      <span className="lantern-ridge__line" aria-hidden="true" />
-      {lanterns.map((lantern, index) => (
-        <LanternDot key={lantern.id} lantern={lantern} index={index} tabStop={lantern.id === stopId} />
-      ))}
+    <div className="lantern-ridge-frame">
+      <div
+        ref={ridgeRef}
+        className={dense ? "lantern-ridge lantern-ridge--dense" : "lantern-ridge"}
+        role="group"
+        aria-label="Section lanterns"
+        onClick={onClick}
+        onFocus={onFocus}
+        onKeyDown={onKeyDown}
+      >
+        <div className="lantern-ridge__track" style={trackStyle}>
+          <span className="lantern-ridge__line" aria-hidden="true" />
+          {lanterns.map((lantern, index) => (
+            <LanternDot key={lantern.id} lantern={lantern} index={index} tabStop={lantern.id === stopId} />
+          ))}
+        </div>
+      </div>
+      {dense ? (
+        <>
+          <span className="lantern-ridge__fade lantern-ridge__fade--start" aria-hidden="true" />
+          <span className="lantern-ridge__fade lantern-ridge__fade--end" aria-hidden="true" />
+        </>
+      ) : null}
     </div>
   );
+}
+
+/** The gap a focused lantern keeps from a scroll edge, so it is never drawn under an edge fade (--space-5, 24px). */
+const RIDGE_EDGE_PX = 24;
+
+/**
+ * Scrolls a dense ridge sideways just far enough to show a focused lantern clear of both edge fades. It sets scrollLeft
+ * itself. scrollIntoView would also scroll the bench, which is an overflow-hidden box.
+ */
+function keepInView(scroller: HTMLElement, lantern: HTMLElement): void {
+  const frame = scroller.getBoundingClientRect();
+  const visibleLeft = frame.left + scroller.clientLeft;
+  const visibleRight = visibleLeft + scroller.clientWidth;
+  const box = lantern.getBoundingClientRect();
+  if (box.left < visibleLeft + RIDGE_EDGE_PX) {
+    scroller.scrollLeft -= visibleLeft + RIDGE_EDGE_PX - box.left;
+  } else if (box.right > visibleRight - RIDGE_EDGE_PX) {
+    scroller.scrollLeft += box.right - (visibleRight - RIDGE_EDGE_PX);
+  }
 }
 
 /**

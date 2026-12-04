@@ -7,7 +7,15 @@ import {
   type DocumentTree,
   type NodeFlag,
 } from "@augeron/core";
-import { conflictParagraphCount, lanternsFor, sheetVisibleIds, visibleNodeIds } from "../src/components/lanternModel";
+import {
+  RIDGE_DENSE_THRESHOLD,
+  RIDGE_LANTERN_PX,
+  conflictParagraphCount,
+  isDenseRidge,
+  lanternsFor,
+  sheetVisibleIds,
+  visibleNodeIds,
+} from "../src/components/lanternModel";
 
 /** Four nodes in document order: heading §1, paragraph §1a, heading §1.1, paragraph §1.1a. */
 const PLAIN = "# A\n\nFirst paragraph.\n\n## B\n\nSecond paragraph.\n";
@@ -139,5 +147,23 @@ describe("conflictParagraphCount", () => {
 
   it("counts zero when no paragraph carries a contradiction", () => {
     expect(conflictParagraphCount(parseDocument(PLAIN))).toBe(0);
+  });
+});
+
+describe("isDenseRidge", () => {
+  it("returns false for 0, 1, and 24 lanterns, so a ridge of 24 or fewer keeps its single row", () => {
+    expect(isDenseRidge(0)).toBe(false);
+    expect(isDenseRidge(1)).toBe(false);
+    expect(isDenseRidge(24)).toBe(false);
+  });
+
+  it("returns true for 25 and 40 lanterns, the first count past the threshold and a longer ridge", () => {
+    expect(isDenseRidge(25)).toBe(true);
+    expect(isDenseRidge(40)).toBe(true);
+  });
+
+  it("sets the threshold at 24 nodes and the lantern hit area at 24px", () => {
+    expect(RIDGE_DENSE_THRESHOLD).toBe(24);
+    expect(RIDGE_LANTERN_PX).toBe(24);
   });
 });

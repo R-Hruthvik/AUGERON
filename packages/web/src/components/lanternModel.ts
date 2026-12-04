@@ -14,6 +14,17 @@ import {
 
 export type LanternTone = "normal" | "contradiction" | "broken";
 
+/** Above this many lanterns the ridge scrolls sideways instead of fitting every lantern into one row. */
+export const RIDGE_DENSE_THRESHOLD = 24;
+
+/** The width of one lantern's hit area in px. The dense track gives each lantern at least this much room. */
+export const RIDGE_LANTERN_PX = 24;
+
+/** True when the ridge draws its dense, scrolling track. Ridges with 24 or fewer lanterns keep the single row. */
+export function isDenseRidge(count: number): boolean {
+  return count > RIDGE_DENSE_THRESHOLD;
+}
+
 export interface Lantern {
   id: string;
   coordinate: string;

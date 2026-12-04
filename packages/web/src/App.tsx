@@ -51,8 +51,12 @@ export function App(): JSX.Element {
   const drawer = useShell((s) => s.drawer);
   const pinned = useShell((s) => s.pinned);
   const benchRef = useRef<HTMLDivElement | null>(null);
-  // A pinned drawer reserves its width on wide screens (see .stage--pinned in index.css).
-  const stageClass = pinned && drawer !== "closed" ? "stage stage--pinned" : "stage";
+  // A pinned drawer reserves its width on wide screens (see .stage--pinned in index.css). An open drawer, pinned or not,
+  // is kept clear of the ritual dock on mid-width screens (see .stage--drawer-open in index.css).
+  const drawerOpen = drawer !== "closed";
+  const stageClass = ["stage", pinned && drawerOpen ? "stage--pinned" : "", drawerOpen ? "stage--drawer-open" : ""]
+    .filter((part) => part.length > 0)
+    .join(" ");
 
   // While the veil is down the workbench is inert: no focus, no clicks, hidden from assistive tech.
   useEffect(() => {
