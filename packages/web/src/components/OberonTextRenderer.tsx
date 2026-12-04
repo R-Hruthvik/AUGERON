@@ -112,7 +112,7 @@ function markupSegments(text: string): Segment[] {
 function findSegments(text: string, markup: boolean, commands: boolean): Segment[] {
   const segments: Segment[] = commands
     ? scanCommandTokens(text)
-        .filter((token) => isRunnableToken(`${token.command.module}.${token.command.action}`))
+        .filter((token) => isLiveToken(text, token))
         .map((token) => ({ kind: "cmd" as const, start: token.start, raw: token.raw }))
     : [];
   for (const match of text.matchAll(REF_PATTERN)) {
@@ -127,6 +127,17 @@ function findSegments(text: string, markup: boolean, commands: boolean): Segment
 /** An https or http link is followed in a new tab. Anything else stays text, so no javascript: links can appear. */
 function safeHref(target: string): string | null {
   return /^https?:\/\//i.test(target) ? target : null;
+}
+
+/**
+ * True when a scanned token may render as a live command. AI.Config runs only when it is the whole line. The token scan
+ * stops at the first ")", so a key that contains ")" would otherwise run a shortened key and leave the rest in the pad.
+ */
+function isLiveToken(text: string, token: { raw: string; command: { module: string; action: string } }): boolean {
+  const moduleAction = `${token.command.module}.${token.command.action}`;
+  if (!isRunnableToken(moduleAction)) return false;
+  if (moduleAction === "AI.Config") return text.trim() === token.raw;
+  return true;
 }
 
 /**

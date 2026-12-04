@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX, type MouseEvent } from "react";
 import { BUILTIN_REGISTRY, commandLineAt, pipelineError } from "@augeron/core";
-import { dispatchLine, setToolText, useWorkbench } from "../state/useWorkbenchStore";
+import { dispatchLine, mentionsAiConfig, setToolText, useWorkbench } from "../state/useWorkbenchStore";
 import { OberonTextRenderer } from "./OberonTextRenderer";
 import { usePaneNudge } from "./usePaneNudge";
 import { MOD_KEY, isCoarsePointer } from "../platform";
@@ -65,6 +65,14 @@ function paneHint(): string {
   return `Middle-click or ${MOD_KEY}-click a command. ${MOD_KEY}+Enter runs the line at the cursor.`;
 }
 
+/** The pad line at the caret, when it holds AI.Config. Such a line runs whole, so a key that contains ")" is never cut short. */
+function aiConfigLineAt(text: string, caret: number): string | null {
+  const start = caret === 0 ? 0 : text.lastIndexOf("\n", caret - 1) + 1;
+  const end = text.indexOf("\n", caret);
+  const line = text.slice(start, end === -1 ? text.length : end).trim();
+  return mentionsAiConfig(line) ? line : null;
+}
+
 /**
  * System.Tool is the command pad under the command line. Two modes. The rendered mode keeps every token live,
  * grouped by what the command does, with a one-line note after each command. A click on blank space or on a
@@ -118,7 +126,8 @@ export function SystemToolPane(): JSX.Element {
             // Ctrl/Cmd+Enter runs the line at the cursor, as a click on its token would. It never inserts a newline.
             if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
               event.preventDefault();
-              const line = commandLineAt(text, event.currentTarget.selectionStart);
+              const caret = event.currentTarget.selectionStart;
+              const line = aiConfigLineAt(text, caret) ?? commandLineAt(text, caret);
               if (line === null) flash(`${MOD_KEY}+Enter: no command on this line.`);
               else void dispatchLine(line);
             }

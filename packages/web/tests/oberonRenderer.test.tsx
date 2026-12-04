@@ -62,6 +62,22 @@ describe("OberonTextRenderer links", () => {
   });
 });
 
+describe("OberonTextRenderer AI.Config tokens (W-SEC-1)", () => {
+  it("makes a whole-line AI.Config() token live, so a pad line can clear the key", async () => {
+    const renderer = await loadRenderer();
+    const html = render(renderer, "AI.Config()");
+
+    expect(html).toContain("cmd-token");
+  });
+
+  it("does not make a truncated key token live, because it would run a shortened key", async () => {
+    const renderer = await loadRenderer();
+    const html = render(renderer, "AI.Config(sk-AB)CD-SECRET)");
+
+    expect(html).not.toContain("cmd-token");
+  });
+});
+
 describe("OberonTextRenderer commands", () => {
   it("makes a registered command a live token", async () => {
     const renderer = await loadRenderer();

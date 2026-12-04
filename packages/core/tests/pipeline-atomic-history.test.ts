@@ -29,6 +29,7 @@ describe("atomic pipelines (W-COR-9)", () => {
     const entry = after.log.at(-1);
     expect(entry?.error).toBe("No paragraph or heading at §99z.");
     expect(entry?.body).toContain("ERROR: No paragraph or heading at §99z.");
+    expect(entry?.body).toContain("Earlier stages in this line were rolled back.");
   });
 
   it("a failing first stage returns the input state object unchanged", async () => {

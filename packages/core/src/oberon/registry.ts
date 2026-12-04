@@ -277,7 +277,10 @@ export async function runLine(
     return { ...state, log: [...state.log, { title: line.trim(), body: "", error: checked.error }] };
   }
   const result = await runPipeline(state, line, registry, options);
-  const body = result.sections.join("\n\n");
+  // The sections of earlier stages still show what they did, so a failed line says that none of it was kept.
+  const rolledBack = "Earlier stages in this line were rolled back. Nothing from this line was kept.";
+  const sections = result.sections.join("\n\n");
+  const body = result.error !== undefined && result.sections.length > 1 ? `${sections}\n\n${rolledBack}` : sections;
   const combined: LogEntry =
     result.error === undefined
       ? { title: line.trim(), body }

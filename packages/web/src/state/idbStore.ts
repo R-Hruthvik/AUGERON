@@ -7,6 +7,8 @@ const STORE_NAME = "state";
 
 let dbPromise: Promise<IDBDatabase> | undefined;
 let persistRequested = false;
+/** True while a blocked open request is still waiting. A new open waits for it, so blocked requests never pile up. */
+let blockedOpenPending = false;
 
 /** Clears the cached connection, but only when it is still `pending`. A newer connection is left alone. */
 function forgetDatabase(pending: Promise<IDBDatabase>): void {
@@ -15,6 +17,9 @@ function forgetDatabase(pending: Promise<IDBDatabase>): void {
 
 function openDatabase(): Promise<IDBDatabase> {
   if (dbPromise !== undefined) return dbPromise;
+  if (blockedOpenPending) {
+    return Promise.reject(new Error("IndexedDB is blocked by another open copy of Augeron. Close the other tabs and reload."));
+  }
   const pending: Promise<IDBDatabase> = new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof indexedDB === "undefined") {
       reject(new Error("IndexedDB is not available."));
@@ -29,11 +34,13 @@ function openDatabase(): Promise<IDBDatabase> {
     };
     request.onblocked = () => {
       abandoned = true;
+      blockedOpenPending = true;
       forgetDatabase(pending);
       reject(new Error("IndexedDB is blocked by another open copy of Augeron. Close the other tabs and reload."));
     };
     request.onsuccess = () => {
       const db = request.result;
+      blockedOpenPending = false;
       if (abandoned) {
         db.close();
         return;
@@ -46,7 +53,10 @@ function openDatabase(): Promise<IDBDatabase> {
       db.onclose = () => forgetDatabase(pending);
       resolve(db);
     };
-    request.onerror = () => reject(request.error ?? new Error("IndexedDB could not open."));
+    request.onerror = () => {
+      blockedOpenPending = false;
+      reject(request.error ?? new Error("IndexedDB could not open."));
+    };
   });
   dbPromise = pending;
   // A failed open is not cached, so the next call tries again.

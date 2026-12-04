@@ -182,9 +182,13 @@ export function logKey(entry: LogEntry): number {
   return logKeySeq;
 }
 
-/** Set once AI.Config's refusal or a storage notice has been logged, so the storage notice appears once per page load. */
-let backupNoticed = false;
+/** Set once the "not saved" notice has been logged, so it appears once per page load. */
 let storageFailureNoticed = false;
+/**
+ * Counts each change to the undo history or the document text. Spec.Audit's review is tagged with the count when
+ * it is queued, and it is dropped when the count has moved, so a review never describes a document the reader left.
+ */
+let documentRevision = 0;
 /** A backup notice waiting for the initial log, written while the payload was read. */
 let pendingBackupText: string | null = null;
 /** False once a backup could not be made. Writes to that store are then skipped, so the unreadable data survives. */
@@ -463,9 +467,8 @@ function backupNoticeText(key: string | null): string {
     : `Saved workbench data could not be read. The original is kept under the key ${key}.`;
 }
 
-/** A log entry for the backup notice. It marks the notice as shown, so it appears once per page load. */
+/** A log entry for a backup notice. */
 function backupEntry(text: string): LogEntry {
-  backupNoticed = true;
   return stamp({ title: "Augeron", body: text });
 }
 
@@ -500,13 +503,18 @@ function readPersisted(): Persisted | null {
   return saved;
 }
 
+/** The pad text as the store writes it, and as core reads it. A line that mentions AI.Config is stored and passed in redacted. */
+function redactPad(text: string): string {
+  return text.replace(CONFIG_LINE, "AI.Config()");
+}
+
 /** The workbench payload as the store writes it. */
 function payloadOf(state: UiState): Persisted {
   return {
     v: PAYLOAD_VERSION,
     markdown: serializeTree(state.wb.history.present),
     // A key typed into AI.Config must not be written to storage. Any line that mentions AI.Config is stored redacted.
-    toolText: state.toolText.replace(CONFIG_LINE, "AI.Config()"),
+    toolText: redactPad(state.toolText),
     reviews: state.wb.reviews,
     comments: state.wb.comments,
   };
@@ -601,7 +609,8 @@ function veilSeen(): boolean {
 /** The pad to show for a saved payload. Retired default pads become the current default, and retired theme names are renamed. */
 function toolTextFrom(saved: Persisted | null): string {
   if (saved === null || LEGACY_TOOL_TEXTS.has(saved.toolText)) return DEFAULT_TOOL_TEXT;
-  return saved.toolText
+  // Redacted on load too, so a key tail saved by an earlier build never shows in the pad.
+  return redactPad(saved.toolText)
     .replaceAll("View.Theme(exhumed)", "View.Theme(dark)")
     .replaceAll("View.Theme(paper)", "View.Theme(light)");
 }
@@ -657,9 +666,20 @@ export function getState(): UiState {
 function setState(patch: Partial<UiState>): void {
   let next: UiState = { ...state, ...patch };
   if (next.wb.log.length > LOG_LIMIT) next = { ...next, wb: capLog(next.wb) };
+  if (historyChanged(state.wb.history, next.wb.history)) documentRevision += 1;
   state = next;
   schedulePersist();
   for (const listener of listeners) listener();
+}
+
+/**
+ * True when the document changed: a snapshot was added or removed (commit, undo, redo), or the present text differs.
+ * A flag-only or view-only update keeps the same past, future and text, so it does not count.
+ */
+function historyChanged(before: WorkbenchState["history"], after: WorkbenchState["history"]): boolean {
+  if (before === after) return false;
+  if (before.past !== after.past || before.future !== after.future) return true;
+  return before.present !== after.present && serializeTree(before.present) !== serializeTree(after.present);
 }
 
 /** Keeps the newest LOG_LIMIT - 1 entries after the first one. The first entry is the welcome block, so it stays. */
@@ -677,10 +697,10 @@ function subscribe(listener: () => void): () => void {
 }
 
 /**
- * Copies an unreadable IndexedDB record under the first free backup key, before any write can replace it. When the copy
- * fails, IndexedDB writes stay off for this page load, so the record is not lost.
+ * Copies an IndexedDB record under the first free backup key, before any write can replace it. Resolves to the key, or
+ * null when the copy failed. A failed copy turns IndexedDB writes off for this page load, so the record is not lost.
  */
-async function backupIdbRecord(raw: string): Promise<void> {
+async function copyIdbRecordAside(raw: string): Promise<string | null> {
   let key: string | null = null;
   try {
     for (let n = 0; n < MAX_BACKUPS && key === null; n += 1) {
@@ -693,7 +713,13 @@ async function backupIdbRecord(raw: string): Promise<void> {
     key = null;
   }
   if (key === null) idbWriteAllowed = false;
-  if (!backupNoticed) appendLog(backupEntry(backupNoticeText(key)));
+  return key;
+}
+
+/** Copies an unreadable IndexedDB record aside and logs the notice. Every backup is announced, whichever store it came from. */
+async function backupIdbRecord(raw: string): Promise<void> {
+  const key = await copyIdbRecordAside(raw);
+  appendLog(backupEntry(backupNoticeText(key)));
 }
 
 /**
@@ -723,7 +749,19 @@ async function restoreFromIndexedDb(): Promise<void> {
     state.wb.comments === start.wb.comments &&
     state.toolText === start.toolText &&
     !state.sourceEdit;
-  if (!untouched) return;
+  if (!untouched) {
+    // The user edited before the stored copy loaded, so the copy is not applied. The next write would replace it,
+    // so it is kept under a backup key first, and the log says where.
+    const key = await copyIdbRecordAside(raw);
+    appendLog(
+      backupEntry(
+        key === null
+          ? "Saved workbench data was not loaded, because you edited first, and it could not be copied to a backup key. This session will not overwrite it."
+          : `Saved workbench data was not loaded, because you edited first. A copy is kept under the key ${key}.`,
+      ),
+    );
+    return;
+  }
   const wb = state.wb;
   const restored: WorkbenchState = {
     ...wb,
@@ -1373,13 +1411,12 @@ function runNliInBackground(): void {
 
 /**
  * Adds the advisory review after a Spec.Audit run. The deterministic flags are already in the log. The review is
- * dropped when the document text or the undo depth changed while the model was answering, because the review
- * would then describe a document the reader no longer has.
+ * dropped when the document changed (an edit, an undo, or a redo) while the model was answering. The revision is the
+ * count taken right after the audit was committed, so a view switch or a flag-only update does not drop it.
  */
-async function appendAiReview(markdown: string, report: string, pastLength: number): Promise<void> {
+async function appendAiReview(markdown: string, report: string, revision: number): Promise<void> {
   const result = await reviewAudit(markdown, report);
-  const now = state.wb.history;
-  if (now.past.length !== pastLength || serializeTree(now.present) !== markdown) return;
+  if (documentRevision !== revision) return;
   const note = result.sent === null ? "" : `${result.sent}\n`;
   const body = result.ok
     ? `${note}Advisory only. The flags above are unchanged.\n\n${result.text}`
@@ -1463,7 +1500,7 @@ export function dispatchLine(line: string, options: { commandId?: string; source
     }
     const before = state.wb;
     const stages = splitPipeline(trimmed);
-    let next = await runLine(before, trimmed, BUILTIN_REGISTRY, { padText: state.toolText });
+    let next = await runLine(before, trimmed, BUILTIN_REGISTRY, { padText: redactPad(state.toolText) });
     const entry = next.log.at(-1);
     if (entry) loggedAt.set(entry, Date.now());
     const auditRan = stages.includes("Spec.Audit");
@@ -1479,10 +1516,10 @@ export function dispatchLine(line: string, options: { commandId?: string; source
       next = { ...next, history: reaudit(next.history) };
     }
     next = revalidateSelection(before.history.present, next);
-    // The review is started after the commit below. It carries the document text and undo depth it was built from.
+    // The review is started after the commit below. It carries the document text it was built from.
     const review =
       auditRan && entry && !entry.error && isLlmConfigured()
-        ? { markdown: serializeTree(next.history.present), report: entry.body, pastLength: next.history.past.length }
+        ? { markdown: serializeTree(next.history.present), report: entry.body }
         : null;
     const exportAt = stages.findIndex((stage) => stage === "System.Export" || stage === "Review.Export");
     const exportToken = stages[exportAt];
@@ -1492,7 +1529,7 @@ export function dispatchLine(line: string, options: { commandId?: string; source
       const last = exportAt === stages.length - 1;
       const upTo = last
         ? next
-        : await runLine(before, stages.slice(0, exportAt + 1).join(" -> "), BUILTIN_REGISTRY, { padText: state.toolText });
+        : await runLine(before, stages.slice(0, exportAt + 1).join(" -> "), BUILTIN_REGISTRY, { padText: redactPad(state.toolText) });
       const exportEntry = upTo.log.at(-1);
       if (exportEntry && !exportEntry.error) {
         // When System.Export is the last stage, core has already written the audited Markdown into the log body. That text
@@ -1536,7 +1573,8 @@ export function dispatchLine(line: string, options: { commandId?: string; source
       highlight: affected.length > 0 ? new Set(affected) : state.highlight,
       auditNonce: auditRan && entry && !entry.error ? nonce : state.auditNonce,
     });
-    if (review) void appendAiReview(review.markdown, review.report, review.pastLength);
+    // The review is tagged with the revision after this commit. Any later undo, redo, or text change drops it.
+    if (review) void appendAiReview(review.markdown, review.report, documentRevision);
     if (affected.length > 0) {
       clearTimeout(highlightTimer);
       highlightTimer = setTimeout(() => setState({ highlight: EMPTY_HIGHLIGHT }), HIGHLIGHT_MS);

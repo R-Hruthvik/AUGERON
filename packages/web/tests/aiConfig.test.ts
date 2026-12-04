@@ -123,4 +123,44 @@ describe("AI.Config key handling", () => {
 
     expect(serializeTree(store.getState().wb.history.present)).toBe(before);
   });
+
+  it("drops an AI review when an undo returns the same text before the model answers", async () => {
+    const { store } = await load();
+    let release: ((response: Response) => void) | undefined;
+    vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => { release = resolve; }));
+
+    await store.dispatchLine("AI.Config(sk-undo-8)");
+    await store.dispatchLine("Spec.Audit");
+    await store.dispatchLine("Doc.InjectFlaw");
+    await store.dispatchLine("System.Undo");
+    release?.(chatResponse("Check the cache TTL."));
+    await settle();
+
+    expect(store.getState().wb.log.some((entry) => entry.title === "AI.Review")).toBe(false);
+  });
+
+  it("keeps an AI review when only a view changed before the model answered", async () => {
+    const { store } = await load();
+    let release: ((response: Response) => void) | undefined;
+    vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => { release = resolve; }));
+
+    await store.dispatchLine("AI.Config(sk-view-3)");
+    await store.dispatchLine("Spec.Audit");
+    await store.dispatchLine("View.Spec(u)");
+    release?.(chatResponse("Check the cache TTL."));
+    await settle();
+
+    expect(store.getState().wb.log.some((entry) => entry.title === "AI.Review")).toBe(true);
+  });
+
+  it("keeps a key typed into the pad out of Tool.Check output", async () => {
+    const { store } = await load();
+    store.setToolText("Spec.Audit\nAI.Config(sk-check-4)\nTool.Check");
+
+    await store.dispatchLine("Tool.Check");
+
+    const log = JSON.stringify(store.getState().wb.log);
+    expect(log).not.toContain("sk-check-4");
+    expect(log).toContain("Line 2: AI.Config()");
+  });
 });
