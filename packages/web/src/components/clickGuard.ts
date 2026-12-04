@@ -16,6 +16,15 @@ export function nextToggle(current: boolean, detail: number): boolean {
 }
 
 /**
+ * True for an auto-repeat keydown of Enter or Space. Holding either key repeats keydown. A focused button turns each
+ * repeat into a click, and a row or command line runs its action on the keydown itself. Each of those must ignore the
+ * repeats, so one held key acts once.
+ */
+export function isRepeatActivation(key: string, repeat: boolean): boolean {
+  return repeat && (key === "Enter" || key === " ");
+}
+
+/**
  * True when a click runs its command as a Ctrl- or Cmd-click: the modifier is held and the click is not a repeat of a
  * double-click.
  */

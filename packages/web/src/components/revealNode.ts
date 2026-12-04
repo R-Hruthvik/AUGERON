@@ -62,6 +62,14 @@ export async function revealNode(target: RevealTarget, overrides: Partial<Reveal
 }
 
 /**
+ * The System.Log text for a reveal that did not reach the sheet. It states the result only. The reader has already
+ * seen the View.Spec(a) advice from the tooltip, so the message does not repeat it.
+ */
+export function revealFailureText(coordinate: string): string {
+  return `Could not show ${coordinate}: it is still not on the sheet.`;
+}
+
+/**
  * Logs a reveal that did not reach the sheet. The crypt header and the split pane have no hint line of their own, so the
  * System.Log is the place a failed Jump or lantern click is reported.
  */
@@ -69,6 +77,6 @@ export function noteRevealFailure(coordinate: string): void {
   appendLog({
     title: `Reveal ${coordinate}`,
     body: "",
-    error: `${coordinate} did not come into view. Run View.Spec(a), then try again.`,
+    error: revealFailureText(coordinate),
   });
 }

@@ -4,7 +4,7 @@ import { dispatchLine, mentionsAiConfig, setToolText, useWorkbench } from "../st
 import { OberonTextRenderer } from "./OberonTextRenderer";
 import { usePaneNudge } from "./usePaneNudge";
 import { MOD_KEY, isCoarsePointer } from "../platform";
-import { nextToggle } from "./clickGuard";
+import { isRepeatActivation, nextToggle } from "./clickGuard";
 
 /** A pad line that is one command followed by a description: "Spec.Audit  flags contradictions". */
 const COMMAND_WITH_NOTE = /^(\S+)\s{2,}(\S.*)$/;
@@ -135,6 +135,8 @@ export function SystemToolPane(): JSX.Element {
             // Ctrl/Cmd+Enter runs the line at the cursor, as a click on its token would. It never inserts a newline.
             if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
               event.preventDefault();
+              // A held Enter repeats keydown. Only the first press runs the line.
+              if (isRepeatActivation(event.key, event.repeat)) return;
               const caret = event.currentTarget.selectionStart;
               const line = aiConfigLineAt(text, caret) ?? commandLineAt(text, caret);
               if (line === null) flash(`${MOD_KEY}+Enter: no command on this line.`);

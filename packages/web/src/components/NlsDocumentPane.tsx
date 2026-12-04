@@ -23,7 +23,7 @@ import {
 } from "../state/useWorkbenchStore";
 import { BriefView } from "./BriefView";
 import { HiddenFooter } from "./HiddenFooter";
-import { isRepeatClick } from "./clickGuard";
+import { isRepeatActivation, isRepeatClick } from "./clickGuard";
 import { hasMarginCallouts } from "./marginLane";
 import { FOLD_MS, prefersReducedMotion } from "./motion";
 import { MarkdownBlock } from "./MarkdownBlock";
@@ -183,7 +183,8 @@ function NodeTree({
     if (event.target !== event.currentTarget) return;
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      toggleNode(node.id);
+      // A held key repeats keydown. Toggling on each repeat would flip the selection back and forth.
+      if (!isRepeatActivation(event.key, event.repeat)) toggleNode(node.id);
     }
   };
   const text = displayContent(item);

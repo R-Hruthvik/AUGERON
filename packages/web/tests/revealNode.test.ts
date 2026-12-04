@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REVEAL_BUDGET_MS, REVEAL_MAX_FRAMES, revealNode, type RevealDeps } from "../src/components/revealNode";
+import { REVEAL_BUDGET_MS, REVEAL_MAX_FRAMES, revealFailureText, revealNode, type RevealDeps } from "../src/components/revealNode";
 import { FOLD_MS } from "../src/components/motion";
 
 const FRAME_MS = 16;
@@ -95,5 +95,15 @@ describe("revealNode", () => {
       dispatch: () => Promise.reject(new Error("dispatch failed")),
     };
     await expect(revealNode(hidden, { ...fakeBrowser(0).deps, ...failing })).rejects.toThrow("dispatch failed");
+  });
+});
+
+describe("revealFailureText", () => {
+  it("says the paragraph is still not on the sheet", () => {
+    expect(revealFailureText("§1.2a")).toBe("Could not show §1.2a: it is still not on the sheet.");
+  });
+
+  it("does not repeat the View.Spec(a) advice, which the reader already saw", () => {
+    expect(revealFailureText("§1.2a")).not.toContain("View.Spec");
   });
 });

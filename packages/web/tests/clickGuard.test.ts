@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRepeatClick, nextToggle, runsOnModifiedClick } from "../src/components/clickGuard";
+import { isRepeatActivation, isRepeatClick, nextToggle, runsOnModifiedClick } from "../src/components/clickGuard";
 
 describe("isRepeatClick", () => {
   it("lets a single click through", () => {
@@ -35,6 +35,23 @@ describe("nextToggle", () => {
   it("does not revert a pressed toggle on a double-click that starts from true", () => {
     const afterFirst = nextToggle(true, 1);
     expect(nextToggle(afterFirst, 2)).toBe(false);
+  });
+});
+
+describe("isRepeatActivation", () => {
+  it("is true for an auto-repeat Enter or Space", () => {
+    expect(isRepeatActivation("Enter", true)).toBe(true);
+    expect(isRepeatActivation(" ", true)).toBe(true);
+  });
+
+  it("is false for the first press of Enter or Space", () => {
+    expect(isRepeatActivation("Enter", false)).toBe(false);
+    expect(isRepeatActivation(" ", false)).toBe(false);
+  });
+
+  it("is false for a repeating key that does not activate a control", () => {
+    expect(isRepeatActivation("a", true)).toBe(false);
+    expect(isRepeatActivation("ArrowRight", true)).toBe(false);
   });
 });
 

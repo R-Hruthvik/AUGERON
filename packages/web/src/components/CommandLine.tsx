@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type JSX, type KeyboardEvent, type MouseEven
 import { dispatchLine, rejectLine } from "../state/useWorkbenchStore";
 import { parseCommandLine } from "../state/slashCommands";
 import { suggestCommands } from "../state/commandSuggestions";
+import { isRepeatActivation } from "./clickGuard";
 
 const HINT_ID = "command-line-hint";
 const LIST_ID = "command-line-suggestions";
@@ -9,7 +10,7 @@ const optionId = (index: number): string => `command-line-option-${index}`;
 
 /**
  * The command line over System.Tool. It takes a slash form (/audit, /view u, /find legal hold) or a
- * Module.Action token. While the reader types a command name, a list of up to five completions opens under the field.
+ * Module.Action token. While the reader types a command name, a list of up to five completions opens above the field.
  * ArrowUp and ArrowDown move the highlight. Tab fills the field with the highlighted name without running it, and a
  * click on a name does the same. Enter runs the typed text, never the highlighted name. The expansion shows inline
  * under the field: "runs Spec.Audit". An unknown slash name lists the three closest names as text the reader can click.
@@ -56,7 +57,8 @@ export function CommandLine(): JSX.Element {
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (event.key === "Enter") {
       event.preventDefault();
-      submit();
+      // A held Enter repeats keydown. Only the first press submits.
+      if (!isRepeatActivation(event.key, event.repeat)) submit();
     } else if (event.key === "Escape") {
       update("");
     } else if (open && event.key === "ArrowDown") {

@@ -6,6 +6,7 @@ import { ObsidianTooltip } from "./components/ObsidianTooltip";
 import { RightDrawer, closeDrawerKeepingFocus } from "./components/RightDrawer";
 import { RitualDock } from "./components/RitualDock";
 import { ThresholdVeil } from "./components/ThresholdVeil";
+import { isRepeatActivation } from "./components/clickGuard";
 import { clearSelection, dispatchLine, getState, useWorkbench } from "./state/useWorkbenchStore";
 import { advanceUnread, getShell, shellAction, useShell } from "./state/shellStore";
 
@@ -69,6 +70,16 @@ export function App(): JSX.Element {
     if (previous === log) return;
     shellAction({ type: "setUnread", unread: advanceUnread(previous, log, getShell().unread) });
   }, [log]);
+
+  // A focused button turns each held Enter repeat into a click. This capture listener stops those repeats before any
+  // button sees them, so every command button is covered, including ones added later. Only the repeats are stopped.
+  useEffect(() => {
+    const onRepeatKey = (event: KeyboardEvent): void => {
+      if (event.target instanceof HTMLButtonElement && isRepeatActivation(event.key, event.repeat)) event.preventDefault();
+    };
+    window.addEventListener("keydown", onRepeatKey, true);
+    return () => window.removeEventListener("keydown", onRepeatKey, true);
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {

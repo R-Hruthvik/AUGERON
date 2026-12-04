@@ -1,7 +1,7 @@
 import { useRef, useState, type JSX, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { dispatchLine } from "../state/useWorkbenchStore";
 import { MOD_KEY, isCoarsePointer } from "../platform";
-import { isRepeatClick } from "./clickGuard";
+import { isRepeatActivation, isRepeatClick } from "./clickGuard";
 
 interface Props {
   /** Text shown in the document or pad, as written. */
@@ -74,10 +74,11 @@ export function CommandToken({
     onPlainClick?.(command);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
-    // Enter runs with or without the plain-click rule. Preventing the default stops a second click event.
+    // Enter runs with or without the plain-click rule. Preventing the default stops a second click event. A held Enter
+    // repeats keydown, so only the first press runs the command.
     if (event.key === "Enter") {
       event.preventDefault();
-      run();
+      if (!isRepeatActivation(event.key, event.repeat)) run();
     }
   };
 

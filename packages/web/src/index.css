@@ -1483,18 +1483,21 @@ strong {
   color: var(--lead);
 }
 
-/* The completion list. It floats under the field, over the rows below it, and does not move the layout. */
+/* The completion list. It opens above the field, over the manuscript, because the dock sits at the bottom of the stage and a
+   list below it would clip. max-height keeps it inside the stage on short screens, and overflow scrolls the rest. */
 .command-line__field {
   position: relative;
 }
 
 .command-line__suggestions {
   position: absolute;
-  top: 100%;
+  bottom: 100%;
   left: 0;
   right: 0;
   z-index: 30;
-  margin: var(--space-1) 0 0;
+  max-height: min(12rem, 45vh);
+  overflow-y: auto;
+  margin: 0 0 var(--space-1);
   padding: var(--space-1) 0;
   list-style: none;
   background: var(--paper);

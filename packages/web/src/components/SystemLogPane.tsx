@@ -10,13 +10,16 @@ import { usePaneNudge } from "./usePaneNudge";
  */
 export function SystemLogPane(): JSX.Element {
   const log = useWorkbench((s) => s.wb.log);
-  const endRef = useRef<HTMLDivElement | null>(null);
+  // The scrollable stream. Scrolling it directly keeps the change inside the stream. scrollIntoView would also scroll
+  // the clipped .stage while the drawer is off-canvas, which shifts the manuscript and the dock sideways.
+  const streamRef = useRef<HTMLDivElement | null>(null);
   const { nudge, showNudge } = usePaneNudge();
   const newest = log[log.length - 1];
   const tail = newest ? logKey(newest) : 0;
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
+    const stream = streamRef.current;
+    if (stream) stream.scrollTop = stream.scrollHeight;
     // Keyed on the newest entry, not the length. The log holds at LOG_LIMIT entries, so its length stops growing.
   }, [tail]);
 
@@ -28,7 +31,7 @@ export function SystemLogPane(): JSX.Element {
           {nudge ?? "Append-only. Click a line to expand it."}
         </span>
       </header>
-      <div className="log-pane__stream" role="log" aria-label="System.Log">
+      <div ref={streamRef} className="log-pane__stream" role="log" aria-label="System.Log">
         {log.length === 0 ? (
           <p className="log-pane__empty">
             Commands you run appear here. Try <OberonTextRenderer text="Spec.Audit" idPrefix="log-empty" plainClickRuns={true} />.
@@ -38,7 +41,6 @@ export function SystemLogPane(): JSX.Element {
             <LogEntry key={logKey(entry)} entry={entry} index={index} onPlainClick={showNudge} />
           ))
         )}
-        <div ref={endRef} />
       </div>
     </div>
   );
