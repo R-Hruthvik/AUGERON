@@ -12,10 +12,13 @@ export function SystemLogPane(): JSX.Element {
   const log = useWorkbench((s) => s.wb.log);
   const endRef = useRef<HTMLDivElement | null>(null);
   const { nudge, showNudge } = usePaneNudge();
+  const newest = log[log.length - 1];
+  const tail = newest ? logKey(newest) : 0;
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
-  }, [log.length]);
+    // Keyed on the newest entry, not the length. The log holds at LOG_LIMIT entries, so its length stops growing.
+  }, [tail]);
 
   return (
     <div className="log-pane">

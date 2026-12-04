@@ -25,7 +25,7 @@ import { BriefView } from "./BriefView";
 import { HiddenFooter } from "./HiddenFooter";
 import { isRepeatClick } from "./clickGuard";
 import { hasMarginCallouts } from "./marginLane";
-import { prefersReducedMotion } from "./motion";
+import { FOLD_MS, prefersReducedMotion } from "./motion";
 import { MarkdownBlock } from "./MarkdownBlock";
 import { OberonTextRenderer } from "./OberonTextRenderer";
 import { FlagLeader, RedlineCallout } from "./RedlineCallout";
@@ -357,9 +357,6 @@ function countNodes(tree: DocumentTree): number {
  * The Document Track sheet: registration marks at the corners, a small head with the node count, and the document
  * body in three columns (address, text, redline margin). Document commands live in the crypt header.
  */
-/** Paragraphs fold out for this long before the new view replaces them. Matches --dur-slow. */
-const FOLD_MS = 280;
-
 export function NlsDocumentPane(): JSX.Element {
   const tree = useWorkbench((s) => s.wb.history.present);
   const view = useWorkbench((s) => s.wb.activeViewSpec);

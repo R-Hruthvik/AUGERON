@@ -4,7 +4,7 @@ import { closeSplit, useWorkbench } from "../state/useWorkbenchStore";
 import { isRepeatClick } from "./clickGuard";
 import { sheetVisibleIds } from "./lanternModel";
 import { focusCoordRow } from "./scrollToCoord";
-import { revealNode } from "./revealNode";
+import { noteRevealFailure, revealNode } from "./revealNode";
 import { MarkdownBlock } from "./MarkdownBlock";
 import { OberonTextRenderer } from "./OberonTextRenderer";
 import { RedlineCallout } from "./RedlineCallout";
@@ -34,9 +34,13 @@ export function CoordinateSplitPane({ coord }: { coord: string }): JSX.Element {
 
   const jump = (event: MouseEvent<HTMLButtonElement>): void => {
     if (!node || isRepeatClick(event.detail)) return;
-    void revealNode({ id: node.id, coordinate: coord, onSheet }).then((found) => {
-      if (found) focusCoordRow(coord);
-    });
+    void revealNode({ id: node.id, coordinate: coord, onSheet }).then(
+      (found) => {
+        if (found) focusCoordRow(coord);
+        else noteRevealFailure(coord);
+      },
+      () => noteRevealFailure(coord),
+    );
   };
 
   return (

@@ -1,4 +1,5 @@
-import { useEffect, useState, type JSX } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type JSX } from "react";
+import { clampTipCenter } from "./tooltipPlacement";
 
 const TIP_ID = "obsidian-tip";
 const SHOW_DELAY_MS = 260;
@@ -17,6 +18,12 @@ interface Tip {
  */
 export function ObsidianTooltip(): JSX.Element | null {
   const [tip, setTip] = useState<Tip | null>(null);
+  // The tooltip's own width decides how far its centre can move. It is measured after each render, before paint.
+  const tipRef = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    if (tip) setWidth(tipRef.current?.offsetWidth ?? 0);
+  }, [tip]);
 
   useEffect(() => {
     let current: HTMLElement | null = null;
@@ -76,12 +83,15 @@ export function ObsidianTooltip(): JSX.Element | null {
   }, []);
 
   if (!tip) return null;
+  // The centre is clamped so the whole tooltip stays inside the viewport, and the placement above or below is unchanged.
+  const left = clampTipCenter(tip.x, width, window.innerWidth);
   return (
     <div
+      ref={tipRef}
       id={TIP_ID}
       role="tooltip"
       className={tip.below ? "obsidian-tip obsidian-tip--below" : "obsidian-tip"}
-      style={{ left: tip.x, top: tip.y }}
+      style={{ left, top: tip.y }}
     >
       {tip.text}
     </div>

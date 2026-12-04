@@ -1,6 +1,7 @@
 import type { CSSProperties, JSX, MouseEvent, ReactNode } from "react";
 import { dispatchLine } from "../state/useWorkbenchStore";
 import { MOD_KEY } from "../platform";
+import { runsOnModifiedClick } from "./clickGuard";
 
 interface Props {
   /** Text label such as UNVERIFIED or BROKEN REF. Status is never shown by colour alone. */
@@ -26,7 +27,8 @@ export function RedlineCallout({ label, children, sourceCoord, delayMs = 0, noun
   const onClick = (event: MouseEvent<HTMLDivElement>): void => {
     if (!sourceCoord || !(event.ctrlKey || event.metaKey)) return;
     event.stopPropagation();
-    void dispatchLine(`Link.Back(${sourceCoord})`, { sourceCoord });
+    // The second click of a double Ctrl-click carries detail 2 and does not run Link.Back again.
+    if (runsOnModifiedClick(event)) void dispatchLine(`Link.Back(${sourceCoord})`, { sourceCoord });
   };
   const style = { animationDelay: `${delayMs}ms` } as CSSProperties;
   return (

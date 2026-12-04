@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 import { closeVeil, dispatchLine, useWorkbench } from "../state/useWorkbenchStore";
+import { isRepeatClick } from "./clickGuard";
 import { prefersReducedMotion } from "./motion";
 
 /** Veil-parting duration. Keep in step with the .veil--parting CSS transition. */
@@ -211,7 +212,14 @@ export function ThresholdVeil(): JSX.Element | null {
         </figure>
 
         <div className="hero__actions">
-          <button ref={primaryRef} type="button" className="veil__exhume" onClick={exhume}>
+          <button
+            ref={primaryRef}
+            type="button"
+            className="veil__exhume"
+            onClick={(event) => {
+              if (!isRepeatClick(event.detail)) exhume();
+            }}
+          >
             Open the workbench
           </button>
           <span className="hero__enter">
@@ -228,7 +236,9 @@ export function ThresholdVeil(): JSX.Element | null {
               className="cmd-token hero__sample"
               data-specimen={s.arg}
               data-tip={`Load ${s.label}`}
-              onClick={() => loadSpecimen(s.arg)}
+              onClick={(event) => {
+                if (!isRepeatClick(event.detail)) loadSpecimen(s.arg);
+              }}
             >
               Doc.Load({s.arg})
             </button>

@@ -4,6 +4,7 @@ import { dispatchLine, mentionsAiConfig, setToolText, useWorkbench } from "../st
 import { OberonTextRenderer } from "./OberonTextRenderer";
 import { usePaneNudge } from "./usePaneNudge";
 import { MOD_KEY, isCoarsePointer } from "../platform";
+import { nextToggle } from "./clickGuard";
 
 /** A pad line that is one command followed by a description: "Spec.Audit  flags contradictions". */
 const COMMAND_WITH_NOTE = /^(\S+)\s{2,}(\S.*)$/;
@@ -111,7 +112,7 @@ export function SystemToolPane(): JSX.Element {
             onMouseDown={(event) => {
               if (editing) event.preventDefault();
             }}
-            onClick={() => setEditing(!editing)}
+            onClick={(event) => setEditing(nextToggle(editing, event.detail))}
           >
             Edit pad
           </button>

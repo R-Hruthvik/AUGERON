@@ -2,7 +2,7 @@ import { useMemo, type CSSProperties, type JSX, type MouseEvent } from "react";
 import { useWorkbench } from "../state/useWorkbenchStore";
 import { isRepeatClick } from "./clickGuard";
 import { lanternsFor, sheetVisibleIds, type Lantern, type LanternTone } from "./lanternModel";
-import { revealNode } from "./revealNode";
+import { noteRevealFailure, revealNode } from "./revealNode";
 
 const TONE_LABEL: Record<LanternTone, string> = {
   normal: "section",
@@ -28,7 +28,14 @@ export function LanternRidge(): JSX.Element {
   const onClick = (event: MouseEvent<HTMLDivElement>): void => {
     if (isRepeatClick(event.detail)) return;
     const lantern = pickLantern(event, lanterns);
-    if (lantern) void revealNode({ id: lantern.id, coordinate: lantern.coordinate, onSheet: !lantern.dimmed });
+    if (!lantern) return;
+    const { coordinate } = lantern;
+    void revealNode({ id: lantern.id, coordinate, onSheet: !lantern.dimmed }).then(
+      (found) => {
+        if (!found) noteRevealFailure(coordinate);
+      },
+      () => noteRevealFailure(coordinate),
+    );
   };
 
   return (

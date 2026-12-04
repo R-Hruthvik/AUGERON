@@ -1,5 +1,6 @@
 import { useRef, type JSX, type KeyboardEvent } from "react";
 import { getShell, shellAction, useShell, type DrawerTab } from "../state/shellStore";
+import { nextToggle } from "./clickGuard";
 import { SystemLogPane } from "./SystemLogPane";
 import { SystemToolPane } from "./SystemToolPane";
 
@@ -112,7 +113,7 @@ export function RightDrawer(): JSX.Element {
                 ? "Unpin the drawer. The manuscript uses the full width again."
                 : "Pin the drawer. On screens 1100px and wider the manuscript keeps clear of it."
             }
-            onClick={() => shellAction({ type: "setPinned", pinned: !pinned })}
+            onClick={(event) => shellAction({ type: "setPinned", pinned: nextToggle(pinned, event.detail) })}
           >
             Pin
           </button>
