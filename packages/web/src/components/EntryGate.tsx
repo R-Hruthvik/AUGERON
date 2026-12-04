@@ -1,6 +1,5 @@
 import { ArrowRight, ArrowUpRight, KeyRound, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { CompassRose } from './Engravings';
 
 /** The three specimen manuscripts. Each runs its Doc.Load line and closes the gate. */
 const SAMPLES = [
@@ -37,7 +36,13 @@ export function EntryGate({
       aria-label="Augeron workbench entrance"
     >
       <div className="gate-corner-mark">
-        <CompassRose />
+        <img
+          className="gate-seal"
+          src="/brand/augeron-seal-256.webp"
+          width={60}
+          height={60}
+          alt="Augeron seal: a raven on a brass armillary sphere inside a thorn ring"
+        />
         <span>EST. IN THE DARK</span>
       </div>
       <div className="gate-settings">

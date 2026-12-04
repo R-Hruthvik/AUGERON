@@ -230,6 +230,12 @@ svg {
   height: 25px;
   opacity: 0.8;
 }
+.gate-seal {
+  display: block;
+  width: 60px;
+  height: 60px;
+  filter: drop-shadow(0 4px 10px #00000066);
+}
 .gate-corner-mark span {
   font-family: var(--mono);
   font-size: 8px;
@@ -598,6 +604,9 @@ svg {
 }
 .workspace-wordmark {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
   padding: 0;
   font-family: var(--serif);
   font-size: 22px;
@@ -605,10 +614,16 @@ svg {
   letter-spacing: 3.2px;
   color: var(--ink);
 }
+.workspace-seal {
+  display: block;
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
 .workspace-wordmark > span {
   position: absolute;
   left: -17px;
-  top: 5px;
+  top: 13px;
   opacity: 0;
   transform: translateX(3px);
   transition:
@@ -1874,6 +1889,11 @@ svg {
   .workspace-wordmark {
     font-size: 19px;
     letter-spacing: 2px;
+    gap: 8px;
+  }
+  .workspace-seal {
+    width: 30px;
+    height: 30px;
   }
   .health-indicator > span:nth-child(2) {
     display: none;
@@ -1968,6 +1988,10 @@ svg {
   .gate-corner-mark {
     top: 25px;
     left: 25px;
+  }
+  .gate-seal {
+    width: 44px;
+    height: 44px;
   }
   .gate-corner-mark span {
     display: none;

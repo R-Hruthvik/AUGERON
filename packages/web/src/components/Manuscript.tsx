@@ -99,6 +99,7 @@ export function Manuscript({
             title="Return to the threshold"
             aria-label="AUGERON, return to workbench entrance"
           >
+            <img className="workspace-seal" src="/brand/augeron-seal-256.webp" width={38} height={38} alt="" />
             AUGERON
             <span>
               <ArrowLeft size={12} />
