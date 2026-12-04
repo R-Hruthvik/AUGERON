@@ -44,7 +44,7 @@ Augeron's audit is deterministic and offline. It needs no network and no API key
 
 6. Stop when the fresh audit shows zero `CONTRADICTION` and zero `BROKEN_REF`. Only then may you say the spec passes the gate. If `REQUIREMENT_SMELL`, `AMBIGUOUS_TERM`, or `UNVERIFIED_CLAIM` flags remain, list them with their coordinates. Do not call the spec clean while any of those remain without saying so.
 
-7. Save the final working text back to the spec file, and show the user each change by coordinate.
+7. Do not write the working text to the spec file. Report the final working text, or the suggested replacement for each changed node labeled with its coordinate, so the user can apply the change.
 
 ## Alternative: the CLI
 
